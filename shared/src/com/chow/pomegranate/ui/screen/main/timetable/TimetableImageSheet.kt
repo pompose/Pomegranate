@@ -53,9 +53,6 @@ import com.chow.pomegranate.service.foundation.Campus
 import com.chow.pomegranate.share_image
 import com.chow.pomegranate.theme_mode
 import com.chow.pomegranate.timetable_card_style
-import com.chow.pomegranate.timetable_card_style_colorful
-import com.chow.pomegranate.timetable_card_style_primary
-import com.chow.pomegranate.timetable_card_style_theme
 import com.chow.pomegranate.timetable_image_ratio
 import com.chow.pomegranate.reserve_top_bar
 import com.chow.pomegranate.ui.component.PomLoadingIndicator
@@ -199,12 +196,8 @@ internal fun TimetableImageSheet(route: TimetableImageRoute) {
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(stringResource(Res.string.timetable_card_style), style = MaterialTheme.typography.labelLarge)
-            listOf(
-                TimetableCardStyle.Primary to Res.string.timetable_card_style_primary,
-                TimetableCardStyle.Theme to Res.string.timetable_card_style_theme,
-                TimetableCardStyle.Colorful to Res.string.timetable_card_style_colorful,
-            ).forEach { (option, label) ->
-                ExportOptionChip(stringResource(label), style == option, !busy) { style = option }
+            for (option in TimetableCardStyle.weekStyles) {
+                ExportOptionChip(stringResource(option.label), style == option, !busy) { style = option }
             }
         }
     }

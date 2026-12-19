@@ -1077,6 +1077,7 @@
     <string name="timetable_card_style_primary">純色</string>
     <string name="timetable_card_style_theme">主題多色</string>
     <string name="timetable_card_style_colorful">依課程配色</string>
+    <string name="timetable_card_style_classic">經典（2025）</string>
     <string name="timetable_card_style_neutral">預設底色</string>
     <string name="timetable_week_card_style">週檢視配色</string>
     <string name="timetable_day_card_style">日檢視配色</string>

@@ -35,6 +35,12 @@ import com.chow.pomegranate.selection_generated
 import com.chow.pomegranate.service.academic.affairs.model.TimetableCourse
 import org.jetbrains.compose.resources.stringResource
 
+internal data class CourseCardColors(
+    val container: Color,
+    val content: Color? = null,
+    val border: BorderStroke? = null,
+)
+
 internal enum class CourseBadge { Selection, Audit }
 
 internal val LocalVisibleCourseBadges = compositionLocalOf { CourseBadge.entries.toSet() }
@@ -63,7 +69,7 @@ internal fun TimetableCourseCard(
     compactWeek: Boolean = false,
     nameOverride: String? = null,
     classroomOverride: String? = null,
-    colorOverride: Color? = null,
+    colorOverride: CourseCardColors? = null,
     badge: CourseBadge? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     onClick: () -> Unit,
@@ -74,7 +80,8 @@ internal fun TimetableCourseCard(
         if (compactWeek) LocalClassroomReplacements.current.formatForTimetable(room, ::compactTimetableClassroom)
         else classroomText(room)
     }
-    val color = colorOverride ?: when ((colorKey.hashCode() and Int.MAX_VALUE) % 3) {
+    val palette = colorOverride.takeUnless { otherWeek }
+    val color = palette?.container ?: when ((colorKey.hashCode() and Int.MAX_VALUE) % 3) {
         0 -> colors.primaryContainer
         1 -> colors.tertiaryContainer
         else -> colors.secondaryContainer
@@ -102,8 +109,8 @@ internal fun TimetableCourseCard(
         Surface(
             onClick = onClick, modifier = Modifier.fillMaxSize(), shape = shape,
             color = containerColor,
-            contentColor = if (otherWeek) colors.onSurfaceVariant else colors.onSurface,
-            border = if (selected) BorderStroke(1.5.dp, colors.primary) else null
+            contentColor = if (otherWeek) colors.onSurfaceVariant else palette?.content ?: colors.onSurface,
+            border = if (selected) BorderStroke(1.5.dp, colors.primary) else palette?.border
         ) {
             // Draw on the actual surface, inside its minimum touch target, so narrow phone tiles align too.
             BoxWithConstraints(Modifier.fillMaxSize().then(if (otherWeek) Modifier.drawWithCache {
@@ -181,7 +188,7 @@ internal fun TimetableCourseCard(
                             textAlign = textAlign,
                             maxLines = roomLines,
                             overflow = TextOverflow.Ellipsis,
-                            color = colors.onSurfaceVariant
+                            color = palette?.content ?: colors.onSurfaceVariant
                         )
                     }
                     if (wide && !compactWide) teacher?.let {

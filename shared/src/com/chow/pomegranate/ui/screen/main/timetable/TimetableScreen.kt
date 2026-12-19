@@ -173,7 +173,7 @@ private fun TimetableContent(
     val cardStyle = if (useDayView) {
         dayCardStyle ?: TimetableCardStyle.Neutral
     } else {
-        weekCardStyle ?: TimetableCardStyle.Colorful
+        weekCardStyle ?: TimetableCardStyle.Classic
     }
     val success = state as? TimetableUiState.Success
     val timetableOwner = success?.timetable?.ownerKey()
@@ -272,6 +272,7 @@ private fun TimetableContent(
         )
     }
     var headerHeight by remember { mutableIntStateOf(0) }
+    var timestampHeightPx by remember { mutableIntStateOf(0) }
     val systemBars = WindowInsets.systemBars
     Scaffold(topBar = {
         TimetableHeader(
@@ -281,8 +282,13 @@ private fun TimetableContent(
             showOtherWeeks,
             autoGenerateTimetable,
             timestamp = {
-                key(semester) {
-                    CachedAcademicTimestamp(cachedAtMillis, updating = updating, manualRefresh = refreshing)
+                Box(Modifier.onSizeChanged { timestampHeightPx = it.height }) {
+                    key(semester) {
+                        CachedAcademicTimestamp(
+                            cachedAtMillis, updating = updating, manualRefresh = refreshing,
+                            consumeTimestamp = viewModel::consumeTimestamp,
+                        )
+                    }
                 }
             },
             canGoPrevious = pager.currentPage > 0,
@@ -319,7 +325,7 @@ private fun TimetableContent(
                         TimetableImageRoute(
                             it.timetable.copy(userId = "", note = null), campus,
                             customizations.mapValues { (_, value) -> value.copy(note = "") },
-                            weekCardStyle ?: TimetableCardStyle.Colorful, visibleBadges,
+                            weekCardStyle ?: TimetableCardStyle.Classic, visibleBadges,
                             displayedWeek,
                             topInset = headerHeight.coerceAtLeast(systemBars.getTop(density)),
                             bottomInset = systemBars.getBottom(density),
@@ -442,6 +448,7 @@ private fun TimetableContent(
                                 viewingSelectedDay = true
                             },
                             bottom = bottom,
+                            timestampHeight = { with(density) { timestampHeightPx.toDp() } },
                             toolbarExpanded = toolbarExpanded,
                             onToolbarExpandedChange = onToolbarExpandedChange,
                             onClick = { courses, row, column -> open(display, courses, row, column, page) },
@@ -934,7 +941,7 @@ internal fun TimetableWeekPage(
     display: TimetableDisplay,
     timetable: Timetable,
     customizations: Map<String, TimetableCourseCustomization>,
-    courseColors: Map<String, Color>,
+    courseColors: Map<String, CourseCardColors>,
     week: Int,
     campus: Campus,
     currentWeek: Int = week,
@@ -942,6 +949,7 @@ internal fun TimetableWeekPage(
     onPickDate: (() -> Unit)? = null,
     onSelect: (Int) -> Unit = {},
     bottom: Dp = 0.dp,
+    timestampHeight: () -> Dp = { 0.dp },
     toolbarExpanded: Boolean = false,
     onToolbarExpandedChange: (Boolean) -> Unit = {},
     onClick: ((List<TimetableCourse>, Int, Int) -> Unit)? = null,
@@ -958,7 +966,8 @@ internal fun TimetableWeekPage(
         val wide = maxWidth >= 700.dp
         val periodGutter = maxWidth.timetableSpacing(36.dp, 44.dp) * fontScale
         val columnSpacing = maxWidth.timetableSpacing(2.dp, 4.dp)
-        val pageHeight = maxHeight
+        // 更新时间只缩小滚动视口，星期栏和课程行仍按提示收起时的高度布局。
+        val pageHeight = maxHeight + timestampHeight()
         Column(Modifier.fillMaxSize().padding(horizontal = maxWidth.timetableSpacing(4.dp, 16.dp))) {
             WeekdayHeader(
                 week, currentWeek, today, periodGutter, columnSpacing, onPickDate,
@@ -1102,7 +1111,7 @@ private fun CourseCell(
     selected: Boolean,
     otherWeek: Boolean,
     customization: TimetableCourseCustomization?,
-    courseColor: Color?,
+    courseColor: CourseCardColors?,
     onClick: () -> Unit
 ) {
     TimetableCourseCard(
@@ -1132,7 +1141,7 @@ private fun TimetableDay(
     courses: List<TimetableCourse>,
     timetable: Timetable,
     customizations: Map<String, TimetableCourseCustomization>,
-    courseColors: Map<String, Color>,
+    courseColors: Map<String, CourseCardColors>,
     week: Int,
     campus: Campus,
     bottom: Dp,
@@ -1170,7 +1179,7 @@ private fun TimetableDayCourseCard(
     customization: TimetableCourseCustomization?,
     campus: Campus,
     otherWeek: Boolean,
-    courseColor: Color?,
+    courseColor: CourseCardColors?,
     onClick: () -> Unit,
 ) {
     val sections = course.sections.sorted()
@@ -1185,12 +1194,15 @@ private fun TimetableDayCourseCard(
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
 
+    val palette = courseColor.takeUnless { otherWeek }
+    val metadataColor = palette?.content ?: colors.onSurfaceVariant
     ExpressiveActionCard(
         onClick = onClick,
+        border = palette?.border,
         containerColor = when {
             otherWeek -> Color.Unspecified
-            course.badge == CourseBadge.Audit -> mutedAuditCardColor(courseColor ?: colors.surfaceContainerLow, colors.surface)
-            else -> courseColor ?: Color.Unspecified
+            course.badge == CourseBadge.Audit -> mutedAuditCardColor(palette?.container ?: colors.surfaceContainerLow, colors.surface)
+            else -> palette?.container ?: Color.Unspecified
         },
     ) { _ ->
         Box(Modifier.fillMaxWidth()) {
@@ -1225,6 +1237,7 @@ private fun TimetableDayCourseCard(
                 }
                 Text(
                     courseNameText(course.name, customization?.name),
+                    color = palette?.content ?: Color.Unspecified,
                     style = typography.titleMedium,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
@@ -1233,8 +1246,8 @@ private fun TimetableDayCourseCard(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    room?.let { TimetableDayMetadata(Icons.Outlined.LocationOn, stringResource(Res.string.classroom), it) }
-                    teacher?.let { TimetableDayMetadata(Icons.Outlined.PersonOutline, stringResource(Res.string.instructor), it) }
+                    room?.let { TimetableDayMetadata(Icons.Outlined.LocationOn, stringResource(Res.string.classroom), it, metadataColor) }
+                    teacher?.let { TimetableDayMetadata(Icons.Outlined.PersonOutline, stringResource(Res.string.instructor), it, metadataColor) }
                     if (otherWeek) Text(
                         stringResource(Res.string.outside_week),
                         style = typography.labelLarge,
@@ -1248,8 +1261,7 @@ private fun TimetableDayCourseCard(
 }
 
 @Composable
-private fun TimetableDayMetadata(icon: ImageVector, description: String, value: String) {
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
+private fun TimetableDayMetadata(icon: ImageVector, description: String, value: String, color: Color) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, description, Modifier.size(16.dp), tint = color)
         Text(value, style = MaterialTheme.typography.bodyMedium, color = color)

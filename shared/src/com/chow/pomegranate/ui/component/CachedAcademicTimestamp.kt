@@ -40,6 +40,7 @@ internal fun CachedAcademicTimestamp(
     syncedAtMillis: Long?,
     updating: Boolean = false,
     manualRefresh: Boolean = false,
+    consumeTimestamp: (Long) -> Boolean = { true },
 ) {
     // 手动刷新已有下拉指示器，避免同时显示两种进度提示。
     if (manualRefresh) return
@@ -51,6 +52,7 @@ internal fun CachedAcademicTimestamp(
 
     LaunchedEffect(syncedAtMillis, showUpdating, accessibilityManager) {
         if (syncedAtMillis != null && (displayedTimestamp != syncedAtMillis || !visible)) {
+            if (!consumeTimestamp(syncedAtMillis) && !showUpdating) return@LaunchedEffect
             displayedTimestamp = syncedAtMillis
             shownAt = TimeSource.Monotonic.markNow()
             visible = true

@@ -37,6 +37,7 @@ fun ExpressiveActionCard(
     selected: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     containerColor: Color = Color.Unspecified,
+    border: BorderStroke? = null,
     content: @Composable ColumnScope.(pressed: Boolean) -> Unit,
 ) {
     val interactions = remember { MutableInteractionSource() }
@@ -69,7 +70,7 @@ fun ExpressiveActionCard(
             ),
             shape = MaterialTheme.shapes.large,
             colors = CardDefaults.cardColors(containerColor = container),
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+            border = border ?: BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
         ) { content(pressed) }
         else Card(
             onClick = onClick,
@@ -77,7 +78,7 @@ fun ExpressiveActionCard(
             interactionSource = interactions,
             shape = MaterialTheme.shapes.large,
             colors = CardDefaults.cardColors(containerColor = container),
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+            border = border ?: BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
         ) { content(pressed) }
     }
 }

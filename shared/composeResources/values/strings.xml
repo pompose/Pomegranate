@@ -1120,6 +1120,7 @@
     <string name="timetable_card_style_primary">纯色</string>
     <string name="timetable_card_style_theme">主题多色</string>
     <string name="timetable_card_style_colorful">按课程配色</string>
+    <string name="timetable_card_style_classic">经典（2025）</string>
     <string name="timetable_card_style_neutral">默认底色</string>
     <string name="timetable_week_card_style">周视图配色</string>
     <string name="timetable_day_card_style">日视图配色</string>

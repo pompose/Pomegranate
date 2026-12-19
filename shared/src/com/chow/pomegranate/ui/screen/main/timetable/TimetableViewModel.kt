@@ -238,7 +238,17 @@ class TimetableViewModel(
         if (selection.value.semester == value) selection.value = SemesterSelection(value, loadOnSelection = false)
     }
 
+    // 随主页保留，切换底部导航重建课表页时不重复提示同一次同步。
+    private var lastShownTimestamp: Long? = null
+
+    internal fun consumeTimestamp(timestamp: Long): Boolean {
+        if (timestamp != cachedAtMillis.value || timestamp == lastShownTimestamp) return false
+        lastShownTimestamp = timestamp
+        return true
+    }
+
     private fun clearTimetable() {
+        lastShownTimestamp = null
         cachedAtMillis.value = null
         loadedTimetable = null
         customizationOwner = null
@@ -314,7 +324,7 @@ class TimetableViewModel(
     private fun bindCardStylePreference(key: String, style: MutableStateFlow<TimetableCardStyle?>) {
         viewModelScope.launch {
             val stored = preferenceRepository.get(key)
-            var saved = TimetableCardStyle.entries.firstOrNull { it.name == stored }
+            var saved = TimetableCardStyle.fromPreference(stored)
             style.compareAndSet(null, saved)
             style.filterNotNull().collect { value ->
                 if (value != saved) {

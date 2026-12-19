@@ -72,7 +72,7 @@ internal fun CourseSelectionTimetableContent(
             val savedStyle by remember(preferences) { preferences.observe(PreferenceKeys.TIMETABLE_WEEK_CARD_STYLE) }
                 .collectAsState(initial = null)
             val campus = Campus.entries.getOrNull(savedCampus?.toIntOrNull() ?: -1) ?: Campus.Canton
-            val style = TimetableCardStyle.entries.firstOrNull { it.name == savedStyle } ?: TimetableCardStyle.Colorful
+            val style = TimetableCardStyle.fromPreference(savedStyle) ?: TimetableCardStyle.Classic
             val cells = remember(timetable, value.overview.selectedCourses) {
                 timetable.rows.map { row ->
                     List(7) { day ->

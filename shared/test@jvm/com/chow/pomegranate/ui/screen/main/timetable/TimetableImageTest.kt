@@ -1,14 +1,28 @@
 package com.chow.pomegranate.ui.screen.main.timetable
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -20,7 +34,9 @@ import com.chow.pomegranate.service.academic.affairs.model.Timetable
 import com.chow.pomegranate.service.academic.affairs.model.TimetableCourse
 import com.chow.pomegranate.service.foundation.Campus
 import com.chow.pomegranate.service.foundation.Semester
+import com.chow.pomegranate.ui.component.CourseCardColors
 import com.chow.pomegranate.ui.component.LocalSnackbarHostState
+import com.chow.pomegranate.ui.component.TimetableCourseCard
 import com.chow.pomegranate.ui.component.encodePng
 import com.chow.pomegranate.ui.navigation.BottomSheetSceneStrategy
 import com.chow.pomegranate.ui.screen.main.MainRoute
@@ -50,6 +66,96 @@ class TimetableImageTest {
         timetable, Campus.Canton, emptyMap(), TimetableCardStyle.Colorful, emptySet(),
         week = 8, topInset = 64, bottomInset = 24,
     )
+
+    @Test
+    fun timestampPushesWeekCardsDownWithoutResizingThem() {
+        val height = mutableStateOf(0)
+        val measured = mutableStateOf(0)
+        val display = TimetableDisplay.of(timetable.courses, week = 7)
+        val marker = Color.Magenta
+        val palette = mapOf("计算机网络" to CourseCardColors(marker))
+        ImageComposeScene(420, 840) {
+            MaterialTheme {
+                Scaffold(topBar = {
+                    Spacer(Modifier.height(height.value.dp).onSizeChanged { measured.value = it.height })
+                }) { padding ->
+                    Column(Modifier.padding(padding)) {
+                        TimetableWeekPage(
+                            display, timetable, emptyMap(), palette, 7, Campus.Canton,
+                            timestampHeight = { measured.value.dp },
+                            onClick = { _, _, _ -> },
+                        )
+                    }
+                }
+            }
+        }.use { scene ->
+            fun cardRows(): List<Int> {
+                val png = scene.render().use { ImageIO.read(it.encodeToData()!!.bytes.inputStream()) }
+                return (0 until png.height).filter { y ->
+                    (0 until png.width).any { x -> png.getRGB(x, y) == marker.toArgb() }
+                }
+            }
+            val initial = cardRows()
+            assertTrue(initial.isNotEmpty())
+            for (offset in listOf(12, 24, 40, 0)) {
+                height.value = offset
+                assertEquals(initial.map { it + offset }, cardRows())
+            }
+        }
+    }
+
+    @Test
+    fun cardStylesPreserveTheirOwnPreferenceNames() {
+        assertEquals(TimetableCardStyle.Colorful, TimetableCardStyle.fromPreference("Colorful"))
+        assertEquals(TimetableCardStyle.Classic, TimetableCardStyle.fromPreference("Classic"))
+        for (style in TimetableCardStyle.entries) {
+            assertEquals(style, TimetableCardStyle.fromPreference(style.name))
+        }
+        assertEquals(null, TimetableCardStyle.fromPreference(null))
+        assertEquals(null, TimetableCardStyle.fromPreference("unknown"))
+    }
+
+    @Test
+    fun classicUsesPunicaColorsForEveryCourseInBothThemes() {
+        for (scheme in listOf(lightColorScheme(), darkColorScheme())) {
+            val colors = TimetableCardStyle.Classic.courseColors(timetable.courses, scheme)
+            assertEquals(timetable.courses.map { it.name }.toSet(), colors.keys)
+            val palette = colors.values.distinct().single()
+            assertEquals(scheme.secondaryContainer.copy(alpha = .4f).compositeOver(scheme.surface), palette.container)
+            assertEquals(scheme.primary, palette.content)
+            assertEquals(BorderStroke(1.5.dp, scheme.surfaceVariant), palette.border)
+        }
+    }
+
+    @Test
+    fun classicCardHidesOverlappingOtherWeekAndStackIndicatorBehindItsFace() {
+        for (scheme in listOf(lightColorScheme(), darkColorScheme())) {
+            val palette = TimetableCardStyle.Classic.courseColors(listOf(first), scheme).getValue(first.name)
+            fun render(overlap: Boolean) = ImageComposeScene(100, 180) {
+                MaterialTheme(colorScheme = scheme) {
+                    Surface {
+                        Box {
+                            if (overlap) TimetableCourseCard("大学物理", "B201", otherWeek = true) {}
+                            TimetableCourseCard(
+                                first.name, first.classroom, Modifier.height(100.dp),
+                                count = if (overlap) 2 else 1, colorOverride = palette,
+                            ) {}
+                        }
+                    }
+                }
+            }.use { scene ->
+                scene.render().use { ImageIO.read(it.encodeToData()!!.bytes.inputStream()) }
+            }
+            val single = render(false)
+            val stacked = render(true)
+            // 前卡内部与单独显示时完全一致，下方仍露出非本周课程。
+            assertContentEquals(
+                single.getRGB(12, 12, 76, 76, null, 0, 76),
+                stacked.getRGB(12, 12, 76, 76, null, 0, 76),
+            )
+            assertEquals(scheme.surfaceContainerLow.toArgb(), stacked.getRGB(50, 140))
+        }
+    }
 
     @Test
     fun exportIsABottomSheetAboveTheMainDestination() {
@@ -122,9 +228,9 @@ class TimetableImageTest {
                 TimetableImageTheme(mode) {
                     val colors = TimetableCardStyle.Colorful.courseColors(timetable.courses, MaterialTheme.colorScheme)
                     // 周一单双周重叠，第 8 周的双周课在前。非本周课程采用页面的虚线样式。
-                    hiddenColor = colors.getValue(first.name).toArgb()
+                    hiddenColor = colors.getValue(first.name).container.toArgb()
                     expected = setOf(
-                        colors.getValue("大学物理实验").toArgb(),
+                        colors.getValue("大学物理实验").container.toArgb(),
                         MaterialTheme.colorScheme.surfaceContainerLow.toArgb(),
                     )
                     Column {

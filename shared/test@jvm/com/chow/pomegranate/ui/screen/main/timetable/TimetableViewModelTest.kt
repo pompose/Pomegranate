@@ -7,6 +7,7 @@ import com.chow.pomegranate.data.local.AppDatabase
 import com.chow.pomegranate.data.local.PreferenceKeys
 import com.chow.pomegranate.repository.*
 import com.chow.pomegranate.service.academic.affairs.demo.MockAcademicAffairs
+import com.chow.pomegranate.service.academic.affairs.internal.RoutedAcademicAffairs
 import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.session.*
 import com.chow.pomegranate.ui.component.CourseBadge
@@ -102,6 +103,30 @@ class TimetableViewModelTest {
             reopened.setDayView(false)
             preferences.observe(PreferenceKeys.TIMETABLE_DAY_VIEW).first { it == "false" }
             assertEquals(false, model().dayView.first { it != null })
+        }
+    }
+
+    @Test
+    fun returningToTheTimetableDoesNotReplayTheSameTimestamp() = runTest(dispatcher) {
+        var requests = 0
+        withFixture(onRequest = { if (it == "enrollment.getTimetable") requests++ }) { _, _, _, model ->
+            val screen = model()
+            val timestamp = assertNotNull(screen.cachedAtMillis.first { it != null })
+            assertTrue(screen.consumeTimestamp(timestamp))
+            repeat(3) {
+                screen.updateDate(Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date)
+                advanceUntilIdle()
+                assertEquals(timestamp, screen.cachedAtMillis.value)
+                assertFalse(screen.consumeTimestamp(timestamp))
+            }
+            assertEquals(1, requests)
+            val reopened = model()
+            assertEquals(timestamp, reopened.cachedAtMillis.first { it != null })
+            assertTrue(reopened.consumeTimestamp(timestamp))
+            assertEquals(1, requests)
+            reopened.refresh()
+            advanceUntilIdle()
+            assertEquals(2, requests)
         }
     }
 
@@ -256,6 +281,7 @@ class TimetableViewModelTest {
     }
 
     private suspend fun withFixture(
+        onRequest: (String) -> Unit = {},
         block: suspend (AppPreferenceRepository, MockAcademicAffairs, TimetableRepository, () -> TimetableViewModel) -> Unit,
     ) {
         val file = Files.createTempFile("timetable-navigation-", ".db")
@@ -265,7 +291,11 @@ class TimetableViewModelTest {
         val preferences = AppPreferenceRepository(database)
         val service = MockAcademicAffairs(0, 0)
         val session = LoggedInTimetableSession()
-        val repository = TimetableRepository(service, session, AcademicSnapshotRepository(database.academicSnapshotDao()))
+        val routed = RoutedAcademicAffairs { operation ->
+            onRequest(operation)
+            service
+        }
+        val repository = TimetableRepository(routed, session, AcademicSnapshotRepository(database.academicSnapshotDao()))
         val models = mutableListOf<TimetableViewModel>()
         try {
             block(preferences, service, repository) {
