@@ -40,6 +40,9 @@ object PreferenceKeys {
     /** 手动选择的宿舍，按一卡通账号或演示模式区分。 */
     const val CAMPUS_DORM = "campus_dorm"
 
+    const val ELECTRICITY_ROOMS = "electricity_rooms"
+    const val DEMO_ELECTRICITY_ROOMS = "demo_electricity_rooms"
+
     /** 主题色，取值为颜色的十六进制字符串。 */
     const val PRIMARY_COLOR = "primary_color"
 

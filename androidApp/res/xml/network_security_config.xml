@@ -14,5 +14,7 @@
         <domain includeSubdomains="true">jwxt.gdufe.edu.cn</domain>
         <domain includeSubdomains="true">2ketang.gdufe.edu.cn</domain>
         <domain includeSubdomains="true">100.64.13.17</domain>
+        <!-- 校园网内的 SIMS 电控用电查询 -->
+        <domain includeSubdomains="false">172.31.140.90</domain>
     </domain-config>
 </network-security-config>

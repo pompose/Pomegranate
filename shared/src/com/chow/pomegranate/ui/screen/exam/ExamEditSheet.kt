@@ -41,6 +41,7 @@ import com.chow.pomegranate.service.academic.affairs.model.ExamSchedule
 import com.chow.pomegranate.ui.component.AnimatedLazyColumn
 import com.chow.pomegranate.ui.component.LocalCourseNameReplacements
 import com.chow.pomegranate.ui.component.PomLoadingIndicator
+import com.chow.pomegranate.ui.component.PomTimeDialog
 import com.chow.pomegranate.ui.component.PomTextField
 import com.chow.pomegranate.ui.component.PomStateTextField
 import com.chow.pomegranate.service.foundation.Campus
@@ -478,33 +479,13 @@ private fun RowScope.ExamTimeField(label: String, value: LocalTime?, onClick: ()
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ExamTimeDialog(route: ExamTimeRoute, close: () -> Unit, confirm: (Int) -> Unit) {
-    val value = LocalTime.fromSecondOfDay(route.seconds)
-    val state = rememberTimePickerState(value.hour, value.minute, is24Hour = true)
-    var dial by rememberSaveable { mutableStateOf(false) }
-    TimePickerDialog(
-        onDismissRequest = close,
-        title = {
-            Text(stringResource(if (route.start) Res.string.exam_start else Res.string.exam_end),
-                style = MaterialTheme.typography.labelLarge)
-        },
-        modeToggleButton = {
-            TimePickerDialogDefaults.DisplayModeToggle(
-                onDisplayModeChange = { dial = !dial },
-                displayMode = if (dial) TimePickerDisplayMode.Picker else TimePickerDisplayMode.Input,
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { confirm((state.hour * 60 + state.minute) * 60) }) {
-                Text(stringResource(Res.string.confirm))
-            }
-        },
-        dismissButton = { TextButton(onClick = close) { Text(stringResource(Res.string.cancel)) } },
-    ) {
-        if (dial) TimePicker(state) else TimeInput(state)
-    }
+    PomTimeDialog(
+        title = stringResource(if (route.start) Res.string.exam_start else Res.string.exam_end),
+        value = LocalTime.fromSecondOfDay(route.seconds),
+        close = close,
+    ) { confirm(it.toSecondOfDay()) }
 }
 
 @Composable

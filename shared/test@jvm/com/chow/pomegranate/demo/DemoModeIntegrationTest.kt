@@ -10,6 +10,10 @@ import com.chow.pomegranate.di.AppModule
 import com.chow.pomegranate.repository.AcademicProgramRepository
 import com.chow.pomegranate.repository.AcademicSnapshotRepository
 import com.chow.pomegranate.repository.CourseSelectionRepository
+import com.chow.pomegranate.repository.ElectricityRepository
+import com.chow.pomegranate.repository.ElectricityRoomRepository
+import com.chow.pomegranate.repository.MeterAlertRepository
+import com.chow.pomegranate.repository.MeterCalendarRepository
 import com.chow.pomegranate.repository.NationalHolidayRepository
 import com.chow.pomegranate.repository.StudyCatalogRepository
 import com.chow.pomegranate.repository.TimetableRepository
@@ -22,6 +26,7 @@ import com.chow.pomegranate.service.campuscard.CampusFee
 import com.chow.pomegranate.service.campuscard.CampusFeeBalance
 import com.chow.pomegranate.service.campuscard.DormLevel
 import com.chow.pomegranate.ui.screen.campuscard.CampusCardViewModel
+import com.chow.pomegranate.ui.screen.electricity.ElectricityViewModel
 import com.chow.pomegranate.ui.screen.settings.SettingsViewModel
 import com.chow.pomegranate.tool.ocr.OcrEngine
 import org.koin.dsl.koinApplication
@@ -59,6 +64,40 @@ import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DemoModeIntegrationTest {
+    @Test
+    fun returningToElectricityOnlyShowsANewUpdateOnce() = runTest {
+        withDatabase { db ->
+            val preferences = AppPreferenceRepository(db)
+            val mode = DemoModeRepository(preferences)
+            mode.setEnabled(true)
+            val store = object : SecureStore {
+                override fun get(key: String): String? = null
+                override fun put(key: String, value: String) = error("不应写入凭据")
+                override fun remove(key: String) = error("不应删除凭据")
+            }
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val screen = ElectricityViewModel(
+                mode, ElectricityRepository(mode),
+                MeterAlertRepository(preferences, store, MeterCalendarRepository(db)),
+                ElectricityRoomRepository(preferences),
+            )
+            try {
+                val initial = assertNotNull(screen.uiState.first { it.latestLoaded }.updatedAtMillis)
+                assertTrue(screen.consumeTimestamp(initial))
+                repeat(3) { assertFalse(screen.consumeTimestamp(initial)) }
+
+                screen.refresh()
+                val refreshed = assertNotNull(screen.uiState.first { !it.refreshing }.updatedAtMillis)
+                assertFalse(screen.consumeTimestamp(initial))
+                assertTrue(screen.consumeTimestamp(refreshed))
+                assertFalse(screen.consumeTimestamp(refreshed))
+            } finally {
+                screen.viewModelScope.coroutineContext[Job]!!.cancelAndJoin()
+                Dispatchers.resetMain()
+            }
+        }
+    }
+
     @Test
     fun dormUtilitiesUseDemoRoomsAndBalancesWithoutStartingRealSignIn() = runTest {
         withDatabase { db ->

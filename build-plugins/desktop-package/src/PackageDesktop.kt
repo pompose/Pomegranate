@@ -100,6 +100,17 @@ fun packageDesktop(
     val classPath =
         outputs.drop(1).filter { it.exists() }.joinToString(" ") { it.fileName.toString() }
     addManifest(outputs.first(), classPath)
+    if (mac) {
+        // Load the bridge in the packaged JVM so macOS grants permission to the app itself.
+        val compiler = ProcessBuilder(
+            "xcrun", "clang", "-dynamiclib", "-fobjc-arc", "-mmacosx-version-min=11.0",
+            "-I${jdk.resolve("include")}", "-I${jdk.resolve("include/darwin")}",
+            "-framework", "Foundation", "-framework", "UserNotifications",
+            moduleRoot.resolve("src/macos/MeterNotifications.m").toString(),
+            "-o", input.resolve("libMeterNotifications.dylib").toString(),
+        ).inheritIO().start()
+        check(compiler.waitFor() == 0) { "Could not build the macOS notification bridge" }
+    }
     val destination =
         moduleRoot.resolve("build/release/desktop/${if (format == "app-image") "app" else format}")
     destination.toFile().deleteRecursively()

@@ -36,7 +36,7 @@ class CampusCalendarRepository(
     private data class Key(val account: LocalAccount, val semester: Semester)
 
     @Serializable
-    private data class Dates(val start: LocalDate, val end: LocalDate) {
+    internal data class Dates(val start: LocalDate, val end: LocalDate) {
         fun range(): ClosedRange<LocalDate> = start..end
     }
 

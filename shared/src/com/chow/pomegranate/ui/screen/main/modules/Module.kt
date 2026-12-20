@@ -8,7 +8,7 @@ import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material.icons.twotone.CalendarMonth
 import androidx.compose.material.icons.twotone.Campaign
 import androidx.compose.material.icons.twotone.ContactPage
-import androidx.compose.material.icons.twotone.ElectricBolt
+import androidx.compose.material.icons.twotone.ElectricMeter
 import androidx.compose.material.icons.twotone.Groups
 import androidx.compose.material.icons.twotone.Map
 import androidx.compose.material.icons.twotone.NotificationsActive
@@ -26,12 +26,12 @@ import com.chow.pomegranate.academic_program
 import com.chow.pomegranate.academic_progress
 import com.chow.pomegranate.academic_notice
 import com.chow.pomegranate.campus_calendar
-import com.chow.pomegranate.campus_card
 import com.chow.pomegranate.campus_map
 import com.chow.pomegranate.career_talks
 import com.chow.pomegranate.cet
 import com.chow.pomegranate.course_selection
 import com.chow.pomegranate.course_timetable
+import com.chow.pomegranate.electricity_query
 import com.chow.pomegranate.emergency_contact
 import com.chow.pomegranate.exam_schedule
 import com.chow.pomegranate.exemption
@@ -91,10 +91,10 @@ enum class Module(
         icon = Icons.Outlined.LocalLibrary,
     ),
 
+    // Keep the existing module ID for saved shortcuts.
     CampusCard(
-        label = Res.string.campus_card,
-        icon = Icons.TwoTone.ElectricBolt,
-        experimental = true,
+        label = Res.string.electricity_query,
+        icon = Icons.TwoTone.ElectricMeter,
     ),
 
     /** 考试安排 */

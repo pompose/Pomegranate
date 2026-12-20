@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /** 与“我的”页共用整行点击、图标按压反馈和主题容器。 */
@@ -25,6 +26,38 @@ fun PomSettingRow(
     },
     onClick: () -> Unit
 ) {
+    SettingRowSurface(icon, variant, modifier, onClick) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        trailing()
+    }
+}
+
+@Composable
+internal fun PomSettingValueRow(
+    title: String, icon: ImageVector, variant: Int, value: String, onClick: () -> Unit,
+) {
+    SettingRowSurface(icon, variant, Modifier, onClick) {
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, Modifier.padding(end = 12.dp), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                value, style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingRowSurface(
+    icon: ImageVector, variant: Int, modifier: Modifier, onClick: () -> Unit,
+    content: @Composable RowScope.() -> Unit,
+) {
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     Surface(
@@ -37,8 +70,7 @@ fun PomSettingRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             ExpressiveIconBadge(icon, variant, pressed, Modifier.size(32.dp), iconSize = 20.dp)
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            trailing()
+            content()
         }
     }
 }

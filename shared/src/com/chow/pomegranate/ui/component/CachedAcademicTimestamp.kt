@@ -28,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
 import kotlin.time.TimeSource
@@ -40,6 +41,7 @@ internal fun CachedAcademicTimestamp(
     syncedAtMillis: Long?,
     updating: Boolean = false,
     manualRefresh: Boolean = false,
+    timestampLabel: StringResource = Res.string.academic_cache_timestamp,
     consumeTimestamp: (Long) -> Boolean = { true },
 ) {
     // 手动刷新已有下拉指示器，避免同时显示两种进度提示。
@@ -75,18 +77,18 @@ internal fun CachedAcademicTimestamp(
         exit = shrinkVertically(motion.fastSpatialSpec(), shrinkTowards = Alignment.Top) +
             fadeOut(motion.fastEffectsSpec()),
     ) {
-        displayedTimestamp?.let { CachedAcademicTimestampText(it, showUpdating) }
+        displayedTimestamp?.let { CachedAcademicTimestampText(it, showUpdating, timestampLabel) }
     }
 }
 
 @Composable
-private fun CachedAcademicTimestampText(syncedAtMillis: Long, updating: Boolean) {
+private fun CachedAcademicTimestampText(syncedAtMillis: Long, updating: Boolean, timestampLabel: StringResource) {
     val zone = TimeZone.currentSystemDefault()
     val date = remember(syncedAtMillis, zone) {
         Instant.fromEpochMilliseconds(syncedAtMillis).toLocalDateTime(zone)
     }
     val day = stringResource(Res.string.numeric_full_date, date.year, date.month.number, date.day)
-    val timestamp = stringResource(Res.string.academic_cache_timestamp, "$day ${timeFormat.format(date.time)}")
+    val timestamp = stringResource(timestampLabel, "$day ${timeFormat.format(date.time)}")
     Text(
         if (updating) "$timestamp · ${stringResource(Res.string.updating)}" else timestamp,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),

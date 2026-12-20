@@ -3,6 +3,7 @@ product:
   platforms: [android, jvm, iosArm64, iosSimulatorArm64]
 
 aliases:
+  - jvmAndroid: [android, jvm]
   - mobile: [android, iosArm64, iosSimulatorArm64]
 
 apply:
@@ -43,6 +44,7 @@ dependencies:
   - $libs.pdfkmp
   - $libs.pdfkmp.viewer
   - $libs.calendar
+  - $libs.vico.compose.m3
   - $libs.markdown.renderer.core
   - $libs.markdown.renderer.m3
   - $libs.koin.core

@@ -12,3 +12,5 @@ Environment variables:
 - `JPACKAGE_JAVA_HOME`: full JDK containing `jpackage` and `jmods`; falls back to `JAVA_HOME`, then the build JVM. Use JDK 21 to match CI.
 
 Run packaging on its target OS. Windows requires WiX; Linux DEB packaging requires the system packaging tools. The task does not sign, upload or publish installers.
+
+macOS packaging requires Xcode Command Line Tools and a JDK with JNI headers. Test notifications from the packaged `.app` so macOS can associate permission with its bundle identifier. Running the main class directly from the IDE has no app bundle.

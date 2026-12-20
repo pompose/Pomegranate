@@ -35,6 +35,7 @@ room = "3.0.3"
 sqlite = "2.7.1"
 pdfkmp = "1.3.1"
 calendar = "2.10.1"
+vico = "3.3.1"
 markdown-renderer = "0.46.0"
 # Utils
 koin = "4.2.2"
@@ -108,6 +109,7 @@ room-compiler = { module = "androidx.room3:room3-compiler", version.ref = "room"
 sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
 pdfkmp = { module = "io.github.conamobiledev:pdfkmp", version.ref = "pdfkmp" }
 pdfkmp-viewer = { module = "io.github.conamobiledev:pdfkmp-viewer", version.ref = "pdfkmp" }
+vico-compose-m3 = { module = "com.patrykandpatrick.vico:compose-m3", version.ref = "vico" }
 calendar = { module = "com.kizitonwose.calendar:compose-multiplatform", version.ref = "calendar" }
 markdown-renderer-core = { module = "com.mikepenz:multiplatform-markdown-renderer", version.ref = "markdown-renderer" }
 markdown-renderer-m3 = { module = "com.mikepenz:multiplatform-markdown-renderer-m3", version.ref = "markdown-renderer" }

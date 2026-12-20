@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
@@ -35,6 +36,8 @@ fun ExpressiveIconBadge(
     pressed: Boolean,
     modifier: Modifier = Modifier.size(40.dp),
     iconSize: Dp = 22.dp,
+    containerColor: Color? = null,
+    contentColor: Color? = null,
 ) {
     val polygon = when (variant % 4) {
         0 -> MaterialShapes.Cookie4Sided
@@ -53,7 +56,7 @@ fun ExpressiveIconBadge(
         1 -> colors.secondaryContainer to colors.onSecondaryContainer
         else -> colors.tertiaryContainer to colors.onTertiaryContainer
     }
-    Surface(modifier, shape = shape, color = container, contentColor = content) {
+    Surface(modifier, shape = shape, color = containerColor ?: container, contentColor = contentColor ?: content) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(iconSize)) }
     }
 }

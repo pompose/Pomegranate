@@ -46,7 +46,9 @@ expect object AppDatabaseConstructor : RoomDatabaseConstructor<AppDatabase> {
 }
 
 /** 返回应用数据库。 */
-fun createAppDatabase(): AppDatabase = platformDatabaseBuilder()
+fun createAppDatabase(): AppDatabase = platformDatabaseBuilder().openDatabase()
+
+internal fun RoomDatabase.Builder<AppDatabase>.openDatabase(): AppDatabase = this
     .setDriver(BundledSQLiteDriver())
     .setQueryCoroutineContext(Dispatchers.IO)
     .build()

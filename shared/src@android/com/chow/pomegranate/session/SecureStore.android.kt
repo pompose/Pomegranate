@@ -37,7 +37,7 @@ actual fun createSecureStore(): SecureStore = AndroidSecureStore(
  *
  * @param context 应用上下文
  */
-private class AndroidSecureStore(context: Context) : SecureStore {
+internal class AndroidSecureStore(context: Context) : SecureStore {
     private val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
     override fun put(

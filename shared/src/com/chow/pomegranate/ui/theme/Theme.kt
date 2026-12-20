@@ -42,6 +42,8 @@ private fun String.toThemeColor(): Color? {
     )
 }
 
+internal fun String?.themePrimaryColor(): Color = this?.toThemeColor() ?: DEFAULT_PRIMARY_COLOR
+
 /**
  * 小石榴富有表现力主题。
  *
@@ -75,7 +77,7 @@ fun PomegranateExpressiveTheme(
     }
 
     // 主题色以 RGB 十六进制保存，按通道构造
-    val primaryColor = primaryColorValue?.toThemeColor() ?: DEFAULT_PRIMARY_COLOR
+    val primaryColor = primaryColorValue.themePrimaryColor()
 
     DynamicMaterialExpressiveTheme(
         state = rememberDynamicMaterialThemeState(

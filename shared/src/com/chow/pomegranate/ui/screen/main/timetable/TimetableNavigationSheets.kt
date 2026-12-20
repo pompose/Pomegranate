@@ -294,6 +294,32 @@ internal fun CompactDateDialog(
     onConfirm: (LocalDate) -> Unit,
 ) {
     var selectedMillis by rememberSaveable { mutableLongStateOf(initial.utcMillis()) }
+    val chosen = utcDate(selectedMillis)
+    CompactCalendarDialog(
+        initial, first, last, chosen, null,
+        title = stringResource(Res.string.select_date),
+        selection = stringResource(Res.string.numeric_full_date, chosen.year, chosen.month.number, chosen.day),
+        confirmLabel = confirmLabel,
+        onSelect = { selectedMillis = it.utcMillis() },
+        onCancel = onCancel,
+        onConfirm = { onConfirm(chosen) },
+    )
+}
+
+@Composable
+internal fun CompactCalendarDialog(
+    initial: LocalDate,
+    first: LocalDate,
+    last: LocalDate,
+    start: LocalDate?,
+    end: LocalDate?,
+    title: String,
+    selection: String,
+    confirmLabel: String,
+    onSelect: (LocalDate) -> Unit,
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
     var monthMillis by rememberSaveable {
         mutableLongStateOf(
             LocalDate(
@@ -318,20 +344,8 @@ internal fun CompactDateDialog(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                stringResource(Res.string.select_date),
-                style = MaterialTheme.typography.titleMedium
-            )
-            val chosen = utcDate(selectedMillis)
-            Text(
-                stringResource(
-                    Res.string.numeric_full_date,
-                    chosen.year,
-                    chosen.month.number,
-                    chosen.day
-                ), style = MaterialTheme.typography.bodyLarge,
-                color = colors.onSurfaceVariant
-            )
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(selection, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
                     onClick = { monthMillis = month.minus(DatePeriod(months = 1)).utcMillis() },
@@ -381,7 +395,8 @@ internal fun CompactDateDialog(
                             if (date == null) Spacer(Modifier.weight(1f).height(40.dp))
                             else {
                                 val allowed = date in first..last
-                                val chosenDay = date == chosen
+                                val chosenDay = date == start || date == end
+                                val inRange = start != null && end != null && date in start..end
                                 val fullDate = stringResource(
                                     Res.string.numeric_full_date,
                                     date.year,
@@ -389,31 +404,43 @@ internal fun CompactDateDialog(
                                     date.day
                                 )
                                 BoxWithConstraints(
-                                    Modifier.weight(1f).height(40.dp)
-                                        .clip(CircleShape)
-                                        .clickable(
-                                            enabled = allowed,
-                                            role = Role.Button
-                                        ) { selectedMillis = date.utcMillis() }
-                                        .semantics {
-                                            contentDescription = fullDate; selected = chosenDay
-                                        },
+                                    Modifier.weight(1f).height(40.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     val diameter = minOf(32.dp, maxWidth - 2.dp)
+                                    // 区间底色铺满相邻格子，在起止日期的圆心处收尾。
+                                    if (inRange && start != end) {
+                                        Box(
+                                            Modifier.align(if (date == start) Alignment.CenterEnd else Alignment.CenterStart)
+                                                .fillMaxWidth(if (chosenDay) .5f else 1f)
+                                                .height(diameter)
+                                                .background(colors.primaryContainer)
+                                        )
+                                    }
                                     if (chosenDay) Box(
                                         Modifier.size(diameter)
                                             .background(colors.primary, CircleShape)
                                     )
-                                    Text(
-                                        date.day.toString(), maxLines = 1,
-                                        style = if (LocalDensity.current.fontScale > 1.3f) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
-                                        color = when {
-                                            chosenDay -> colors.onPrimary; !allowed -> colors.onSurface.copy(
-                                                alpha = .38f
-                                            ); else -> colors.onSurface
-                                        }
-                                    )
+                                    Box(
+                                        Modifier.matchParentSize().clip(CircleShape)
+                                            .clickable(enabled = allowed, role = Role.Button) { onSelect(date) }
+                                            .semantics {
+                                                contentDescription = fullDate
+                                                selected = chosenDay || inRange
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            date.day.toString(), maxLines = 1,
+                                            style = if (LocalDensity.current.fontScale > 1.3f) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
+                                            color = when {
+                                                chosenDay -> colors.onPrimary
+                                                inRange -> colors.onPrimaryContainer
+                                                !allowed -> colors.onSurface.copy(alpha = .38f)
+                                                else -> colors.onSurface
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -425,7 +452,7 @@ internal fun CompactDateDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
             ) {
                 TextButton(onClick = onCancel) { Text(stringResource(Res.string.cancel)) }
-                Button(onClick = { onConfirm(chosen) }) { Text(confirmLabel) }
+                Button(onClick = onConfirm, enabled = start != null) { Text(confirmLabel) }
             }
         }
     }

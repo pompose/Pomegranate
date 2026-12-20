@@ -90,7 +90,7 @@ import com.chow.pomegranate.ui.screen.notice.NoticeRoute
 import com.chow.pomegranate.ui.screen.otp.OtpRoute
 import com.chow.pomegranate.ui.screen.transcript.TranscriptRoute
 import com.chow.pomegranate.ui.screen.campusmap.CampusMapRoute
-import com.chow.pomegranate.ui.screen.campuscard.CampusCardRoute
+import com.chow.pomegranate.ui.screen.electricity.ElectricityRoute
 import com.chow.pomegranate.ui.screen.websites.WebsitesRoute
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -496,7 +496,7 @@ private fun Module.route(): NavKey = when (this) {
     Module.UsefulWebsites -> WebsitesRoute
     Module.CampusMap -> CampusMapRoute()
     Module.Library -> LibraryRoute
-    Module.CampusCard -> CampusCardRoute
+    Module.CampusCard -> ElectricityRoute
     Module.CareerTalks -> CareerTalkRoute
     Module.ExamSchedule -> ExamRoute
     Module.CET -> CetRoute

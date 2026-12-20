@@ -90,6 +90,25 @@ import com.chow.pomegranate.ui.screen.account.accountEntry
 import com.chow.pomegranate.ui.screen.campusmap.CampusMapPanelRoute
 import com.chow.pomegranate.ui.screen.campuscard.CampusCardRoute
 import com.chow.pomegranate.ui.screen.campuscard.campusCardEntry
+import com.chow.pomegranate.ui.screen.electricity.ElectricityInfoRoute
+import com.chow.pomegranate.ui.screen.electricity.ElectricityOverlay
+import com.chow.pomegranate.ui.screen.electricity.ElectricityRangeRoute
+import com.chow.pomegranate.ui.screen.electricity.ElectricityRoomsRoute
+import com.chow.pomegranate.ui.screen.electricity.ElectricityAddRoomRoute
+import com.chow.pomegranate.ui.screen.electricity.ElectricityRemoveRoomRoute
+import com.chow.pomegranate.ui.screen.electricity.MeterLimitRoute
+import com.chow.pomegranate.ui.screen.electricity.MeterTimeRoute
+import com.chow.pomegranate.ui.screen.electricity.MeterMailRoute
+import com.chow.pomegranate.ui.screen.electricity.MeterConfirmMailRoute
+import com.chow.pomegranate.ui.screen.electricity.ElectricityRoute
+import com.chow.pomegranate.ui.screen.electricity.MeterPolling
+import com.chow.pomegranate.ui.screen.electricity.MeterSubscriptionsRoute
+import com.chow.pomegranate.ui.screen.electricity.MeterAccountsRoute
+import com.chow.pomegranate.ui.screen.electricity.MeterAccountRoute
+import com.chow.pomegranate.ui.screen.electricity.MeterRemoveAccountRoute
+import com.chow.pomegranate.ui.screen.electricity.MeterSettingsRoute
+import com.chow.pomegranate.ui.screen.electricity.MeterNotificationRoute
+import com.chow.pomegranate.ui.screen.electricity.electricityEntry
 import com.chow.pomegranate.ui.screen.campusmap.CampusMapRoute
 import com.chow.pomegranate.ui.screen.campusmap.campusMapEntry
 import com.chow.pomegranate.ui.screen.career.CareerTalkDetailRoute
@@ -251,6 +270,22 @@ internal val savedStateConfiguration = SavedStateConfiguration {
             subclass(NoticeRoute::class)
             subclass(LibraryRoute::class)
             subclass(CampusCardRoute::class)
+            subclass(ElectricityRoute::class)
+            subclass(MeterSubscriptionsRoute::class)
+            subclass(MeterAccountsRoute::class)
+            subclass(MeterAccountRoute::class)
+            subclass(MeterRemoveAccountRoute::class)
+            subclass(MeterSettingsRoute::class)
+            subclass(MeterNotificationRoute::class)
+            subclass(ElectricityRoomsRoute::class)
+            subclass(ElectricityInfoRoute::class)
+            subclass(ElectricityAddRoomRoute::class)
+            subclass(ElectricityRemoveRoomRoute::class)
+            subclass(ElectricityRangeRoute::class)
+            subclass(MeterLimitRoute::class)
+            subclass(MeterTimeRoute::class)
+            subclass(MeterMailRoute::class)
+            subclass(MeterConfirmMailRoute::class)
             subclass(LibraryDetailRoute::class)
             subclass(CareerTalkRoute::class)
             subclass(CareerTalkDetailRoute::class)
@@ -349,6 +384,8 @@ fun App(
                 return@LocalizedAppTheme
             }
 
+            if (!isPreview && demoEnabled == false) MeterPolling()
+
             // 模式切换保留所在页面、滚动位置与主页选中项。
             val backStack = rememberNavBackStack(configuration = savedStateConfiguration, MainRoute)
             val imagePreviewActive = backStack.lastOrNull() is CareerTalkImageRoute
@@ -388,6 +425,7 @@ fun App(
             LaunchedEffect(sessionState, demoEnabled) {
                 val allowsOffline = when (val destination = backStack.lastOrNull()) {
                     MainRoute, AcademicAlertRoute, ExamRoute, is ExamDetailRoute, is ExamOverlay, TranscriptRoute,
+                    ElectricityRoute, MeterSubscriptionsRoute, is MeterSettingsRoute, is ElectricityOverlay,
                     is TranscriptDetailRoute, is AdaptiveStudyDetailRoute,
                     AcademicProgramRoute, AcademicProgramSearchRoute, CampusCalendarRoute,
                     CourseTimetableRoute, AcademicPlanRoute, AcademicProgressRoute, ExtracurricularRoute,
@@ -493,6 +531,7 @@ fun App(
                             noticeDetailEntry()
                             libraryEntries()
                             campusCardEntry()
+                            electricityEntry(modeViewModels)
                             // 宣讲会及详情
                             careerTalkEntries()
                             // 常用网站页
