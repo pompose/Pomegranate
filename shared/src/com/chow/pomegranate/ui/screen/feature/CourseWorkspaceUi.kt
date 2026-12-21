@@ -13,7 +13,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.chow.pomegranate.Res
-import com.chow.pomegranate.active_round_favorites
+import com.chow.pomegranate.active_semester_favorites
 import com.chow.pomegranate.basket_context_changed
 import com.chow.pomegranate.clear_basket
 import com.chow.pomegranate.clear_expired_count
@@ -26,11 +26,12 @@ import com.chow.pomegranate.course_preference_hint
 import com.chow.pomegranate.course_result_line
 import com.chow.pomegranate.course_submission_retry
 import com.chow.pomegranate.courses_to_drop
-import com.chow.pomegranate.different_registration_round
+import com.chow.pomegranate.different_registration_semester
 import com.chow.pomegranate.drop_course
 import com.chow.pomegranate.drop_course_count
 import com.chow.pomegranate.expired
 import com.chow.pomegranate.expired_favorites_removed
+import com.chow.pomegranate.favorite_history
 import com.chow.pomegranate.favorite_history_read_only
 import com.chow.pomegranate.i18n.AppLanguage
 import com.chow.pomegranate.i18n.LocalAppLanguage
@@ -380,28 +381,37 @@ internal fun CourseBasketSheet(route: CourseBasketRoute) {
 
 
 @Composable
-internal fun FavoriteScopeHeader(workspace: CourseSelectionWorkspace) {
+internal fun FavoriteScopeHeader(work: CourseWorkspaceState) {
+    val semester = work.scope?.semester ?: return
+    val label = if (work.expired) Res.string.registration_round_ended else Res.string.active_semester_favorites
+    Text(
+        "$semester · ${stringResource(label)}",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+internal fun FavoriteHistoryHeader(workspace: CourseSelectionWorkspace, work: CourseWorkspaceState) {
     val language = LocalAppLanguage.current
-    val work by workspace.state.collectAsState()
     val scope = LocalAppCoroutineScope.current ?: rememberCoroutineScope()
     val snackbar = LocalSnackbarHostState.current
-    val expiredCount =
-        (if (work.expired) work.favorites.size else 0) + work.archived.count { it.scope.isExpired() }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val expiredCount = work.archived.count { it.scope.semester < work.scope?.semester.orEmpty() && it.scope.isExpired() }
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
-            work.scope?.let {
-                "${it.semester} · ${
-                    if (work.expired) stringResource(Res.string.registration_round_ended) else stringResource(
-                        Res.string.active_round_favorites
-                    )
-                }"
-            }.orEmpty(), style = MaterialTheme.typography.bodyMedium,
+            stringResource(Res.string.favorite_history),
+            style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         if (expiredCount > 0) TextButton(enabled = !work.running, onClick = {
             scope.launch {
                 try {
-                    val count = workspace.clearExpiredFavorites(); snackbar.showSnackbar(
+                    val count = workspace.clearExpiredFavorites()
+                    snackbar.showSnackbar(
                         language.text(
                             Res.string.expired_favorites_removed,
                             count
@@ -440,7 +450,7 @@ internal fun ArchivedFavoriteCard(archived: ArchivedCourseFavorite) {
         ).detail
         stack.openAdaptiveStudyDetail(
             detail.copy(
-                id = "history:${scope.key}:${course.id}",
+                id = "history:${scope.key}:${archived.favorite.key}",
                 summary = summary, action = null,
                 sections = detail.sections.map { section ->
                     section.copy(fields = section.fields.map {
@@ -460,7 +470,7 @@ internal fun ArchivedFavoriteCard(archived: ArchivedCourseFavorite) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                "${if (scope.isExpired()) stringResource(Res.string.expired) else stringResource(Res.string.different_registration_round)} · ${scope.roundName}",
+                "${if (scope.isExpired()) stringResource(Res.string.expired) else stringResource(Res.string.different_registration_semester)} · ${scope.roundName}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

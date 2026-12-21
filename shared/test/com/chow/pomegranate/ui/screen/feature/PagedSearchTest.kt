@@ -4,6 +4,7 @@ import androidx.paging.PagingSource
 import com.chow.pomegranate.repository.TimetableTestSession
 import com.chow.pomegranate.repository.memoryAcademicSnapshots
 import com.chow.pomegranate.repository.CourseSearchFilters
+import com.chow.pomegranate.repository.CourseSelectionOverview
 import com.chow.pomegranate.repository.CourseSelectionRepository
 import com.chow.pomegranate.repository.StudyCatalogRepository
 import com.chow.pomegranate.service.academic.affairs.demo.MockAcademicAffairs
@@ -22,7 +23,7 @@ class PagedSearchTest {
         val cross = CourseSelectCategory.Interprofessional
         val tuesday = CourseSearchFilters(teacher = "王", weekday = 2, filterFull = true)
         val friday = CourseSearchFilters(weekday = 5, filterConflicts = true)
-        val state = CourseSelectionUiState.Success(repository.getOverview(), query = "音乐").withFilters(general, tuesday)
+        val state = CourseSelectionUiState.Success(CourseSelectionOverview(repository.enterRound()), query = "音乐").withFilters(general, tuesday)
         assertEquals(CourseSearchFilters(), state.withFilters(cross).filters)
         val changed = state.withFilters(cross, friday).withFilters(general)
         assertEquals(tuesday, changed.filters)
@@ -40,7 +41,7 @@ class PagedSearchTest {
     fun categoriesRestoreTheirOwnResultsAndServerPageOnlyForMatchingFilters() = runTest {
         val repository = CourseSelectionRepository(MockAcademicAffairs(0, 0), TimetableTestSession(), memoryAcademicSnapshots())
         val pages = CourseCategoryPages()
-        val general = CourseSelectionUiState.Success(repository.getOverview()).withFilters(CourseSelectCategory.General, CourseSearchFilters(weekday = 2))
+        val general = CourseSelectionUiState.Success(CourseSelectionOverview(repository.enterRound())).withFilters(CourseSelectCategory.General, CourseSearchFilters(weekday = 2))
         val basic = general.copy(category = CourseSelectCategory.Basic)
         val first = CourseMatches(repository.searchPage("").items, 0, true)
         val second = CourseMatches(repository.searchPage("", page = 1).items, 1, true)
@@ -72,6 +73,17 @@ class PagedSearchTest {
             assertEquals(listOf(0, 1), pages)
             assertTrue(results.items.any { it.id == target.id })
         }
+    }
+
+    @Test
+    fun fullPageWithoutCountsStillAllowsSearchingLaterCourses() = runTest {
+        val repository = CourseSelectionRepository(MockAcademicAffairs(0, 0), TimetableTestSession(), memoryAcademicSnapshots())
+        val category = CourseSelectCategory.General
+        val first = repository.searchPage("", category).copy(filteredCount = -1)
+        val full = loadCourseMatches(category, "", 0) { first }
+        assertTrue(full.hasMore)
+        val last = loadCourseMatches(category, "", 1) { first.copy(items = first.items.take(2)) }
+        assertFalse(last.hasMore)
     }
 
     @Test

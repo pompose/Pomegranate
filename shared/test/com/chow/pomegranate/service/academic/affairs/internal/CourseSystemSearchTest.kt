@@ -78,6 +78,20 @@ class CourseSystemSearchTest {
         assertTrue(present.isDeleted)
     }
 
+    @Test
+    fun searchAcceptsPunicaRowsWithoutPagingMetadata() = runTest {
+        val client = HttpClient(MockEngine {
+            respond("""{"aaData":[${courseRow("c1", """, "njxzList":null""")}]}""")
+        }) { defaultRequest { url("https://academic.example.test") } }
+        try {
+            val result = CourseSystemImpl(client, MutableStateFlow("student")).searchCourses(CourseSearchParam.General())
+            assertEquals("c1", result.items.single().id)
+            assertEquals(-1, result.filteredCount)
+        } finally {
+            client.close()
+        }
+    }
+
     private fun courseRow(id: String, optionalFields: String = "") = """
         {"jx0404id":"$id", "kch":"001", "kcmc":"测试课程", "xf":2, "skls":"测试教师",
          "sksj":"1-16周 星期三 3-4节", "xqid":1, "xxrs":45, "syrs":5,

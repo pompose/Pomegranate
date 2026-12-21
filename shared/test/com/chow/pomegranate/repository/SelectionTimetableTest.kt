@@ -55,7 +55,7 @@ class SelectionTimetableTest {
     fun legacyDemoCoursesStayHiddenUntilGenerationIsEnabled() = runTest {
         val snapshots = memoryAcademicSnapshots()
         val demo = owner.copy(isDemo = true)
-        val saved = grid.toTimetable(overview.entrance, overview.selectedCourses).courses
+        val saved = grid.toTimetable(overview.entrance, requireNotNull(overview.selectedCourses)).courses
         snapshots.save(demo, "selection_courses:$first", ListSerializer(TimetableCourse.serializer()), saved)
         val session = object : SessionManager by TimetableTestSession() {
             override val localAccount = flowOf(demo)
@@ -86,6 +86,10 @@ class SelectionTimetableTest {
         restarted.saveSelection(owner, overview, grid)
         val saved = restarted.observeSelectionCourses(owner, first).first()
         assertEquals(2, saved.size)
+        restarted.saveSelection(
+            owner, overview.copy(selectedCourses = null), SelectedCourseTimetable(listOf(row("1-2"))),
+        )
+        assertEquals(saved, restarted.observeSelectionCourses(owner, first).first())
         restarted.setAutoGeneration(owner, false)
         restarted.saveSelection(
             owner, overview.copy(selectedCourses = emptyList()), SelectedCourseTimetable(listOf(row("1-2"))),
@@ -137,7 +141,7 @@ class SelectionTimetableTest {
     @Test
     fun selectionHidesTheSameAuditButKeepsOtherCoursesInTheSlot() = runTest {
         val repository = TimetableRepository(MockAcademicAffairs(0, 0), TimetableTestSession(), memoryAcademicSnapshots())
-        val selected = grid.toTimetable(overview.entrance, overview.selectedCourses).courses.first()
+        val selected = grid.toTimetable(overview.entrance, requireNotNull(overview.selectedCourses)).courses.first()
         val schoolCourse = selected.copy(isFromSelection = false)
         val other = schoolCourse.copy(name = "英语")
         assertTrue(repository.setCourseAudited(owner, first, schoolCourse, added = true))

@@ -599,7 +599,7 @@ private class InMemoryAcademicAffairs : AcademicAffairs {
             )
         )
 
-        override suspend fun enterCourseSystem(id: String) {
+        override suspend fun enterCourseSystem(id: String, entryLink: String?) {
             require(id == "demo-entrance") { "演示选课批次不存在。" }
         }
 

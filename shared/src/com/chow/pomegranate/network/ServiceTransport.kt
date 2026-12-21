@@ -5,6 +5,7 @@ import com.chow.pomegranate.service.academic.affairs.model.CourseSelectCategory
 import com.chow.pomegranate.service.library.LIBRARY_HOST
 import com.chow.pomegranate.service.library.LIBRARY_SEARCH_PATH
 import io.ktor.client.HttpClient
+import io.ktor.client.call.body
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.plugins.api.*
 import io.ktor.client.plugins.cookies.CookiesStorage
@@ -154,7 +155,7 @@ internal fun HttpClientConfig<*>.installServiceTransport(
                 val loginHtml = if (protectedRequest && mode == ConnectionMode.WebVpn &&
                     call.response.contentType()?.match(ContentType.Text.Html) == true
                 )
-                    call.response.bodyAsText().take(16_000)
+                    call.response.body<ByteArray>().decodeToString().take(16_000)
                         .let { it.contains("pwdFromId") || it.contains("reAuthCheck/reAuth") } else false
                 if (protectedRequest && mode == ConnectionMode.WebVpn && (loginTarget || loginHtml)) {
                     onExpired()

@@ -4,6 +4,7 @@ import com.chow.pomegranate.i18n.AcademicStateException
 import com.chow.pomegranate.service.foundation.Semester
 import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import org.jetbrains.compose.resources.StringResource
 
 /**
@@ -24,6 +25,8 @@ data class CourseSystemEntrance(
     val name: String,
     val startTime: LocalDateTime,
     val endTime: LocalDateTime,
+    // 入口可能带本次会话的额外参数，只在首次进入使用，不写入轮次缓存。
+    @Transient val entryLink: String? = null,
 )
 
 /** 只有服务端明确拒绝批次时才回退到入口列表。 */

@@ -551,7 +551,8 @@
     <string name="academic_alert_yellow">黄色预警</string>
     <string name="academic_and_second_classroom">教务系统 · 第二课堂</string>
     <string name="academic_calendar_unavailable">暂时无法读取教学周历，请刷新重试。</string>
-    <string name="active_round_favorites">当前轮次收藏</string>
+    <string name="active_semester_favorites">本学期收藏</string>
+    <string name="favorite_pending_match">待核对本轮课程</string>
     <string name="actual_value">实际值：%1$s</string>
     <string name="add_replacement_rule">添加替换规则</string>
     <string name="add_rule">添加规则</string>
@@ -738,7 +739,7 @@
     <string name="demo_no_connection">演示模式不会连接真实服务。</string>
     <string name="department">院系</string>
     <string name="description">说明</string>
-    <string name="different_registration_round">非当前轮次</string>
+    <string name="different_registration_semester">其他学期</string>
     <string name="direct_connection_description">仅通过校园网或系统 VPN 访问</string>
     <string name="direct_suffix"> · 直连</string>
     <string name="disconnect">断开连接</string>

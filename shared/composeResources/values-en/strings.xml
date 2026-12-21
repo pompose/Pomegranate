@@ -508,7 +508,8 @@
     <string name="academic_alert_yellow">Yellow alert</string>
     <string name="academic_and_second_classroom">Academic Affairs · Second Classroom</string>
     <string name="academic_calendar_unavailable">Couldn’t load the academic calendar. Refresh to try again.</string>
-    <string name="active_round_favorites">Favorites for this round</string>
+    <string name="active_semester_favorites">Favorites for this semester</string>
+    <string name="favorite_pending_match">Not yet verified for this round</string>
     <string name="actual_value">Actual: %1$s</string>
     <string name="add_replacement_rule">Add replacement rule</string>
     <string name="add_rule">Add rule</string>
@@ -695,7 +696,7 @@
     <string name="demo_no_connection">Demo mode does not connect to live services.</string>
     <string name="department">Department</string>
     <string name="description">Description</string>
-    <string name="different_registration_round">Other registration round</string>
+    <string name="different_registration_semester">Other semester</string>
     <string name="direct_connection_description">Use the campus network or your device VPN</string>
     <string name="direct_suffix"> · Direct</string>
     <string name="disconnect">Disconnect</string>

@@ -38,7 +38,7 @@ import org.jetbrains.compose.resources.stringResource
 /** 学分上限是选课配额，不是需要修满的毕业目标；不合计可能相互包含的分类。 */
 @Composable
 internal fun CourseCreditsContent(
-    value: CourseSelectionUiState.Success, state: LazyGridState, bottomPadding: Dp,
+    credits: CreditSummary, state: LazyGridState, bottomPadding: Dp,
 ) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         AnimatedCardGrid(
@@ -54,7 +54,7 @@ internal fun CourseCreditsContent(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             gap = 12.dp,
         ) {
-            if (value.overview.credits.progress.isEmpty()) item(
+            if (credits.progress.isEmpty()) item(
                 key = "no-credit",
                 span = { GridItemSpan(maxLineSpan) }) {
                 Text(
@@ -64,7 +64,7 @@ internal fun CourseCreditsContent(
                 )
             }
             itemsIndexed(
-                value.overview.credits.progress,
+                credits.progress,
                 key = { index, _ -> "credit:$index" }) { _, progress -> CreditQuotaCard(progress) }
         }
     }

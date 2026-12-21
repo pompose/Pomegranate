@@ -95,10 +95,11 @@ class CourseSelectionRepositoryTest {
             override val courseSystem = object : AcademicAffairs.CourseSystem by demo.courseSystem {
                 override suspend fun getEntrances(): List<CourseSystemEntrance> {
                     calls.add("list")
-                    return listOf(demo.courseSystem.getEntrances().single().copy(id = roundId))
+                    return listOf(demo.courseSystem.getEntrances().single().copy(id = roundId, entryLink = "fresh"))
                 }
 
-                override suspend fun enterCourseSystem(id: String) {
+                override suspend fun enterCourseSystem(id: String, entryLink: String?) {
+                    assertEquals(if (calls.lastOrNull() == "list") "fresh" else null, entryLink)
                     calls.add(id)
                     check(!offline) { "offline" }
                     if (id != roundId) throw CourseRoundUnavailable(Res.string.course_round_unavailable)
@@ -107,25 +108,25 @@ class CourseSelectionRepositoryTest {
         }
         fun repository() = CourseSelectionRepository(service, session, snapshots)
         val first = repository()
-        first.getOverview()
-        first.getOverview()
+        first.enterRound()
+        first.enterRound()
         assertEquals(listOf("list", "first"), calls)
         calls.clear()
         offline = true
-        assertFailsWith<IllegalStateException> { repository().getOverview() }
+        assertFailsWith<IllegalStateException> { repository().enterRound() }
         assertEquals(listOf("first"), calls)
         offline = false
         calls.clear()
-        repository().getOverview()
+        repository().enterRound()
         assertEquals(listOf("first"), calls)
 
         roundId = "next"
         calls.clear()
-        assertEquals(roundId, repository().getOverview().entrance.id)
+        assertEquals(roundId, repository().enterRound().id)
         assertEquals(listOf("first", "list", "next"), calls)
         calls.clear()
         session.userId.value = "another"
-        repository().getOverview()
+        repository().enterRound()
         assertEquals(listOf("list", "next"), calls)
     }
 
@@ -138,7 +139,7 @@ class CourseSelectionRepositoryTest {
         val calls = mutableListOf<String>()
         val service = object : AcademicAffairs by demo {
             override val courseSystem = object : AcademicAffairs.CourseSystem by demo.courseSystem {
-                override suspend fun enterCourseSystem(id: String) {
+                override suspend fun enterCourseSystem(id: String, entryLink: String?) {
                     calls.add("enter")
                 }
 
@@ -153,10 +154,12 @@ class CourseSelectionRepositoryTest {
             }
         }
         val repository = CourseSelectionRepository(service, session, memoryAcademicSnapshots())
-        repository.getOverview()
+        repository.enterRound()
+        assertEquals(listOf("enter"), calls)
+        repository.getCredits()
         assertEquals(listOf("enter", "credits", "enter", "credits"), calls)
         calls.clear()
-        repository.getOverview()
+        repository.getCredits()
         assertEquals(listOf("credits"), calls)
     }
 

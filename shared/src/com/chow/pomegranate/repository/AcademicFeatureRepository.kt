@@ -119,7 +119,7 @@ class AcademicFeatureRepository(
                 val entrance = academicAffairs.courseSystem.getEntrances()
                     .latestCourseSystemEntrance()
                     ?: return emptyList()
-                academicAffairs.courseSystem.enterCourseSystem(entrance.id)
+                academicAffairs.courseSystem.enterCourseSystem(entrance.id, entrance.entryLink)
                 academicAffairs.courseSystem.getSelectedCourses()
                     .map { it.toFeatureItem(entrance.name) }
             }

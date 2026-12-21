@@ -211,7 +211,7 @@ interface AcademicAffairs {
         /**
          * 进入选课系统。
          */
-        suspend fun enterCourseSystem(id: String)
+        suspend fun enterCourseSystem(id: String, entryLink: String? = null)
 
         /**
          * 返回选课学分概览。

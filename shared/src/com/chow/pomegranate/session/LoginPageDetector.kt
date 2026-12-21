@@ -1,7 +1,7 @@
 package com.chow.pomegranate.session
 
 import io.ktor.client.statement.HttpResponse
-import io.ktor.client.statement.bodyAsText
+import io.ktor.client.call.body
 
 /**
  * 登录页的特征片段。
@@ -25,7 +25,7 @@ private const val LOGIN_PAGE_SCAN_LENGTH = 4_000
  * 读取正文可能失败（例如连接中断），此时按"不是登录页"处理，交由上层报错。
  */
 internal suspend fun HttpResponse.isLoginPage(): Boolean = runCatching {
-    bodyAsText().take(LOGIN_PAGE_SCAN_LENGTH).let { head ->
+    body<ByteArray>().decodeToString().take(LOGIN_PAGE_SCAN_LENGTH).let { head ->
         LOGIN_PAGE_MARKERS.any { head.contains(it) }
     }
 }.getOrDefault(false)

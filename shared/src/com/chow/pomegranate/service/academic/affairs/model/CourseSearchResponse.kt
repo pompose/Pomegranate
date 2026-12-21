@@ -10,19 +10,19 @@ import kotlinx.serialization.Serializable
  *
  * @property items 可选课程列表
  * @property echo DataTables 回显参数
- * @property totalCount 总记录数
- * @property filteredCount 过滤后记录数
+ * @property totalCount 总记录数，接口未提供时为 -1
+ * @property filteredCount 过滤后记录数，接口未提供时为 -1
  */
 @Serializable
 data class CourseSearchResponse(
     @SerialName("aaData")
     val items: List<SelectableCourse>,
     @SerialName("sEcho")
-    val echo: String?,
+    val echo: String? = null,
     @SerialName("iTotalRecords")
-    val totalCount: Int,
+    val totalCount: Int = -1,
     @SerialName("iTotalDisplayRecords")
-    val filteredCount: Int,
+    val filteredCount: Int = -1,
 )
 
 internal val Campus.courseSelectionId: String

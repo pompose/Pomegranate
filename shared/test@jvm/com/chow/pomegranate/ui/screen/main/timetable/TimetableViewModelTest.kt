@@ -6,6 +6,8 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.chow.pomegranate.data.local.AppDatabase
 import com.chow.pomegranate.data.local.PreferenceKeys
 import com.chow.pomegranate.repository.*
+import com.chow.pomegranate.service.academic.affairs.api.AcademicAffairs
+import com.chow.pomegranate.service.academic.affairs.model.CourseSearchParam
 import com.chow.pomegranate.service.academic.affairs.demo.MockAcademicAffairs
 import com.chow.pomegranate.service.academic.affairs.internal.RoutedAcademicAffairs
 import com.chow.pomegranate.service.foundation.Semester
@@ -193,6 +195,69 @@ class TimetableViewModelTest {
                 assertEquals(8, AcademicWeekRepository(preferences).get(today))
             }
         }
+
+    @Test
+    fun coursePagesLoadAndRetryIndependentlyAfterEnteringOnce() = runTest(dispatcher) {
+        withFixture { preferences, demo, repository, _ ->
+            val session = LoggedInTimetableSession()
+            val creditGate = CompletableDeferred<Unit>()
+            var entries = 0
+            var selections = 0
+            var searches = 0
+            var credits = 0
+            val service = object : AcademicAffairs by demo {
+                override val courseSystem = object : AcademicAffairs.CourseSystem by demo.courseSystem {
+                    override suspend fun enterCourseSystem(id: String, entryLink: String?) {
+                        entries++
+                        demo.courseSystem.enterCourseSystem(id, entryLink)
+                    }
+
+                    override suspend fun getCreditSummary() = demo.courseSystem.getCreditSummary().also {
+                        creditGate.await()
+                        if (++credits == 1) error("Bad encoding")
+                    }
+
+                    override suspend fun getSelectedCourses() = demo.courseSystem.getSelectedCourses().also {
+                        if (++selections == 1) error("No child at index: 0")
+                    }
+
+                    override suspend fun searchCourses(params: CourseSearchParam) =
+                        demo.courseSystem.searchCourses(params).also {
+                            if (++searches == 1) error("Search unavailable")
+                        }
+                }
+            }
+            val selection = CourseSelectionRepository(service, session, memoryAcademicSnapshots())
+            val workspace = CourseSelectionWorkspace(preferences, session, DemoModeRepository(preferences), selection)
+            val screen = CourseSelectionViewModel(selection, session, repository, workspace)
+            fun state() = assertIs<CourseSelectionUiState.Success>(screen.uiState.value)
+            try {
+                screen.uiState.first { it is CourseSelectionUiState.Success && it.selectedFailed && it.appendError }
+                assertNull(state().overview.selectedCourses)
+                assertNull(state().overview.credits)
+                screen.search("")
+                screen.loadTimetable()
+                screen.uiState.first { it is CourseSelectionUiState.Success && it.searchResults.isNotEmpty() && it.timetable != null }
+                assertTrue(state().selectedFailed)
+                val results = state().searchResults
+                creditGate.complete(Unit)
+                screen.uiState.first { it is CourseSelectionUiState.Success && it.creditsFailed }
+                screen.loadSelected()
+                screen.uiState.first { it is CourseSelectionUiState.Success && it.overview.selectedCourses != null }
+                assertTrue(state().creditsFailed)
+                assertEquals(1, credits)
+                assertTrue(workspace.state.value.selectedIds.isNotEmpty())
+                screen.loadCredits()
+                screen.uiState.first { it is CourseSelectionUiState.Success && it.overview.credits != null }
+                assertFalse(state().creditsFailed || state().selectedFailed)
+                assertEquals(results, state().searchResults)
+                assertNotNull(state().timetable)
+                assertEquals(listOf(1, 2, 2, 2), listOf(entries, searches, selections, credits))
+            } finally {
+                screen.viewModelScope.cancel()
+            }
+        }
+    }
 
     @Test
     fun selectionGridIsViewableWithoutGeneratingUntilEnabled() = runTest(dispatcher) {

@@ -5,7 +5,7 @@ import kotlinx.datetime.DayOfWeek
 /**
  * 已选课程。
  *
- * @property id 选课操作 id
+ * @property id 选课操作 id，页面未提供退课链接时为空字符串
  * @property courseId 课程编号
  * @property name 课程名称
  * @property credits 学分

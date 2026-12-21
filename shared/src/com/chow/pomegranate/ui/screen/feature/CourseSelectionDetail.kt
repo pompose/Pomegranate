@@ -49,7 +49,12 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 
 @Serializable
-data class CourseFavoriteTarget(val ownerKey: String, val course: SelectableCourse, val category: CourseSelectCategory)
+data class CourseFavoriteTarget(
+    val ownerKey: String,
+    val course: SelectableCourse,
+    val category: CourseSelectCategory,
+    val needsMatch: Boolean = false,
+)
 
 internal val StudyDetailRoute.isSelectionCourse: Boolean
     get() = when (id.substringBefore(':')) {
@@ -127,10 +132,11 @@ private fun CourseFavoriteButton(target: CourseFavoriteTarget) {
     val scope = LocalAppCoroutineScope.current ?: rememberCoroutineScope()
     val snackbar = LocalSnackbarHostState.current
     val language = LocalAppLanguage.current
-    val checked = work.favorites.any { it.course.id == target.course.id }
+    val checked = work.favorites.any { it.course.id == target.course.id && it.category == target.category.name }
     IconToggleButton(
         checked = checked,
-        enabled = !work.running && !work.expired && work.key.isNotEmpty() && work.key == target.ownerKey,
+        enabled = !work.running && !work.expired && work.key.isNotEmpty() && work.key == target.ownerKey &&
+            (!target.needsMatch || checked),
         onCheckedChange = {
             scope.launch {
                 try {

@@ -22,6 +22,7 @@ import com.chow.pomegranate.i18n.loginMessageResource
 import com.chow.pomegranate.service.academic.affairs.model.*
 import com.chow.pomegranate.session.SessionManager
 import com.chow.pomegranate.ui.component.StudyDetailRoute
+import com.chow.pomegranate.utils.runSuspendCatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,7 +39,14 @@ import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 
 @Serializable
-data class FavoriteCourse(val course: SelectableCourse, val category: String)
+data class FavoriteCourse(
+    val course: SelectableCourse,
+    val category: String,
+    val needsMatch: Boolean = false,
+) {
+    val key get() = "$category:${course.id}"
+    internal fun withoutSelection() = if (!course.isSelected) this else copy(course = course.copy(isSelected = false))
+}
 
 @Serializable
 data class CourseFavoriteScope(
@@ -111,7 +119,7 @@ data class CourseWorkspaceState(
     val report: CourseBatchReport? = null,
 )
 
-/** 收藏按账号、演示/真实数据及轮次隔离；待选/待退只保留于当前轮次，批量请求串行执行。 */
+/** 收藏按账号、数据模式及选课目标学期隔离；待选/待退只保留于当前轮次，批量请求串行执行。 */
 @Single
 class CourseSelectionWorkspace(
     private val preferences: AppPreferenceRepository,
@@ -138,38 +146,51 @@ class CourseSelectionWorkspace(
         preferences.get(registryKey(owner))
             ?.let { json.decodeFromString<List<CourseFavoriteScope>>(it) }.orEmpty()
 
+    private suspend fun readFavorites(key: String): List<FavoriteCourse> =
+        preferences.get(preferenceKey(key))?.let { raw ->
+            json.decodeFromString<List<FavoriteCourse>>(raw).filter { favorite ->
+                CourseSelectCategory.entries.any { it.name == favorite.category }
+            }.map { it.withoutSelection() }
+        }.orEmpty()
+
     suspend fun activate(overview: CourseSelectionOverview) = storage.withLock {
         val owner = identity()
-        val term = overview.entrance.semester.toString()
-        val key = json.encodeToString(listOf(owner, term, overview.entrance.id))
+        val entrance = overview.entrance
+        // 学期末预选和开学补选可能跨自然年，以入口的目标学期为准。
+        val term = entrance.semester.toString()
+        val key = json.encodeToString(listOf(owner, term, entrance.id))
         val scope = CourseFavoriteScope(
-            key,
-            term,
-            overview.entrance.id,
-            overview.entrance.name,
-            overview.entrance.endTime.toString()
+            "semester:" + json.encodeToString(listOf(owner, term)),
+            term, entrance.id, entrance.name, entrance.endTime.toString()
         )
-        var raw = preferences.get(preferenceKey(key))
-        if (raw == null) {
-            // 兼容本次开发早期仅按轮次保存的收藏，不混入其他账号或数据模式。
-            val legacy = json.encodeToString(listOf(owner, overview.entrance.id))
-            raw = preferences.get(preferenceKey(legacy))
-            if (raw != null) {
-                preferences.set(preferenceKey(key), raw)
-                preferences.remove(preferenceKey(legacy))
-                preferences.get("course_preference_mode:$legacy")
-                    ?.let { preferences.set("course_preference_mode:$key", it) }
+        val (sameTerm, otherTerms) = readScopes(owner).partition { it.semester == term }
+        val previous = sameTerm.find { it.key == scope.key }
+        val saved = readFavorites(scope.key)
+        val oldRounds = sameTerm.filterNot { it.key == scope.key || it.key == key }
+        val currentRound = readFavorites(key)
+        // 最早的键没有学期，轮次 ID 可能复用，只迁移能确认目标学期的课程。
+        val legacy = json.encodeToString(listOf(owner, entrance.id))
+        val (matching, remaining) = readFavorites(legacy).partition { it.course.semesterId == term }
+        val favorites = buildList {
+            // 旧版每轮一份，优先保留本轮记录。
+            addAll(currentRound)
+            addAll(saved.map { if (previous?.roundId == entrance.id) it else it.copy(needsMatch = true) })
+            addAll(matching)
+            for (old in oldRounds.asReversed()) {
+                addAll(readFavorites(old.key).map { it.copy(needsMatch = true) })
             }
+        }.distinctBy { it.key }
+        if (saved != favorites) preferences.set(preferenceKey(scope.key), json.encodeToString(favorites))
+        preferences.set(registryKey(owner), json.encodeToString(otherTerms + scope))
+        // 先写入学期收藏再清理旧键，避免取消收藏后从旧轮次恢复。
+        if (currentRound.isNotEmpty()) preferences.remove(preferenceKey(key))
+        oldRounds.forEach { preferences.remove(preferenceKey(it.key)) }
+        if (matching.isNotEmpty()) {
+            preferences.set(preferenceKey(legacy), remaining.takeIf { it.isNotEmpty() }?.let { json.encodeToString(it) })
         }
-        val scopes = readScopes(owner).filterNot { it.key == key } + scope
-        preferences.set(registryKey(owner), json.encodeToString(scopes))
-        val archived = buildList {
-            scopes.filterNot { it.key == key }.forEach { old ->
-                preferences.get(preferenceKey(old.key))?.let { saved ->
-                    json.decodeFromString<List<FavoriteCourse>>(saved)
-                        .forEach { add(ArchivedCourseFavorite(old, it)) }
-                }
-            }
+        val archived = otherTerms.flatMap { old ->
+            runSuspendCatching { readFavorites(old.key) }.getOrDefault(emptyList())
+                .map { ArchivedCourseFavorite(old, it) }
         }
         if (owner != identity()) return@withLock
         if (state.value.key != key) {
@@ -179,18 +200,26 @@ class CourseSelectionWorkspace(
                 scope = scope,
                 expired = scope.isExpired(),
                 archived = archived,
-                favorites = raw?.let { json.decodeFromString<List<FavoriteCourse>>(it) }.orEmpty(),
+                favorites = favorites,
                 running = state.value.running,
                 preferenceMode = preferences.get("course_preference_mode:$key") == "true"
             )
         }
-        val ids = overview.selectedCourses.map { it.id }.toSet()
+        state.update { it.copy(scope = scope, expired = scope.isExpired(), archived = archived) }
+        overview.selectedCourses?.let { updateSelected(it) }
+    }
+
+    internal fun updateSelected(selected: List<SelectedCourse>) {
+        val ids = selected.mapNotNull { it.id.takeIf(String::isNotBlank) }.toSet()
         state.update {
             it.copy(
-                scope = scope,
-                expired = scope.isExpired(),
-                archived = archived,
                 selectedIds = ids,
+                // 无退课链接的已选行没有教学班 ID，不能据此否定本轮搜索返回的已选状态。
+                favorites = if (selected.any { course -> course.id.isBlank() }) it.favorites
+                    else it.favorites.map { favorite ->
+                        if (favorite.course.id in ids) favorite else favorite.withoutSelection()
+                    },
+                pendingDrop = it.pendingDrop.filter { c -> c.id in ids },
                 selectionOverrides = emptyMap(),
                 pendingSelect = it.pendingSelect.filterNot { c -> c.id in ids })
         }
@@ -208,12 +237,14 @@ class CourseSelectionWorkspace(
     /** 仅由用户点击触发；到期本身只改标记，不删除收藏。 */
     suspend fun clearExpiredFavorites(): Int = storage.withLock {
         val owner = activeIdentity
+        val current = state.value
         checkAcademicState(
-            owner == identity() && state.value.key.isNotEmpty(),
+            owner == identity() && current.key.isNotEmpty(),
             Res.string.course_favorites_reopen,
         )
         val scopes = readScopes(owner)
-        val expired = scopes.filter { it.isExpired() }
+        val semester = requireNotNull(current.scope).semester
+        val expired = scopes.filter { it.semester < semester && it.isExpired() }
         var removed = 0
         expired.forEach { old ->
             preferences.get(preferenceKey(old.key))
@@ -224,7 +255,6 @@ class CourseSelectionWorkspace(
         val keys = expired.map { it.key }.toSet()
         state.update {
             if (activeIdentity != owner || owner != identity()) it else it.copy(
-                favorites = if (it.key in keys) emptyList() else it.favorites,
                 archived = it.archived.filterNot { old -> old.scope.key in keys })
         }
         removed
@@ -238,26 +268,73 @@ class CourseSelectionWorkspace(
             ownerKey.isNotEmpty() && current.key == ownerKey && activeIdentity == identity(),
             Res.string.course_list_reload,
         )
-        val next =
-            if (current.favorites.any { it.course.id == course.id }) current.favorites.filterNot { it.course.id == course.id }
-            else current.favorites + FavoriteCourse(course, category)
-        preferences.set(preferenceKey(current.key), json.encodeToString(next))
+        val favorite = FavoriteCourse(course, category)
+        val remaining = current.favorites.filterNot { it.key == favorite.key }
+        val next = if (remaining.size == current.favorites.size) remaining + favorite else remaining
+        saveFavorites(current, next)
+    }
+
+    private suspend fun saveFavorites(current: CourseWorkspaceState, next: List<FavoriteCourse>) {
+        if (next == current.favorites) return
+        // 不把收藏时的已选状态带到下次登录。
+        preferences.set(preferenceKey(requireNotNull(current.scope).key), json.encodeToString(next.map { it.withoutSelection() }))
         state.update { if (it.key == current.key) it.copy(favorites = next) else it }
     }
 
-    suspend fun refreshFavorites(items: List<SelectableCourse>) = storage.withLock {
+    /** 仅查询上轮遗留的收藏，单个分类不可用不影响其他分类或选课入口。 */
+    internal suspend fun reconcileFavorites() {
+        val snapshot = state.value
+        if (snapshot.expired) return
+        val groups = snapshot.favorites.filter { it.needsMatch }.groupBy {
+            val category = CourseSelectCategory.valueOf(it.category)
+            val local = category == CourseSelectCategory.Basic || category == CourseSelectCategory.Optional
+            category to if (local) "" else it.course.name
+        }
+        for ((group, targets) in groups) {
+            val (category, query) = group
+            runSuspendCatching {
+                val found = mutableMapOf<String, SelectableCourse>()
+                var page = 0
+                while (true) {
+                    if (state.value.key != snapshot.key || activeIdentity != identity()) return
+                    val result = courses.searchPage(query, category, page)
+                    val before = found.size
+                    result.items.forEach { found[it.id] = it }
+                    if (!result.hasNextPage(page)) {
+                        refreshFavorites(category, found.values, snapshot.key, targets)
+                        break
+                    }
+                    // 服务端重复返回同一页时，不能据此认定改号的教学班唯一。
+                    if (found.size == before || targets.all { it.course.id in found }) {
+                        refreshFavorites(category, found.values, snapshot.key)
+                        break
+                    }
+                    page++
+                }
+            }
+        }
+    }
+
+    internal suspend fun refreshFavorites(
+        category: CourseSelectCategory,
+        items: Collection<SelectableCourse>,
+        ownerKey: String,
+        completeTargets: List<FavoriteCourse> = emptyList(),
+    ) = storage.withLock {
         val current = state.value
-        if (activeIdentity != identity() || current.favorites.isEmpty()) return@withLock
-        val fresh = items.associateBy { it.id }
+        if (current.key != ownerKey || activeIdentity != identity() || current.favorites.isEmpty()) return@withLock
+        val fresh = items.filter { it.semesterId.isNullOrBlank() || it.semesterId == current.scope?.semester }
+            .associateBy { it.id }
         val next = current.favorites.map { favorite ->
-            fresh[favorite.course.id]?.let {
-                favorite.copy(course = it)
-            } ?: favorite
-        }
-        if (next != current.favorites) {
-            preferences.set(preferenceKey(current.key), json.encodeToString(next))
-            state.update { if (it.key == current.key) it.copy(favorites = next) else it }
-        }
+            if (favorite.category != category.name) return@map favorite
+            val old = favorite.course
+            val exact = fresh[old.id]?.takeIf { it.courseId == old.courseId }
+            val match = exact ?: if (favorite in completeTargets) {
+                fresh.values.singleOrNull { it.sameTeachingClass(old) }
+            } else null
+            if (match == null) favorite else FavoriteCourse(match, favorite.category)
+        }.distinctBy { it.key }
+        saveFavorites(current, next)
     }
 
     fun showError(message: String?) {
@@ -285,8 +362,10 @@ class CourseSelectionWorkspace(
         if (state.value.running) return
         state.update { current ->
             val list = if (drop) current.pendingDrop else current.pendingSelect
+            val existing = list.find { it.id == item.id }
+            val remaining = list.filterNot { it.id == item.id }
             val next =
-                if (list.any { it.id == item.id }) list.filterNot { it.id == item.id } else list + item.copy(
+                if (existing != null && (drop || existing.category == item.category)) remaining else remaining + item.copy(
                     priority = if (!drop && current.preferenceMode) item.priority
                         ?: suggestedPriority(item) else null
                 )
@@ -341,7 +420,8 @@ class CourseSelectionWorkspace(
         val results = mutableListOf<CourseItemResult>()
         try {
             checkAcademicState(
-                snapshot.key == expectedOwner && snapshot.key.isNotEmpty() && owner == identity(),
+                snapshot.key == expectedOwner && snapshot.key.isNotEmpty() && owner == identity() &&
+                    items.all { it.detail.action?.ownerKey.isNullOrEmpty() || it.detail.action?.ownerKey == snapshot.key },
                 Res.string.course_round_changed,
             )
             state.update { it.copy(error = null) }
@@ -380,6 +460,9 @@ class CourseSelectionWorkspace(
                     if (result.success) state.update { current ->
                         if (current.key != snapshot.key) current else current.copy(
                             selectionOverrides = current.selectionOverrides + (item.id to !drop),
+                            favorites = if (!drop) current.favorites else current.favorites.map {
+                                if (it.course.id == item.id) it.withoutSelection() else it
+                            },
                             pendingSelect = current.pendingSelect.filterNot { it.id == item.id },
                             pendingDrop = current.pendingDrop.filterNot { it.id == item.id },
                             selectedIds = if (preference) current.selectedIds else if (drop) current.selectedIds - item.id else current.selectedIds + item.id,
@@ -407,6 +490,13 @@ class CourseSelectionWorkspace(
         }
     }
 }
+
+// 教学班改号时，仅接受同一分类完整结果中唯一、且课程和授课安排都一致的班级。
+private fun SelectableCourse.sameTeachingClass(old: SelectableCourse): Boolean =
+    courseId.isNotBlank() && courseId == old.courseId && name == old.name &&
+        teacher.isNotBlank() && teacher == old.teacher && campusId == old.campusId &&
+        schedule.isNotBlank() && schedule == old.schedule && courseSequence == old.courseSequence &&
+        (old.teacherIds.isNullOrBlank() || teacherIds == old.teacherIds)
 
 internal fun validatePriorities(
     items: List<CourseCartItem>,

@@ -92,8 +92,8 @@ internal class RoutedAcademicAffairs(private val backend: suspend (String) -> Ac
         override suspend fun getEntrances(): List<CourseSystemEntrance> =
             backend("courseSystem.getEntrances").courseSystem.getEntrances()
 
-        override suspend fun enterCourseSystem(id: String) =
-            backend("courseSystem.enterCourseSystem").courseSystem.enterCourseSystem(id)
+        override suspend fun enterCourseSystem(id: String, entryLink: String?) =
+            backend("courseSystem.enterCourseSystem").courseSystem.enterCourseSystem(id, entryLink)
 
         override suspend fun getCreditSummary(): CreditSummary =
             backend("courseSystem.getCreditSummary").courseSystem.getCreditSummary()

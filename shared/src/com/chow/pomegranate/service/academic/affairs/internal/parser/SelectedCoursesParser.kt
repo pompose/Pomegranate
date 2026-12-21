@@ -2,8 +2,6 @@ package com.chow.pomegranate.service.academic.affairs.internal.parser
 
 import com.chow.pomegranate.service.academic.affairs.model.SelectedCourse
 import com.fleeksoft.ksoup.Ksoup
-import com.fleeksoft.ksoup.select.Evaluator
-import io.ktor.http.URLBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -11,38 +9,34 @@ import kotlinx.coroutines.withContext
  * 已选课程解析器。
  */
 internal object SelectedCoursesParser {
-    /**
-     * 解析 [html] 为 [List]<[SelectedCourse]>。
-     *
-     * @param html HTML
-     */
-    suspend fun parse(
-        html: String,
-    ): List<SelectedCourse> = withContext(Dispatchers.Default) {
-        val document = Ksoup.parse(html)
+    private val operationId = Regex("""[?&]jx0404id=([A-Za-z0-9_-]+)(?=[&'"#)]|$)""")
 
-        val tbody = document.selectFirst(Evaluator.Tag("tbody"))!!
+    suspend fun parse(html: String): List<SelectedCourse> = withContext(Dispatchers.Default) {
+        val table = Ksoup.parse(html).select("table").firstOrNull { table ->
+            table.select("tr").any { it.childrenSize() >= 7 }
+        } ?: error("未找到已选课程列表")
 
-        val courses = mutableListOf<SelectedCourse>()
+        table.select("tr").mapIndexedNotNull { index, row ->
+            val cells = row.children()
+            if (cells.isEmpty() || cells[0].tagName() == "th" ||
+                cells.size == 1 && cells[0].hasAttr("colspan")
+            ) return@mapIndexedNotNull null
+            val credits = cells.getOrNull(2)?.text()?.toDoubleOrNull()
+            if (index == 0 && credits == null) return@mapIndexedNotNull null
+            check(cells.size >= 7 && credits != null) { "已选课程格式异常" }
 
-        val rowLastIndex = tbody.childrenSize() - 1
-
-        // table > tbody > tr，跳过表头
-        for (rowIndex in 1..rowLastIndex) {
-            val tr = tbody.child(rowIndex)
-
-            courses += SelectedCourse(
-                id = URLBuilder(tr.child(8).child(0).attr("href")).parameters["jx0404id"]!!,
-                courseId = tr.child(0).text(),
-                name = tr.child(1).text(),
-                credits = tr.child(2).text().toDouble(),
-                attribute = tr.child(3).text(),
-                teacher = tr.child(4).text(),
-                timeString = tr.child(5).text().takeIf { it.isNotEmpty() },
-                classroom = tr.child(6).text().takeIf { it.isNotEmpty() },
+            // 不允许退课时操作栏可能为空。保留课程，绝不把课程编号当作教学班操作 ID。
+            val href = cells.getOrNull(8)?.selectFirst("a[href]")?.attr("href").orEmpty()
+            SelectedCourse(
+                id = operationId.find(href)?.groupValues?.get(1).orEmpty(),
+                courseId = cells[0].text(),
+                name = cells[1].text(),
+                credits = credits,
+                attribute = cells[3].text(),
+                teacher = cells[4].text(),
+                timeString = cells[5].text().takeIf(String::isNotBlank),
+                classroom = cells[6].text().takeIf(String::isNotBlank),
             )
         }
-
-        return@withContext courses
     }
 }

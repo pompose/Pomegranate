@@ -52,7 +52,7 @@ class CourseSelectionRepository(
     private val rounds = ListSerializer(CourseSystemEntrance.serializer())
     private val storageKey = "course_rounds"
 
-    suspend fun getOverview(): CourseSelectionOverview = entranceLock.withLock {
+    suspend fun enterRound(): CourseSystemEntrance = entranceLock.withLock {
         val owner = session.localAccount.first() ?: throw SessionExpiredException()
         val cached = snapshots.read(owner, storageKey, rounds).orEmpty()
         val candidate = cached.latestCourseSystemEntrance()
@@ -60,18 +60,14 @@ class CourseSelectionRepository(
         val round = if (active != null && active.account == owner && active.revision == session.academicRevision &&
             active.round == candidate
         ) active.round else enter(owner, candidate)
+        checkAcademicState(session.localAccount.first() == owner, Res.string.course_system_reopen)
         entered.value = Entered(owner, session.academicRevision, round)
-        try {
-            val overview = readInRound {
-                CourseSelectionOverview(round, getCreditSummary(), getSelectedCourses())
-            }
-            checkAcademicState(session.localAccount.first() == owner, Res.string.course_system_reopen)
-            overview
-        } catch (error: Exception) {
-            entered.value = null
-            throw error
-        }
+        round
     }
+
+    suspend fun getCredits(): CreditSummary = readInRound { getCreditSummary() }
+
+    suspend fun getSelected(): List<SelectedCourse> = readInRound { getSelectedCourses() }
 
     private suspend fun enter(owner: LocalAccount, cached: CourseSystemEntrance?): CourseSystemEntrance {
         val courses = academicAffairs.courseSystem
@@ -94,10 +90,10 @@ class CourseSelectionRepository(
         if (future.isNotEmpty() || rejected != null) snapshots.save(owner, storageKey, rounds, future)
         if (rejected != null && (round == null || round.id == cached?.id)) throw rejected
         if (round == null) throw CourseRoundUnavailable(Res.string.course_round_unavailable)
-        courses.enterCourseSystem(round.id)
+        courses.enterCourseSystem(round.id, round.entryLink)
         checkAcademicState(session.localAccount.first() == owner, Res.string.course_system_reopen)
         snapshots.save(owner, storageKey, rounds, future + round)
-        return round
+        return round.copy(entryLink = null)
     }
 
     /** 登录过期后，新的教务会话也需要重新进入原轮次。只对查询恢复一次。 */
@@ -226,14 +222,18 @@ class CourseSelectionRepository(
         academicAffairs.courseSystem.selectCourse(id, category, priority)
 
     /** 退课。 */
-    suspend fun drop(id: String): CourseOperateResult = academicAffairs.courseSystem.dropCourse(id)
+    suspend fun drop(id: String): CourseOperateResult {
+        require(id.isNotBlank())
+        return academicAffairs.courseSystem.dropCourse(id)
+    }
 }
 
 /** 选课页概览数据。 */
 data class CourseSelectionOverview(
     val entrance: CourseSystemEntrance,
-    val credits: CreditSummary,
-    val selectedCourses: List<SelectedCourse>,
+    val credits: CreditSummary? = null,
+    // null 表示尚未成功读取，不能当作已退掉全部课程。
+    val selectedCourses: List<SelectedCourse>? = null,
 )
 
 private fun schoolTime() = Clock.System.now().toLocalDateTime(TimeZone.of("Asia/Shanghai"))
@@ -259,3 +259,7 @@ data class CourseSearchFilters(
         else -> copy(teacher = teacher.trim(), campus = null)
     }
 }
+
+// 有的轮次只返回 aaData，沿用 Punica 的满页判定。
+internal fun CourseSearchResponse.hasNextPage(page: Int) =
+    if (filteredCount < 0) items.size == 20 else items.isNotEmpty() && (page + 1) * 20 < filteredCount

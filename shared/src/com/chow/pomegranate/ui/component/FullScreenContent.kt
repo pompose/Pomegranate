@@ -87,6 +87,7 @@ fun ErrorContent(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues.Zero,
     message: String? = null,
+    actions: (@Composable () -> Unit)? = null,
 ) {
     ErrorContent(
         message = message ?: when (throwable) {
@@ -97,6 +98,7 @@ fun ErrorContent(
         },
         modifier = modifier,
         contentPadding = contentPadding,
+        actions = actions,
     )
 }
 

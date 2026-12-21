@@ -45,12 +45,10 @@ internal fun CourseSelectionTimetableContent(
     val timetable = value.timetable
     when {
         value.loadingTimetable || timetable == null && value.timetableError == null -> LoadingContent()
-        value.timetableError != null -> Column(
-            Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally
+        value.timetableError != null -> ErrorContent(
+            value.timetableError, contentPadding = PaddingValues(bottom = bottomPadding)
         ) {
-            ErrorContent(value.timetableError, Modifier.weight(1f))
-            TextButton(onClick = onRetry) { Text(stringResource(Res.string.retry)) }
+            FilledTonalButton(onClick = onRetry) { Text(stringResource(Res.string.retry)) }
         }
 
         timetable == null || timetable.rows.all { row -> row.days.all(String::isBlank) } -> EmptyContent(
@@ -76,7 +74,7 @@ internal fun CourseSelectionTimetableContent(
             val cells = remember(timetable, value.overview.selectedCourses) {
                 timetable.rows.map { row ->
                     List(7) { day ->
-                        selectionTimetableEntries(row.days.getOrNull(day).orEmpty(), value.overview.selectedCourses)
+                        selectionTimetableEntries(row.days.getOrNull(day).orEmpty(), value.overview.selectedCourses.orEmpty())
                     }
                 }
             }

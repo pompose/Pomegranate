@@ -6,10 +6,16 @@ import com.chow.pomegranate.data.local.AppDatabase
 import com.chow.pomegranate.i18n.AppLanguage
 import com.chow.pomegranate.service.academic.affairs.api.AcademicAffairs
 import com.chow.pomegranate.service.academic.affairs.demo.MockAcademicAffairs
+import com.chow.pomegranate.service.academic.affairs.internal.CourseSystemImpl
 import com.chow.pomegranate.service.academic.affairs.model.*
 import com.chow.pomegranate.session.*
 import com.chow.pomegranate.ui.component.*
 import com.chow.pomegranate.ui.screen.feature.*
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.defaultRequest
+import io.ktor.http.Url
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
@@ -40,7 +46,7 @@ class CourseSelectionWorkspaceTest {
     }
 
     @Test
-    fun favoritesPersistAndStayIsolatedByAccountModeAndRound() = runBlocking {
+    fun favoritesPersistAcrossRoundsButStayIsolatedByAccountAndMode() = runBlocking {
         workspaceFixture { f ->
             val choice = f.available.first()
             f.workspace.toggleFavorite(choice, CourseSelectCategory.General.name)
@@ -60,7 +66,221 @@ class CourseSelectionWorkspaceTest {
             assertTrue(restored.state.value.favorites.isEmpty())
             f.mode.setEnabled(true)
             restored.activate(f.overview.copy(entrance = f.overview.entrance.copy(id = "another-round")))
+            assertEquals(choice, restored.state.value.favorites.single().course)
+            assertFalse(restored.state.value.preferenceMode)
+            assertTrue(restored.state.value.archived.isEmpty())
+        }
+    }
+
+    @Test
+    fun preselectionInDecemberAndRegistrationInFebruaryShareOnlyTargetSemesterFavorites() = runBlocking {
+        workspaceFixture { f ->
+            val category = CourseSelectCategory.General
+            val course = f.available.first()
+            val preselection = f.overview.copy(entrance = f.overview.entrance.copy(
+                id = "preselection", endTime = kotlinx.datetime.LocalDateTime(2025, 12, 31, 12, 0)
+            ))
+            val registration = f.overview.copy(entrance = f.overview.entrance.copy(
+                startTime = kotlinx.datetime.LocalDateTime(2026, 2, 18, 9, 0)
+            ))
+            val w = f.workspace
+            w.activate(preselection)
+            val old = course.copy(id = "previous-class")
+            w.toggleFavorite(old, category.name)
+            w.togglePending(f.item(old), false)
+            w.setPreferenceMode(true)
+            val oldKey = w.state.value.key
+            val staleDetail = f.item(old).detail
+            val stale = staleDetail.copy(action = staleDetail.action!!.copy(ownerKey = oldKey)).cartItem()!!
+            assertEquals(0, w.clearExpiredFavorites())
+            w.activate(registration)
+            val pending = w.state.value
+            assertNotEquals(oldKey, pending.key)
+            assertTrue(pending.pendingSelect.isEmpty())
+            assertFalse(pending.preferenceMode)
+            assertTrue(pending.archived.isEmpty())
+            assertNull(pending.favorites.single().record(pending).detail.action)
+            assertFailsWith<IllegalStateException> { w.submit(listOf(stale), false) }
+            assertTrue(f.selectCalls.isEmpty())
+            w.reconcileFavorites()
+            val verified = w.state.value
+            val item = verified.favorites.single().record(verified).detail.cartItem()!!
+            assertEquals(course.id, item.id)
+            assertEquals(1, w.submit(listOf(item), false)!!.successCount)
+            assertEquals(Triple(course.id, category, null), f.selectCalls.single())
+            val restored = f.newWorkspace()
+            restored.activate(registration)
+            assertFalse(restored.state.value.favorites.single().needsMatch)
+            restored.activate(registration.copy(entrance = registration.entrance.copy(semester = registration.entrance.semester.next())))
             assertTrue(restored.state.value.favorites.isEmpty())
+            assertEquals(course.id, restored.state.value.archived.single().favorite.course.id)
+        }
+    }
+
+    @Test
+    fun twoLegacyRoundsMergeOnceAndRemovalSurvivesReopening() = runBlocking {
+        workspaceFixture { f ->
+            val owner = "true:demo"
+            val current = f.workspace.state.value
+            val scope = requireNotNull(current.scope)
+            val old = scope.copy(key = Json.encodeToString(listOf(owner, scope.semester, "old")), roundId = "old")
+            val general = FavoriteCourse(f.available.first(), CourseSelectCategory.General.name)
+            val optional = general.copy(category = CourseSelectCategory.Optional.name)
+            f.preferences.set("course_favorite_scopes:$owner", Json.encodeToString(listOf(old, scope.copy(key = current.key))))
+            f.preferences.set("course_favorites:${old.key}", Json.encodeToString(listOf(general, optional)))
+            f.preferences.set("course_favorites:${current.key}", Json.encodeToString(listOf(general)))
+            val w = f.newWorkspace()
+            w.activate(f.overview)
+            assertEquals(listOf(general, optional.copy(needsMatch = true)), w.state.value.favorites)
+            w.toggleFavorite(general.course, general.category)
+            val restored = f.newWorkspace()
+            restored.activate(f.overview)
+            assertEquals(optional.copy(needsMatch = true), restored.state.value.favorites.single())
+            assertNull(f.preferences.get("course_favorites:${old.key}"))
+            assertNull(f.preferences.get("course_favorites:${current.key}"))
+        }
+    }
+
+    @Test
+    fun ambiguousReplacementsAndFailedCategoriesCannotSubmitButOtherMatchesStillWork() = runBlocking {
+        workspaceFixture { f ->
+            val w = f.workspace
+            val course = f.available.first()
+            val general = CourseSelectCategory.General
+            val optional = CourseSelectCategory.Optional
+            val basic = CourseSelectCategory.Basic
+            val old = course.copy(id = "previous")
+            listOf(general, optional, basic).forEach { w.toggleFavorite(old, it.name) }
+            val oldKey = w.state.value.key
+            w.activate(f.overview.copy(entrance = f.overview.entrance.copy(id = "new")))
+            w.refreshFavorites(general, listOf(old), oldKey)
+            w.refreshFavorites(general, listOf(old.copy(semesterId = "2000-2001-1")), w.state.value.key)
+            assertTrue(w.state.value.favorites.all { it.needsMatch })
+            f.search = { params ->
+                when (params) {
+                    is CourseSearchParam.General -> CourseSearchResponse(
+                        listOf(course.copy(id = "candidate-${params.pageIndex}")), filteredCount = 21
+                    )
+                    is CourseSearchParam.Optional -> error("分类不可用")
+                    else -> CourseSearchResponse(listOf(old.copy(remaining = 8)))
+                }
+            }
+            w.reconcileFavorites()
+            val current = w.state.value
+            assertEquals(listOf(true, true, false), current.favorites.map { it.needsMatch })
+            assertEquals(8, current.favorites.last().course.remaining)
+            assertEquals(listOf(basic.name), current.favorites.mapNotNull { it.record(current).detail.action?.category })
+            assertTrue(f.selectCalls.isEmpty())
+        }
+    }
+
+    @Test
+    fun sameTeachingIdKeepsSeparateCategoriesButOnlyOneRequest() = runBlocking {
+        workspaceFixture { f ->
+            val general = CourseSelectCategory.General
+            val optional = CourseSelectCategory.Optional
+            val course = f.available.first()
+            val w = f.workspace
+            w.toggleFavorite(course, general.name)
+            w.toggleFavorite(course, optional.name)
+            w.refreshFavorites(optional, listOf(course.copy(remaining = 4)), w.state.value.key)
+            val current = w.state.value
+            assertEquals(listOf(course.remaining, 4), current.favorites.map { it.course.remaining })
+            val records = current.favorites.map { it.record(current) }
+            assertEquals(2, records.distinctBy { it.id }.size)
+            w.setPreferenceMode(true)
+            records.forEach { w.togglePending(it.detail.cartItem()!!, false) }
+            val items = w.state.value.pendingSelect
+            assertEquals(optional.name, items.single().category)
+            assertEquals(1, w.submit(items, false)!!.successCount)
+            assertEquals(Triple(course.id, optional, CourseSelectPriority.First), f.selectCalls.single())
+            w.toggleFavorite(course, optional.name)
+            assertEquals(general.name, w.state.value.favorites.single().category)
+        }
+    }
+
+    @Test
+    fun dropThenRefreshAnotherCategoryDoesNotRestoreStaleDropAction() = runBlocking {
+        workspaceFixture { f ->
+            val category = CourseSelectCategory.General
+            val course = f.repository.searchPage("", category).items.first { it.isSelected }
+            f.workspace.toggleFavorite(course, category.name)
+            assertEquals(1, f.workspace.submit(listOf(f.item(course)), true)!!.successCount)
+            val overview = f.overview.copy(selectedCourses = f.repository.getSelected())
+            f.workspace.activate(overview)
+            val basic = CourseSelectCategory.Basic
+            f.workspace.refreshFavorites(basic, f.repository.searchPage("", basic).items, f.workspace.state.value.key)
+            for (w in listOf(f.workspace, f.newWorkspace().also { it.activate(overview) })) {
+                val work = w.state.value
+                val detail = work.favorites.single().record(work).detail
+                assertFalse(assertNotNull(detail.action).drop)
+                assertEquals(category.name, detail.cartItem()!!.category)
+            }
+        }
+    }
+
+    @Test
+    fun restoredFavoritesUseOriginalCategoryForSingleAndMixedPreferenceRequests() = runBlocking {
+        val routes = mapOf(
+            CourseSelectCategory.Basic to "bxxkOper",
+            CourseSelectCategory.Optional to "xxxkOper",
+            CourseSelectCategory.General to "ggxxkxkOper",
+            CourseSelectCategory.Professional to "bxqjhxkOper",
+            CourseSelectCategory.CrossGrade to "knjxkOper",
+            CourseSelectCategory.Interprofessional to "fawxkOper",
+        )
+        assertEquals(CourseSelectCategory.entries.toSet(), routes.keys)
+        for (batch in listOf(false, true)) workspaceFixture { f ->
+            val requests = mutableListOf<Url>()
+            val client = HttpClient(MockEngine { request ->
+                requests += request.url
+                respond("""{"success":true,"message":"OK"}""")
+            }) { defaultRequest { url("https://academic.example.test") } }
+            try {
+                val api = CourseSystemImpl(client, f.session.userId)
+                f.select = { id, category, priority -> api.selectCourse(id, category, priority) }
+                val choices = routes.keys.associateWith { category ->
+                    f.repository.searchPage("", category).items.first { !it.isSelected && !it.isDeleted }
+                        .copy(selectionCategory = null, selectionCategoryCode = null)
+                }
+                for ((category, course) in choices) f.workspace.toggleFavorite(course, category.name)
+                val restored = f.newWorkspace()
+                restored.activate(f.overview)
+                restored.setPreferenceMode(batch)
+                val work = restored.state.value
+                for (favorite in work.favorites) {
+                    val item = assertNotNull(favorite.record(work).detail.cartItem())
+                    if (batch) {
+                        restored.togglePending(item, false)
+                        restored.setPriority(item.id, 2)
+                    } else assertEquals(1, restored.submit(listOf(item), false)!!.successCount)
+                }
+                if (batch) {
+                    val result = restored.submit(restored.state.value.pendingSelect, false)
+                    assertEquals(routes.size, result?.successCount)
+                }
+                assertEquals(routes.size, requests.size)
+                routes.keys.zip(requests).forEach { (category, url) ->
+                    assertEquals("/jsxsd/xsxkkc/" + routes.getValue(category), url.encodedPath)
+                    assertEquals(choices.getValue(category).id, url.parameters["jx0404id"])
+                    assertEquals(if (batch) "2" else "", url.parameters["xkzy"])
+                }
+            } finally {
+                client.close()
+            }
+        }
+    }
+
+    @Test
+    fun missingDropLinksDoNotOverrideFreshSearchStatus() = runBlocking {
+        workspaceFixture { f ->
+            val w = f.workspace
+            val course = f.repository.searchPage("").items.first { it.isSelected }
+            w.toggleFavorite(course, CourseSelectCategory.General.name)
+            w.updateSelected(requireNotNull(f.overview.selectedCourses).map { it.copy(id = "") })
+            val work = w.state.value
+            assertTrue(work.selectedIds.isEmpty())
+            assertTrue(assertNotNull(work.favorites.single().record(work).detail.action).drop)
         }
     }
 
@@ -147,7 +367,7 @@ class CourseSelectionWorkspaceTest {
     @Test
     fun dropBatchKeepsFailedCourseAndConfirmedNavigationReturnsToList() = runBlocking {
         workspaceFixture { f ->
-            val selected = f.overview.selectedCourses.take(2)
+            val selected = requireNotNull(f.overview.selectedCourses).take(2)
             val items = selected.map { it.record().detail.cartItem()!! }
             f.drop = { id ->
                 if (id == selected.last().id) CourseOperateResult(
@@ -248,7 +468,8 @@ class CourseSelectionWorkspaceTest {
                 )
             }
             assertTrue(f.selectCalls.isEmpty())
-            assertEquals(1, f.workspace.clearExpiredFavorites())
+            assertEquals(0, f.workspace.clearExpiredFavorites())
+            assertEquals(f.available[1], f.workspace.state.value.favorites.single().course)
             f.session.userId.value = "other"
             f.workspace.activate(f.overview)
             assertEquals(1, f.workspace.state.value.favorites.size)
@@ -292,8 +513,10 @@ private class WorkspaceFixture(val db: AppDatabase) {
     var select: suspend (String, CourseSelectCategory, CourseSelectPriority?) -> CourseOperateResult =
         { _, _, _ -> CourseOperateResult(true, "成功") }
     var drop: suspend (String) -> CourseOperateResult = { demo.courseSystem.dropCourse(it) }
+    var search: suspend (CourseSearchParam) -> CourseSearchResponse = { demo.courseSystem.searchCourses(it) }
     val service = object : AcademicAffairs by demo {
         override val courseSystem = object : AcademicAffairs.CourseSystem by demo.courseSystem {
+            override suspend fun searchCourses(params: CourseSearchParam) = search(params)
             override suspend fun selectCourse(
                 id: String,
                 category: CourseSelectCategory,
@@ -319,7 +542,7 @@ private class WorkspaceFixture(val db: AppDatabase) {
 
     suspend fun initialize() {
         mode.setEnabled(true)
-        overview = repository.getOverview()
+        overview = CourseSelectionOverview(repository.enterRound(), repository.getCredits(), repository.getSelected())
         available = repository.searchPage("").items.filter { !it.isSelected }
         check(available.size >= 3)
         workspace.activate(overview)

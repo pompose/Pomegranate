@@ -110,9 +110,10 @@ class TimetableRepository(
         )
         // 手动查看网格或请求期间关闭自动生成，都不能改动已保存的课次。
         if (!isAutoGenerationEnabled(account)) return@withLock
-        val timetable = grid.toTimetable(overview.entrance, overview.selectedCourses)
+        val selected = overview.selectedCourses ?: return@withLock
+        val timetable = grid.toTimetable(overview.entrance, selected)
         // 仅在已选列表与有效的七列课表都为空时，才视为已退掉全部课程。
-        if (timetable.courses.isEmpty() && (overview.selectedCourses.isNotEmpty() || grid.rows.isEmpty() ||
+        if (timetable.courses.isEmpty() && (selected.isNotEmpty() || grid.rows.isEmpty() ||
                 grid.rows.any { it.days.size != 7 || it.days.any(String::isNotBlank) })
         ) return@withLock
         val official = readSaved(account, timetable.semester)

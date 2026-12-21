@@ -22,16 +22,15 @@ import com.chow.pomegranate.service.academic.affairs.model.SelectedCourse
 import com.chow.pomegranate.service.academic.affairs.model.courseSelectionId
 import com.fleeksoft.ksoup.Ksoup
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
-import io.ktor.client.statement.bodyAsText
+import io.ktor.http.URLBuilder
 import io.ktor.http.encodeURLParameter
 import io.ktor.http.parameters
-import io.ktor.http.isSuccess
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.datetime.isoDayNumber
+import kotlinx.serialization.json.Json
 
 /**
  * 教务系统选课系统模块实现。
@@ -40,18 +39,31 @@ internal class CourseSystemImpl(
     private val httpClient: HttpClient,
     private val userId: StateFlow<String?>,
 ) : AcademicAffairs.CourseSystem {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+        coerceInputValues = true
+    }
+
     override suspend fun getEntrances(): List<CourseSystemEntrance> {
-        val html = httpClient.get("/jsxsd/xsxk/xklc_list").bodyAsText()
+        val html = httpClient.get("/jsxsd/xsxk/xklc_list?a=1&b=2").courseText()
 
         return CourseSystemEntranceParser.parse(html, userId = userId.requireAcademicUserId())
     }
 
-    override suspend fun enterCourseSystem(id: String) {
-        val response = httpClient.get("/jsxsd/xsxk/xsxk_index") {
-            parameter("jx0502zbid", id)
+    override suspend fun enterCourseSystem(id: String, entryLink: String?) {
+        // 新轮次保留教务页的查询参数，仍由客户端负责教务域名和 WebVPN 路由。
+        val link = entryLink?.let { URLBuilder(it).build() }
+        val endpoint = "/jsxsd/xsxk/xsxk_index"
+        val response = if (link != null && link.parameters.getAll("jx0502zbid") == listOf(id) &&
+            link.encodedPath.substringAfterLast('/') in setOf("xsxk_index", "xsxk_index.do")
+        ) {
+            val path = if (link.encodedPath.endsWith(".do")) "$endpoint.do" else endpoint
+            httpClient.get("$path?${link.encodedQuery}")
+        } else {
+            httpClient.get(endpoint) { parameter("jx0502zbid", id) }
         }
-        check(response.status.isSuccess()) { "HTTP ${response.status.value}" }
-        when (val message = Ksoup.parse(response.bodyAsText()).body().text().trim()) {
+        when (val message = Ksoup.parse(response.courseText()).body().text().trim()) {
             "当前未开放选课，具体请查看学校选课通知！" -> throw CourseRoundUnavailable(Res.string.course_round_unavailable, message)
             "选课操作失败！错误内容:ORA-01403: no data found" ->
                 throw CourseRoundUnavailable(Res.string.course_round_invalid)
@@ -59,24 +71,24 @@ internal class CourseSystemImpl(
     }
 
     override suspend fun getCreditSummary(): CreditSummary {
-        val html = httpClient.get("/jsxsd/xsxk/xsxk_tzsm").bodyAsText()
+        val html = httpClient.get("/jsxsd/xsxk/xsxk_tzsm").courseText()
 
         return CreditSummaryParser.parse(html)
     }
 
     override suspend fun getSelectedCourses(): List<SelectedCourse> {
-        val html = httpClient.get("/jsxsd/xsxkjg/comeXkjglb").bodyAsText()
+        val html = httpClient.get("/jsxsd/xsxkjg/comeXkjglb").courseText()
 
         return SelectedCoursesParser.parse(html)
     }
 
     override suspend fun getSelectedCourseTimetable() =
         SelectedCourseTimetableParser.parse(
-            httpClient.get("/jsxsd/xsxkjg/xsxkkb").bodyAsText()
+            httpClient.get("/jsxsd/xsxkjg/xsxkkb").courseText()
         )
 
     override suspend fun getCourseDropLogs(): List<CourseDropLog> {
-        val html = httpClient.get("/jsxsd/xsxkjg/getTkrzList").bodyAsText()
+        val html = httpClient.get("/jsxsd/xsxkjg/getTkrzList").courseText()
 
         return CourseDropLogsParser.parse(html)
     }
@@ -115,9 +127,9 @@ internal class CourseSystemImpl(
 
                 else -> {}
             }
-        }.body<CourseSearchResponse>()
+        }.courseText()
 
-        return body
+        return json.decodeFromString(body)
     }
 
     override suspend fun selectCourse(
@@ -129,10 +141,10 @@ internal class CourseSystemImpl(
         parameter("xkzy", priority?.id ?: "")
         parameter("trjf", "")
         parameter("cxxdlx", "1")
-    }.body()
+    }.let { json.decodeFromString(it.courseText()) }
 
     override suspend fun dropCourse(id: String): CourseOperateResult =
         httpClient.get("/jsxsd/xsxkjg/xstkOper") {
             parameter("jx0404id", id)
-        }.body()
+        }.let { json.decodeFromString(it.courseText()) }
 }
