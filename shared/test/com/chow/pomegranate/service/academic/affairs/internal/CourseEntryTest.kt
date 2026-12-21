@@ -21,6 +21,28 @@ import kotlin.test.*
 
 class CourseEntryTest {
     @Test
+    fun dropControlsUseOnlyAnUnambiguousTeachingClassId() = runTest {
+        fun row(action: String) = """
+            <tr><td>101</td><td>高数</td><td>2.5</td><td>必修</td>
+            <td>教师</td><td></td><td></td><td>$action</td></tr>
+        """
+        val courses = SelectedCoursesParser.parse("""
+            <table>
+            ${row("""<a href="javascript:deleteXk('202612345678901')">退课</a>""")}
+            ${row("""<a href='view?jx0404id=other'>详情</a><button onclick="return xstkOper('class-2', this);">退课</button>""")}
+            ${row("""<a href="xstkOper?jx0404id=class%2D4">退课</a>""")}
+            ${row("""<button data-jx0404id='class-3'>退选</button>""")}
+            ${row("""<a href='view?jx0404id=other'>详情</a>""")}
+            ${row("""<button disabled onclick="tuike('blocked')">退课</button>""")}
+            ${row("""<a href='xstkOper?jx0404id=a' onclick="xstk('b')">退课</a>""")}
+            ${row("""<a href="javascript:tk('a','b')">退课</a>""")}
+            </table>
+        """)
+        assertEquals(listOf("202612345678901", "class-2", "class-4", "class-3", "", "", "", ""), courses.map { it.id })
+        assertTrue(courses.take(4).all { it.record().detail.action?.drop == true })
+    }
+
+    @Test
     fun selectedRowsWithoutAnOperationAreReadOnlyAndDoNotHideOtherCourses() = runTest {
         fun row(action: String) = """
             <tr><td>101</td><td>高数</td><td>2.5</td><td>必修</td>

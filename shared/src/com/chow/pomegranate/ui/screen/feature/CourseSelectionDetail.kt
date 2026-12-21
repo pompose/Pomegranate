@@ -26,6 +26,7 @@ import com.chow.pomegranate.campus_foshan
 import com.chow.pomegranate.close_details
 import com.chow.pomegranate.course_selected
 import com.chow.pomegranate.credit_count
+import com.chow.pomegranate.single_credit
 import com.chow.pomegranate.dropped_at
 import com.chow.pomegranate.favorite_course
 import com.chow.pomegranate.favorite_failed
@@ -166,7 +167,7 @@ internal fun CourseCreditBadge(credits: String) {
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
     ) {
         Text(
-            stringResource(Res.string.credit_count, credits),
+            stringResource(if (credits == "1") Res.string.single_credit else Res.string.credit_count, credits),
             Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             style = MaterialTheme.typography.labelSmall,
         )
@@ -224,14 +225,14 @@ private fun CourseDetailBody(detail: StudyDetailRoute) {
                 ) {
                     Icon(if (dropped) Icons.Rounded.History else Icons.Rounded.Schedule, null, Modifier.size(20.dp))
                     SelectionContainer {
-                        Text(if (dropped) time.replace('T', ' ').replace(fractionalSeconds, "") else time, style = MaterialTheme.typography.titleMedium)
+                        Text(if (dropped) time.replace('T', ' ').replace(fractionalSeconds, "") else courseTimeText(time), style = MaterialTheme.typography.titleMedium)
                     }
                 }
                 if (room != null || campus != null) CourseLocation(room, campus)
             }
         }
     }
-    value("冲突说明")?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.error) }
+    value("冲突说明")?.let { Text(courseConflictText(it), style = MaterialTheme.typography.bodyMedium, color = colors.error) }
     val metadata = fields.filterNot { it.label in courseHeaderFields }
     if (metadata.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stacked = maxWidth < 260.dp || LocalDensity.current.fontScale > 1.3f

@@ -24,7 +24,7 @@ import com.chow.pomegranate.repository.CourseWorkspaceState
 import com.chow.pomegranate.data.local.PreferenceKeys
 import com.chow.pomegranate.repository.AppPreferenceRepository
 import com.chow.pomegranate.service.academic.affairs.model.SelectionTimetableEntry
-import com.chow.pomegranate.service.academic.affairs.model.selectionTimetableEntries
+import com.chow.pomegranate.service.academic.affairs.model.resolvedRows
 import com.chow.pomegranate.service.foundation.Campus
 import com.chow.pomegranate.retry
 import com.chow.pomegranate.ui.component.*
@@ -42,16 +42,17 @@ internal fun CourseSelectionTimetableContent(
     value: CourseSelectionUiState.Success, work: CourseWorkspaceState,
     bottomPadding: Dp, onRetry: () -> Unit
 ) {
-    val timetable = value.timetable
+    val selectedCourses = value.overview.selectedCourses
+    val rows = remember(value.timetable, selectedCourses) { value.timetable.resolvedRows(selectedCourses) }
     when {
-        value.loadingTimetable || timetable == null && value.timetableError == null -> LoadingContent()
-        value.timetableError != null -> ErrorContent(
+        selectedCourses == null && value.timetable == null && value.timetableError == null -> LoadingContent()
+        selectedCourses == null && value.timetableError != null -> ErrorContent(
             value.timetableError, contentPadding = PaddingValues(bottom = bottomPadding)
         ) {
             FilledTonalButton(onClick = onRetry) { Text(stringResource(Res.string.retry)) }
         }
 
-        timetable == null || timetable.rows.all { row -> row.days.all(String::isBlank) } -> EmptyContent(
+        rows.all { row -> row.days.all { it.isEmpty() } } -> EmptyContent(
             message = stringResource(Res.string.no_registered_course_schedule)
         )
 
@@ -63,7 +64,7 @@ internal fun CourseSelectionTimetableContent(
             val spacing = maxWidth.timetableSpacing(2.dp, 4.dp)
             val gutter = maxWidth.timetableSpacing(36.dp, 44.dp) * scale
             val header = 36.dp * scale
-            val rowHeight = maxOf((maxHeight - header) / timetable.rows.size, 82.dp * scale)
+            val rowHeight = maxOf((maxHeight - header) / rows.size, 82.dp * scale)
             val preferences = koinInject<AppPreferenceRepository>()
             val savedCampus by remember(preferences) { preferences.observe(PreferenceKeys.CAMPUS) }
                 .collectAsState(initial = null)
@@ -71,16 +72,9 @@ internal fun CourseSelectionTimetableContent(
                 .collectAsState(initial = null)
             val campus = Campus.entries.getOrNull(savedCampus?.toIntOrNull() ?: -1) ?: Campus.Canton
             val style = TimetableCardStyle.fromPreference(savedStyle) ?: TimetableCardStyle.Classic
-            val cells = remember(timetable, value.overview.selectedCourses) {
-                timetable.rows.map { row ->
-                    List(7) { day ->
-                        selectionTimetableEntries(row.days.getOrNull(day).orEmpty(), value.overview.selectedCourses.orEmpty())
-                    }
-                }
-            }
             val colors = MaterialTheme.colorScheme
-            val courseColors = remember(cells, style, colors) {
-                style.colorsForNames(cells.flatten().flatten().map { it.title }, colors)
+            val courseColors = remember(rows, style, colors) {
+                style.colorsForNames(rows.flatMap { it.days.flatten() }.map { it.title }, colors)
             }
             val stack = LocalBackStack.current
             val selected = if (isStudyTwoPane()) stack.lastOrNull().studyDetailRoute()?.id else null
@@ -106,7 +100,7 @@ internal fun CourseSelectionTimetableContent(
                     }
                 }
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                    timetable.rows.forEachIndexed { rowIndex, row ->
+                    rows.forEachIndexed { rowIndex, row ->
                         Box(Modifier.fillMaxWidth().height(rowHeight)) {
                             if (rowIndex > 0) HorizontalDivider(
                                 thickness = .5.dp, color = colors.outlineVariant.copy(alpha = .45f),
@@ -116,7 +110,7 @@ internal fun CourseSelectionTimetableContent(
                                 horizontalArrangement = Arrangement.spacedBy(spacing),
                             ) {
                                 SelectionPeriod(row.sections, campus, Modifier.width(gutter).fillMaxHeight())
-                                cells[rowIndex].forEachIndexed slot@{ day, entries ->
+                                row.days.forEachIndexed slot@{ day, entries ->
                                     val first = entries.firstOrNull()
                                     if (first == null) {
                                         Spacer(Modifier.weight(1f))

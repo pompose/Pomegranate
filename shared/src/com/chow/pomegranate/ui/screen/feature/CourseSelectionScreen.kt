@@ -25,11 +25,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.result.ResultEffect
 import androidx.navigationevent.NavigationEventInfo
@@ -43,7 +48,7 @@ import com.chow.pomegranate.confirm_drop_course
 import com.chow.pomegranate.confirm_drop_multiple_courses
 import com.chow.pomegranate.course_count
 import com.chow.pomegranate.course_drop_history
-import com.chow.pomegranate.course_selection
+import com.chow.pomegranate.registration_title
 import com.chow.pomegranate.course_selection_load_failed
 import com.chow.pomegranate.course_search_failed
 import com.chow.pomegranate.courses_load_failed
@@ -54,7 +59,15 @@ import com.chow.pomegranate.date_range
 import com.chow.pomegranate.drop_course
 import com.chow.pomegranate.drop_courses_failed
 import com.chow.pomegranate.drop_courses_warning
-import com.chow.pomegranate.drop_selected_courses
+import com.chow.pomegranate.course_round_ended
+import com.chow.pomegranate.drop_action_missing
+import com.chow.pomegranate.days_of_week
+import com.chow.pomegranate.days_of_week_abbr
+import com.chow.pomegranate.selected_course_odd_weeks
+import com.chow.pomegranate.selected_course_even_weeks
+import com.chow.pomegranate.submit_preferences
+import com.chow.pomegranate.selected_course_slot
+import com.chow.pomegranate.selected_course_weeks
 import com.chow.pomegranate.dropping_courses
 import com.chow.pomegranate.elective_courses
 import com.chow.pomegranate.favorite_pending_match
@@ -62,6 +75,7 @@ import com.chow.pomegranate.favorites
 import com.chow.pomegranate.filter_courses
 import com.chow.pomegranate.foundation_and_required_courses
 import com.chow.pomegranate.general_education_courses
+import com.chow.pomegranate.i18n.AppLanguage
 import com.chow.pomegranate.i18n.LocalAppLanguage
 import com.chow.pomegranate.i18n.text
 import com.chow.pomegranate.important_notes
@@ -100,7 +114,7 @@ import com.chow.pomegranate.semester
 import com.chow.pomegranate.service.academic.affairs.model.*
 import com.chow.pomegranate.service.foundation.Campus
 import com.chow.pomegranate.set_selected_course_preferences
-import com.chow.pomegranate.submit_preferences
+import com.chow.pomegranate.course_time_conflict
 import com.chow.pomegranate.submitting_courses_compact
 import com.chow.pomegranate.timetable
 import com.chow.pomegranate.ui.component.*
@@ -110,6 +124,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -196,6 +211,10 @@ internal fun CourseSelectionScreen(viewModel: CourseSelectionViewModel = koinVie
     val infoState = rememberLazyGridState()
     val logState = rememberLazyGridState()
     val drop = tab == CourseSelectionTab.Selected
+    val narrowAppBar = with(LocalDensity.current) {
+        val minWidth = if (language == AppLanguage.English) 380.dp else 310.dp
+        LocalWindowInfo.current.containerSize.width.toDp() < minWidth * fontScale
+    }
     val batchEnabled = tab == CourseSelectionTab.Favorites || drop
     val pending = if (drop) work.pendingDrop else work.pendingSelect
     val batchItems = if (work.expired) emptyList() else when (tab) {
@@ -341,7 +360,10 @@ internal fun CourseSelectionScreen(viewModel: CourseSelectionViewModel = koinVie
                         ) else stringResource(
                             Res.string.selected_course_count,
                             pending.size
-                        ) else stringResource(Res.string.course_selection)
+                        ) else stringResource(Res.string.registration_title),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = if (narrowAppBar) MaterialTheme.typography.titleMedium else LocalTextStyle.current,
                     )
                 },
                 navigationIcon = { BackIconButton(onClick = { if (isSelecting) finishSelection() else backStack.removeLastOrNull() }) },
@@ -362,50 +384,42 @@ internal fun CourseSelectionScreen(viewModel: CourseSelectionViewModel = koinVie
                             )
                         }
                         val pendingCount = stringResource(Res.string.course_count, pending.size)
-                        IconButton(
-                            enabled = pending.isNotEmpty() && !work.running && !work.expired,
+                        val canSubmit = pending.isNotEmpty() && !work.running && !work.expired && !refreshing
+                        if (drop) {
+                            TextButton(
+                                enabled = canSubmit,
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                onClick = {
+                                    backStack.add(CourseOperationRoute(
+                                        CourseOperation.Drop, "batch", pendingCount, items = pending, ownerKey = work.key,
+                                    ))
+                                },
+                            ) { Text(stringResource(Res.string.drop_course)) }
+                        } else IconButton(
+                            enabled = canSubmit,
                             onClick = {
-                                if (drop) backStack.add(
-                                    CourseOperationRoute(
-                                        CourseOperation.Drop,
-                                        "batch",
-                                        pendingCount,
-                                        items = pending,
-                                        ownerKey = work.key
-                                    )
-                                )
-                                else if (work.preferenceMode) backStack.add(
-                                    CourseBasketRoute(
-                                        false,
-                                        work.key
-                                    )
-                                )
-                                else submitCourseBasket(
-                                    workspace,
-                                    pending,
-                                    feedbackScope,
-                                    snackbar,
-                                    language,
-                                )
-                            }) {
+                                if (work.preferenceMode) backStack.add(CourseBasketRoute(false, work.key))
+                                else submitCourseBasket(workspace, pending, feedbackScope, snackbar, language)
+                            },
+                        ) {
                             Icon(
-                                if (drop) Icons.Rounded.Delete else Icons.Rounded.Done,
-                                if (drop) stringResource(Res.string.drop_selected_courses) else if (work.preferenceMode) stringResource(
-                                    Res.string.set_selected_course_preferences
-                                ) else stringResource(Res.string.register_selected_courses),
-                                tint = if (drop && pending.isNotEmpty()) MaterialTheme.colorScheme.error else LocalContentColor.current
+                                Icons.Rounded.Done,
+                                stringResource(if (work.preferenceMode) Res.string.set_selected_course_preferences
+                                    else Res.string.register_selected_courses),
                             )
                         }
                     } else {
-                        if (batchEnabled) IconButton(
-                            enabled = batchItems.isNotEmpty() && !work.running,
-                            onClick = { beginSelection() }) {
-                            Icon(
-                                Icons.Rounded.Checklist,
-                                if (drop) stringResource(Res.string.select_courses_to_drop) else stringResource(
-                                    Res.string.select_courses_to_register
-                                )
-                            )
+                        if (drop && !narrowAppBar) TextButton(
+                            enabled = batchItems.isNotEmpty() && !work.running && !refreshing,
+                            onClick = { beginSelection() },
+                        ) { Text(stringResource(Res.string.select_courses_to_drop), maxLines = 1) }
+                        else if (batchEnabled) IconButton(
+                            enabled = batchItems.isNotEmpty() && !work.running && !refreshing,
+                            onClick = { beginSelection() },
+                        ) {
+                            Icon(Icons.Rounded.Checklist, stringResource(
+                                if (drop) Res.string.select_courses_to_drop else Res.string.select_courses_to_register
+                            ))
                         }
                         current?.let { value ->
                             val instructions = StudySection(
@@ -651,6 +665,15 @@ internal fun CourseSelectionScreen(viewModel: CourseSelectionViewModel = koinVie
                                         verticalItemSpacing = 8.dp,
                                         gap = 10.dp
                                     ) {
+                                        if (!selectedCourses.isNullOrEmpty() && (work.expired || selectedCourses.all { it.id.isBlank() })) {
+                                            item(span = StaggeredGridItemSpan.FullLine) {
+                                                Text(
+                                                    stringResource(if (work.expired) Res.string.course_round_ended else Res.string.drop_action_missing),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
                                         if (tab == CourseSelectionTab.Favorites && records.isNotEmpty()) {
                                             item(span = StaggeredGridItemSpan.FullLine) { FavoriteScopeHeader(work) }
                                         }
@@ -828,7 +851,7 @@ internal fun CourseInstructionsSheet(route: CourseInstructionsRoute) {
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        stringResource(Res.string.lottery_round_hint),
+                        stringResource(Res.string.lottery_round_hint, stringResource(Res.string.select_course)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -907,32 +930,34 @@ private fun SelectionCourseCard(
         val favorite = work.favorites.any {
             if (source != null) it.key == source.key else it.course.id == selectedCourse?.id
         }
-        val classroom = course?.classroom ?: selectedCourse?.classroom
-        val room = classroom?.takeUnless { it.isBlank() || it == "&nbsp;" }?.let { classroomText(it) }
         val status = record.value.takeIf { it.isNotBlank() }?.let { courseStatusText(it) }
         val credits = course?.credits ?: selectedCourse?.credits
-        val teacher = course?.teacher ?: selectedCourse?.teacher.orEmpty()
+        val actionResource = when {
+            selecting -> null
+            selectedCourse != null || action?.drop == true -> Res.string.drop_course
+            action == null -> null
+            else -> Res.string.select_course
+        }
+        val actionLabel = actionResource?.let { stringResource(it) }
         val actions: @Composable () -> Unit = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (selecting) Checkbox(
-                    checked = queued, onCheckedChange = if (canSelect) {
-                        { onToggleSelection() }
-                    } else null, enabled = canSelect && enabled)
-                if (!selecting && action != null) FilledTonalButton(
-                    onClick = onAction,
-                    enabled = enabled,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
-                    colors = if (action.drop) ButtonDefaults.filledTonalButtonColors(
-                        containerColor = palette.errorContainer,
-                        contentColor = palette.onErrorContainer,
-                    ) else ButtonDefaults.filledTonalButtonColors(),
-                ) {
-                    Text(stringResource(when {
-                        action.drop -> Res.string.drop_course
-                        work.preferenceMode -> Res.string.submit_preferences
-                        else -> Res.string.select_course
-                    }))
-                }
+            if (selecting) Checkbox(
+                checked = queued,
+                onCheckedChange = if (canSelect) { { onToggleSelection() } } else null,
+                enabled = canSelect && enabled,
+            )
+            if (actionLabel != null) FilledTonalButton(
+                onClick = onAction,
+                enabled = enabled && action != null,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                colors = if (action?.drop == true) ButtonDefaults.filledTonalButtonColors(
+                    containerColor = palette.errorContainer,
+                    contentColor = palette.onErrorContainer,
+                ) else ButtonDefaults.filledTonalButtonColors(),
+            ) {
+                val description = if (work.preferenceMode && actionResource == Res.string.select_course) {
+                    stringResource(Res.string.submit_preferences)
+                } else actionLabel
+                Text(actionLabel, Modifier.clearAndSetSemantics { contentDescription = description })
             }
         }
         val badges: @Composable () -> Unit = {
@@ -948,15 +973,20 @@ private fun SelectionCourseCard(
         }
         val title = courseNameText(record.title)
         val titleStyle = MaterialTheme.typography.titleMedium
-        val measurer = rememberTextMeasurer(cacheSize = 1)
+        val measurer = rememberTextMeasurer(cacheSize = 2)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val density = LocalDensity.current
             val scale = density.fontScale.coerceAtLeast(1f)
             // 标题在按钮旁放不下时让它使用整行，底部让学分和操作并排。
             val inset = if (favorite) 23.dp else 14.dp
-            val available = maxWidth - inset - 14.dp - 64.dp * scale
-            val wrapActions = !selecting && (maxWidth < 280.dp * scale ||
-                measurer.measure(title, titleStyle, softWrap = false).size.width > with(density) { available.roundToPx() })
+            val buttonStyle = MaterialTheme.typography.labelLarge
+            val wrapActions = actionLabel != null && with(density) {
+                val labelWidth = measurer.measure(actionLabel, buttonStyle, softWrap = false).size.width.toDp()
+                val buttonWidth = maxOf(ButtonDefaults.MinWidth, labelWidth + 24.dp)
+                val available = maxWidth - inset - 14.dp - buttonWidth
+                available < 176.dp * scale ||
+                    measurer.measure(title, titleStyle, softWrap = false).size.width > available.roundToPx()
+            }
             if (favorite) Icon(
                 Icons.Rounded.Star, stringResource(Res.string.favorites),
                 Modifier.align(Alignment.TopStart)
@@ -978,18 +1008,17 @@ private fun SelectionCourseCard(
                             Text(title, style = titleStyle)
                             if (!wrapActions) badges()
                         }
-                        val time = record.supporting
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val metadata = MaterialTheme.typography.bodyMedium
-                            if (teacher.isNotBlank()) Text(teacher, style = metadata, color = palette.onSurfaceVariant)
-                            if (time.isNotBlank()) Text(time, style = metadata, color = palette.onSurfaceVariant)
-                            if (room != null) Text(room, style = metadata, color = palette.onSurfaceVariant)
-                        }
+                        CourseCardMetadata(
+                            teacher = selectedCourse?.teacher ?: course?.teacher.orEmpty(),
+                            schedule = record.supporting,
+                            classroom = selectedCourse?.classroom ?: course?.classroom,
+                            schedules = course?.schedules,
+                        )
                     }
                     if (!wrapActions) actions()
                 }
                 course?.conflictDescription?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = palette.error)
+                    Text(courseConflictText(it), style = MaterialTheme.typography.bodySmall, color = palette.error)
                 }
                 if (wrapActions) Row(
                     Modifier.fillMaxWidth(),
@@ -1005,6 +1034,89 @@ private fun SelectionCourseCard(
                 }
             }
         }
+    }
+}
+
+private val simpleScheduleLine = Regex(
+    """(\d+(?:[-–]\d+)?)\s*([单双]?)周\s*星期([一二三四五六日天])\s*(\d+(?:[-–]\d+)?)节""",
+)
+
+private val courseLineBreak = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
+
+internal fun String.courseLines() = replace(courseLineBreak, "\n").replace("&nbsp;", " ").trim()
+
+@Composable
+internal fun courseConflictText(value: String): String =
+    if (value == "与已选课程的上课时间冲突") stringResource(Res.string.course_time_conflict) else value
+
+/** 只翻译可识别的周、星期和节次单位，不重排、合并课次或改写教务备注。 */
+@Composable
+internal fun courseTimeText(value: String): String {
+    val text = remember(value) { value.courseLines() }
+    if (LocalAppLanguage.current == AppLanguage.SimplifiedChinese) return text
+    return text.lines().map { line ->
+        val match = simpleScheduleLine.matchEntire(line.trim()) ?: return@map line
+        val (weeks, parity, day, periods) = match.destructured
+        courseTimeSlot(weeks, parity, "一二三四五六日".indexOf(day.replace('天', '日')), periods)
+    }.joinToString("\n")
+}
+
+@Composable
+private fun courseTimeSlot(weeks: String, parity: String, dayIndex: Int, periods: String): String {
+    val weekdays = if (LocalAppLanguage.current == AppLanguage.English) Res.array.days_of_week_abbr else Res.array.days_of_week
+    val day = stringArrayResource(weekdays).getOrNull(dayIndex).orEmpty()
+    val weekLabel = when (parity) {
+        "单" -> Res.string.selected_course_odd_weeks
+        "双" -> Res.string.selected_course_even_weeks
+        else -> Res.string.selected_course_weeks
+    }
+    val weekText = if (weeks.lastOrNull()?.isDigit() == true) stringResource(weekLabel, weeks) else weeks
+    return stringResource(Res.string.selected_course_slot, weekText, day, periods).trim()
+}
+
+/** 卡片和详情保留教务原文的周次、分段和顺序。仅在缺少原文时使用结构化课次。 */
+@Composable
+internal fun courseCardLines(
+    teacher: String,
+    schedule: String,
+    classroom: String?,
+    schedules: List<SelectableCourse.ClassSchedule>? = null,
+): List<String> {
+    val separator = if (LocalAppLanguage.current == AppLanguage.English) ", " else "、"
+    val replacements = LocalClassroomReplacements.current
+    fun compact(room: String) = replacements.formatForTimetable(room, ::compactTimetableClassroom).replace("\n", "")
+    val raw = remember(schedule) { schedule.courseLines().lines().map(String::trim).filter(String::isNotBlank) }
+    val fallback = schedules.orEmpty().takeIf { raw.isEmpty() }.orEmpty()
+    val times = if (fallback.isEmpty()) raw.map { courseTimeText(it) } else fallback.map { item ->
+        val week = item.weekRange.trim().removeSuffix("周")
+        val parity = week.takeLast(1).takeIf { it == "单" || it == "双" }.orEmpty()
+        courseTimeSlot(week.removeSuffix(parity), parity, item.dayOfWeek - 1, item.sections.trim().removeSuffix("节"))
+    }
+    val rooms = remember(classroom, fallback) {
+        classroom.orEmpty().courseLines().selectionRooms().ifEmpty {
+            fallback.map { it.classroom.trim() }.filter { it.isNotBlank() && it != "&nbsp;" }
+        }
+    }
+    val locations = rooms.distinct()
+    val paired = rooms.size == times.size && (times.size == 1 || locations.size > 1) &&
+        raw.all { it.isSingleMeetingLine() }
+    return buildList {
+        if (teacher.isNotBlank()) add(teacher)
+        times.forEachIndexed { index, time -> add(if (paired) "$time · ${compact(rooms[index])}" else time) }
+        if (!paired && locations.isNotEmpty()) add(locations.joinToString(separator) { compact(it) })
+    }
+}
+
+@Composable
+internal fun CourseCardMetadata(
+    teacher: String,
+    schedule: String,
+    classroom: String?,
+    schedules: List<SelectableCourse.ClassSchedule>? = null,
+) {
+    val style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.sp)
+    for (line in courseCardLines(teacher, schedule, classroom, schedules)) {
+        Text(line, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

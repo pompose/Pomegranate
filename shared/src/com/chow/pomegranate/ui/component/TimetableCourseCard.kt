@@ -240,6 +240,9 @@ private val buildingAndRoom = Regex(
 private val roomWithDescription = Regex("""^([A-Za-z]*\d+[A-Za-z]?(?:-\d+)?)\s*[-－—]\s*[\u4e00-\u9fff].*$""")
 
 internal fun compactTimetableClassroom(value: String): String {
+    if ('\n' in value) return value.lines().joinToString("\n") { room ->
+        compactTimetableClassroom(room).replace("\n", "")
+    }
     val match = buildingAndRoom.matchEntire(value) ?: return value
     val (_, building, room) = match.groupValues
     val number = roomWithDescription.matchEntire(room)?.groupValues?.get(1) ?: room

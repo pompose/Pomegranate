@@ -32,6 +32,7 @@ class TimetableCourseCardTest {
 
     @Test
     fun compactClassroomsPreserveOtherLocationFormats() {
+        assertEquals("二教418\n同心楼405", compactTimetableClassroom("二教(SJ2)418\n同心楼405-计算机专业实验室"))
         assertEquals("篮球场", compactTimetableClassroom("篮球场"))
         assertEquals("实验楼（A301）", compactTimetableClassroom("实验楼（A301）"))
         assertEquals("实验楼（机房）111", compactTimetableClassroom("实验楼（机房）111"))

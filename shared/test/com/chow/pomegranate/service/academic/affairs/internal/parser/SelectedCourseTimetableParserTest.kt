@@ -32,6 +32,23 @@ class SelectedCourseTimetableParserTest {
     }
 
     @Test
+    fun logicalWeekdaysMayEachOccupyThreeColumnsIncludingTheLastDay() {
+        fun day(value: String) = "<td colspan='3'>$value</td>"
+        val table = SelectedCourseTimetableParser.parse("""
+            <table>
+            <tr><th>节次</th>${(1..7).joinToString("") { "<th colspan='3'>星期$it</th>" }}</tr>
+            <tr><td>1,2节</td>${day("")}${day("概统")}${day("")}${day("职场英语")}${day("").repeat(3)}</tr>
+            <tr><td>3,4节</td>${day("概统")}${day("国际金融")}${day("金融计量学")}${day("金融科技导论")}
+                ${day("")}${day("同名课")}${day("同名课")}</tr>
+            <tr><td>5,6节</td><td>课一</td><td>课二</td><td></td>${day("").repeat(5)}${day("周日课")}</tr>
+            </table>
+        """)
+        assertEquals(listOf("", "概统", "", "职场英语", "", "", ""), table.rows[0].days)
+        assertEquals(listOf("概统", "国际金融", "金融计量学", "金融科技导论", "", "同名课", "同名课"), table.rows[1].days)
+        assertEquals(listOf("课一\n\n课二", "", "", "", "", "", "周日课"), table.rows[2].days)
+    }
+
+    @Test
     fun rejectsLoginOrErrorHtmlInsteadOfReportingEmptyTimetable() {
         assertFailsWith<IllegalStateException> { SelectedCourseTimetableParser.parse("<html>请重新登录</html>") }
     }

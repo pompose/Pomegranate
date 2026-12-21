@@ -4,13 +4,19 @@ import com.chow.pomegranate.Res
 import com.chow.pomegranate.app_language
 import com.chow.pomegranate.academic_alert_refresh_failed
 import com.chow.pomegranate.audit_course_badge
+import com.chow.pomegranate.course_preference_hint
 import com.chow.pomegranate.course_selection
+import com.chow.pomegranate.lottery_round_hint
 import com.chow.pomegranate.numeric_full_date
+import com.chow.pomegranate.rank_course_preferences
+import com.chow.pomegranate.registration_instructions
 import com.chow.pomegranate.refresh
 import com.chow.pomegranate.selection_course_badge
 import com.chow.pomegranate.selection_timetable_refresh_hint
+import com.chow.pomegranate.select_course
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 
@@ -24,6 +30,19 @@ class AppLanguageTest {
             AppLanguage.SimplifiedChinese.text(Res.string.academic_alert_refresh_failed),
             AppLanguage.TraditionalChinese.text(Res.string.academic_alert_refresh_failed),
         )
+    }
+
+    @Test
+    fun preferenceHintsNameTheRegistrationButtonAndTheSwitchToTurnOff() = runTest {
+        for (language in AppLanguage.entries) {
+            val instructions = language.text(Res.string.registration_instructions)
+            val toggle = language.text(Res.string.rank_course_preferences)
+            val hint = language.text(Res.string.course_preference_hint, instructions, toggle)
+            assertContains(hint, instructions)
+            assertContains(hint, toggle)
+            val button = language.text(Res.string.select_course)
+            assertContains(language.text(Res.string.lottery_round_hint, button), button)
+        }
     }
 
     @Test

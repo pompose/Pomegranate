@@ -14,6 +14,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RippleConfiguration
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -58,25 +59,24 @@ fun ExpressiveActionCard(
     )
     // 按压波纹与选中态都使用主题色，避免默认 onSurface 灰色波纹在松开时突变。
     CompositionLocalProvider(LocalRippleConfiguration provides RippleConfiguration(color = colors.primary)) {
-        val cardModifier = modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }
-        if (onLongClick != null) Card(
+        val cardShape = MaterialTheme.shapes.large
+        val cardModifier = modifier.fillMaxWidth().minimumInteractiveComponentSize().graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            // combinedClickable 的波纹绘制在 Card 外层，需和卡片一起缩放、裁剪。
+            shape = cardShape
+            clip = true
+        }
+        Card(
             modifier = cardModifier.combinedClickable(
                 interactionSource = interactions,
                 indication = ripple(),
                 role = Role.Button,
                 onClick = onClick,
-                onLongClickLabel = stringResource(Res.string.select_multiple_courses),
+                onLongClickLabel = if (onLongClick != null) stringResource(Res.string.select_multiple_courses) else null,
                 onLongClick = onLongClick
             ),
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(containerColor = container),
-            border = border ?: BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) { content(pressed) }
-        else Card(
-            onClick = onClick,
-            modifier = cardModifier,
-            interactionSource = interactions,
-            shape = MaterialTheme.shapes.large,
+            shape = cardShape,
             colors = CardDefaults.cardColors(containerColor = container),
             border = border ?: BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
         ) { content(pressed) }

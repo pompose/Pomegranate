@@ -73,6 +73,36 @@ class CourseSelectionWorkspaceTest {
     }
 
     @Test
+    fun preferenceModeIsRememberedOnlyForTheSameAccountSemesterAndRound() = runBlocking {
+        workspaceFixture { f ->
+            val first = f.overview
+            val next = first.copy(entrance = first.entrance.copy(id = "next-round"))
+            val anotherTerm = first.copy(entrance = first.entrance.copy(semester = first.entrance.semester.previous()))
+            f.workspace.setPreferenceMode(true)
+            val reopened = f.newWorkspace()
+            reopened.activate(first)
+            assertTrue(reopened.state.value.preferenceMode)
+            reopened.activate(next)
+            assertFalse(reopened.state.value.preferenceMode)
+            reopened.activate(anotherTerm)
+            assertFalse(reopened.state.value.preferenceMode)
+            reopened.activate(first)
+            assertTrue(reopened.state.value.preferenceMode)
+            val user = f.session.userId.value
+            f.session.userId.value = "other"
+            reopened.activate(first)
+            assertFalse(reopened.state.value.preferenceMode)
+            f.session.userId.value = user
+            reopened.activate(first)
+            assertTrue(reopened.state.value.preferenceMode)
+            reopened.setPreferenceMode(false)
+            reopened.invalidate()
+            reopened.activate(first)
+            assertFalse(reopened.state.value.preferenceMode)
+        }
+    }
+
+    @Test
     fun preselectionInDecemberAndRegistrationInFebruaryShareOnlyTargetSemesterFavorites() = runBlocking {
         workspaceFixture { f ->
             val category = CourseSelectCategory.General

@@ -2,6 +2,8 @@ package com.chow.pomegranate.repository
 
 import com.chow.pomegranate.service.academic.affairs.api.AcademicAffairs
 import com.chow.pomegranate.service.academic.affairs.demo.MockAcademicAffairs
+import com.chow.pomegranate.service.academic.affairs.internal.parser.SelectedCourseTimetableParser
+import com.chow.pomegranate.service.academic.affairs.internal.parser.SelectedCoursesParser
 import com.chow.pomegranate.service.academic.affairs.model.*
 import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.session.LocalAccount
@@ -32,6 +34,130 @@ class SelectionTimetableTest {
         SelectedCourseTimetable.Row(periods, listOf(monday, "", "", "", "", "", sunday))
 
     private val grid = SelectedCourseTimetable(listOf(row("01-02", "高数\n物理"), row("3—4", "高数")))
+
+    @Test
+    fun selectedDetailsCorrectMisplacedDaysAndMissingCoursesEvenWithoutTheWebGrid() {
+        val courses = listOf(
+            math.copy(name = "概统", timeString = "1-16周 星期二 1-2节\n1-16周 星期一 3-4节"),
+            math.copy(id = "b", name = "国际金融", timeString = "1-16单周 星期二 3-4节\n1-16周 星期一 5-6节",
+                classroom = "二教(SJ2)501\n二教(SJ2)503"),
+            math.copy(id = "c", name = "金融计量学",
+                timeString = "1-16双周 星期三 7-8节\n1-10周 星期三 3-4节\n11-16周 星期三 3-4节"),
+            math.copy(id = "d", name = "金融科技导论", timeString = "1-16周 星期四 3-4节"),
+            math.copy(id = "e", name = "职场英语", timeString = "1-8周 星期四 1-2节"),
+            math.copy(id = "f", name = "实践调查", timeString = null),
+        )
+        fun badRow(label: String, mon: String, tue: String, wed: String) =
+            SelectedCourseTimetable.Row(label, List(3) { mon } + List(3) { tue } + wed)
+        val wrong = SelectedCourseTimetable(listOf(
+            badRow("1-2", "", "概统", ""),
+            badRow("3-4", "概统", "国际金融", "金融计量学"),
+            badRow("5-6", "国际金融", "", ""),
+            badRow("7-8", "", "", "金融计量学"),
+        ))
+        for (table in listOf(wrong, null, SelectedCourseTimetable(emptyList()))) {
+            val rows = table.resolvedRows(courses)
+            assertEquals(listOf(
+                "1-2:2:概统", "1-2:4:职场英语", "3-4:1:概统", "3-4:2:国际金融", "3-4:3:金融计量学",
+                "3-4:4:金融科技导论", "5-6:1:国际金融", "7-8:3:金融计量学",
+            ), rows.flatMap { row -> row.days.flatMapIndexed { day, cell ->
+                cell.map { "${row.sections}:${day + 1}:${it.title}" }
+            } })
+            assertEquals(2, rows[1].days[2].single().meetings.size)
+            val lessons = table.toTimetable(overview.entrance, courses).courses
+            assertEquals(9, lessons.size)
+            val odd = lessons.single { it.classroom == "二教(SJ2)501" }
+            assertEquals(DayOfWeek.TUESDAY, odd.dayOfWeek)
+            assertTrue(1 in parseWeekRanges(odd.weeksString).single())
+            assertFalse(2 in parseWeekRanges(odd.weeksString).single())
+            val even = lessons.single { 7 in it.sections }
+            assertEquals(DayOfWeek.WEDNESDAY, even.dayOfWeek)
+            assertFalse(1 in parseWeekRanges(even.weeksString).single())
+            assertTrue(2 in parseWeekRanges(even.weeksString).single())
+        }
+    }
+
+    @Test
+    fun separateTeachingClassesAndWebFallbackStayDistinct() {
+        val table = SelectedCourseTimetable(listOf(row("1-2", "高数"), row("3-4", "物理")))
+        val other = math.copy(id = "second", teacher = "另一位教师", timeString = "1-16周 星期二 1-2节")
+        val rows = table.resolvedRows(listOf(math, other, physics.copy(timeString = "待定")))
+        assertEquals(math, rows[0].days[0].single().course)
+        assertEquals(other, rows[0].days[1].single().course)
+        assertEquals("物理", rows[1].days[0].last().title)
+        assertEquals("高数", table.resolvedRows(null)[0].days[0].single().title)
+        assertTrue(table.resolvedRows(emptyList()).all { row -> row.days.all { it.isEmpty() } })
+    }
+
+    @Test
+    fun keepRealMeetingsAcrossWeeksAndPeriodsButRemoveIdenticalDuplicatesInOneCell() {
+        val course = math.copy(timeString = "1-8周 星期一 1-2节；9-16周 星期日 1-2节")
+        val table = SelectedCourseTimetable(listOf(
+            row("1-2", "高数\n高数", "高数"),
+            row("3-4", "高数\n临时调课"),
+        ))
+        val cells = table.resolvedRows(listOf(course)).map { it.days }
+        assertEquals(1, cells[0][0].size)
+        assertEquals("1-8周", cells[0][0].single().meetings.single().weeks)
+        assertEquals("9-16周", cells[0][6].single().meetings.single().weeks)
+        assertTrue(cells[1][0].isEmpty())
+    }
+
+    @Test
+    fun repeatedRoomsAreShownOnceWithoutRemovingCoursesFromOtherDays() = runTest {
+        val room = "实验楼(SS)236"
+        val days = "一二三四五六".toList()
+        val time = days.joinToString("<br>") { "1-2周 星期$it 1-2节" }
+        val rooms = days.joinToString("<br/>") { room }
+        val course = SelectedCoursesParser.parse("""
+            <table><tr><td>101</td><td>概统</td><td>3</td><td>必修</td><td>教师</td>
+            <td>$time</td><td>$rooms</td></tr></table>
+        """).single()
+        assertEquals(6, course.classroom?.lines()?.size)
+        val row = SelectedCourseTimetable.Row("1-2", List(6) { "概统" } + "")
+        val table = SelectedCourseTimetable(listOf(row))
+        val cells = table.resolvedRows(listOf(course)).map { it.days }.single()
+        for (index in days.indices) {
+            assertEquals(room, cells[index].single().supporting)
+        }
+        val generated = table.toTimetable(overview.entrance, listOf(course))
+        assertEquals(6, generated.courses.size)
+        assertTrue(generated.courses.all { it.classroom == room })
+        assertEquals(room, course.copy(classroom = "$room $room $room").classroomSummary)
+        assertEquals("教学楼 A105", course.copy(classroom = "教学楼 A105").classroomSummary)
+    }
+
+    @Test
+    fun differentRoomsFollowTheirOwnWeekdayAndSectionEvenWhenListedOutOfOrder() {
+        val course = math.copy(
+            timeString = "1-16周 星期日 3-4节\n1-16周 星期一 3-4节\n1-16周 星期日 7-8节",
+            classroom = "二教(SJ)418\n二教(SJ)501\n二教(SJ)418",
+        )
+        val early = row("3-4", "高数", "高数")
+        val late = row("7-8", sunday = "高数")
+        val table = SelectedCourseTimetable(listOf(early, late))
+        val cells = table.resolvedRows(listOf(course)).map { it.days }
+        assertEquals("二教(SJ)501", cells[0][0].single().supporting)
+        assertEquals("二教(SJ)418", cells[0][6].single().supporting)
+        assertEquals("二教(SJ)418", cells[1][6].single().supporting)
+        val generated = table.toTimetable(overview.entrance, listOf(course))
+        assertEquals(listOf("二教(SJ)501", "二教(SJ)418", "二教(SJ)418"), generated.courses.map { it.classroom })
+        val uncertain = course.copy(classroom = "A301\nB201")
+        assertEquals("A301\nB201", table.resolvedRows(listOf(uncertain))[0].days[0].single().supporting)
+    }
+
+    @Test
+    fun trailingSeparatorOnSinglePeriodDoesNotHideLastClass() {
+        for (label in listOf("11,节", "11-", "11，", "11节")) {
+            val table = SelectedCourseTimetableParser.parse(
+                "<table><tr><td>$label</td>${"<td></td>".repeat(6)}<td>晚课</td></tr></table>"
+            )
+            assertEquals("11", table.rows.single().sections)
+            val lesson = table.toTimetable(overview.entrance, listOf(math.copy(name = "晚课", timeString = "待定"))).courses.single()
+            assertEquals(setOf(11), lesson.sections)
+            assertEquals(DayOfWeek.SUNDAY, lesson.dayOfWeek)
+        }
+    }
 
     @Test
     fun meetingsPreserveSinglePeriodsParityAndMultipleTimesWithoutDuplicatingSpans() {

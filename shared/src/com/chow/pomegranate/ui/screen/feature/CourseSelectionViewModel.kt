@@ -306,13 +306,13 @@ class CourseSelectionViewModel(
             uiState.value = latest.copy(overview = overview, selectedFailed = selected == null)
             if (selected != null) {
                 workspace.updateSelected(selected)
-                latest.timetable?.let { saveTimetable(overview, it) }
+                if (latest.timetable != null || latest.timetableError != null) saveTimetable(overview, latest.timetable)
             }
         }
     }
 
-    // 已选明细和周表的返回顺序不固定。只有两者都成功才更新本地课表。
-    private suspend fun saveTimetable(overview: CourseSelectionOverview, timetable: SelectedCourseTimetable) {
+    // 已选明细和周表的返回顺序不固定。周表请求失败时仍可用已选明细生成。
+    private suspend fun saveTimetable(overview: CourseSelectionOverview, timetable: SelectedCourseTimetable?) {
         if (overview.selectedCourses == null) return
         runSuspendCatching {
             val account = session.localAccount.first() ?: return@runSuspendCatching
@@ -368,6 +368,7 @@ class CourseSelectionViewModel(
                 currentCoroutineContext().ensureActive()
                 val latest = uiState.value as? CourseSelectionUiState.Success ?: return@launch
                 uiState.value = latest.copy(timetableError = error, loadingTimetable = false)
+                saveTimetable(latest.overview, null)
             }
         }
     }

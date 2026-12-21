@@ -38,8 +38,10 @@ import com.chow.pomegranate.i18n.LocalAppLanguage
 import com.chow.pomegranate.i18n.academicError
 import com.chow.pomegranate.i18n.text
 import com.chow.pomegranate.preference_rank
+import com.chow.pomegranate.rank_course_preferences
 import com.chow.pomegranate.read_only_course_summary
 import com.chow.pomegranate.register_course_count
+import com.chow.pomegranate.registration_instructions
 import com.chow.pomegranate.registration_round_ended
 import com.chow.pomegranate.remove_named_item
 import com.chow.pomegranate.repository.*
@@ -251,7 +253,11 @@ internal fun CourseBasketSheet(route: CourseBasketRoute) {
             Text(stringResource(Res.string.basket_context_changed)); return@Column
         }
         Text(
-            if (work.preferenceMode && !route.drop) stringResource(Res.string.course_preference_hint) else stringResource(
+            if (work.preferenceMode && !route.drop) stringResource(
+                Res.string.course_preference_hint,
+                stringResource(Res.string.registration_instructions),
+                stringResource(Res.string.rank_course_preferences),
+            ) else stringResource(
                 Res.string.course_count_and_credits,
                 items.size,
                 credit(items.sumOf { it.credits })

@@ -101,7 +101,7 @@ class TimetableRepository(
     internal suspend fun saveSelection(
         account: LocalAccount,
         overview: CourseSelectionOverview,
-        grid: SelectedCourseTimetable,
+        grid: SelectedCourseTimetable?,
     ) = mutex.withLock {
         requireActive(account)
         checkAcademicState(
@@ -113,7 +113,7 @@ class TimetableRepository(
         val selected = overview.selectedCourses ?: return@withLock
         val timetable = grid.toTimetable(overview.entrance, selected)
         // 仅在已选列表与有效的七列课表都为空时，才视为已退掉全部课程。
-        if (timetable.courses.isEmpty() && (selected.isNotEmpty() || grid.rows.isEmpty() ||
+        if (timetable.courses.isEmpty() && (selected.isNotEmpty() || grid == null || grid.rows.isEmpty() ||
                 grid.rows.any { it.days.size != 7 || it.days.any(String::isNotBlank) })
         ) return@withLock
         val official = readSaved(account, timetable.semester)
