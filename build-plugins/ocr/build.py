@@ -36,6 +36,24 @@ def build(work, platform, *options):
     return out
 
 
+def unused_blur_library(apk):
+    # Cloudy's Java fallback can be removed by R8 while its JNI library stays in the APK.
+    library = 'lib/arm64-v8a/librenderscript-toolkit.so'
+    usage = ANDROID_TASK / 'gradle-project/build/_androidApp/outputs/mapping/release/usage.txt'
+    if library not in apk.namelist() or not usage.is_file():
+        return None
+    with usage.open(encoding='utf-8') as lines:
+        if not any(line.strip() == 'com.skydoves.cloudy.internals.render.RenderScriptToolkit' for line in lines):
+            return None
+    # Keep it if any other DEX or native library may still load it.
+    for name in apk.namelist():
+        if name != library and name.endswith(('.dex', '.so')):
+            data = apk.read(name)
+            if b'renderscript-toolkit' in data or b'RenderScriptToolkit' in data:
+                return None
+    return library
+
+
 def android(work, archives):
     if 'tesseract4android:4.9.0@aar' not in Path('shared/module.yaml').read_text():
         raise ValueError('Review Tesseract4Android JNI and update the pinned sources')
@@ -61,6 +79,7 @@ def android(work, archives):
     # Keep the Java ABI and all symbols referenced across the four original DSOs.
     libraries = {name: Path('lib/arm64-v8a') / f'lib{name}.so' for name in LIBS}
     with ZipFile(apk) as original:
+        unused_blur = unused_blur_library(original)
         for path in libraries.values():
             original.extract(path.as_posix(), work)
     imports = set().union(*(symbols(work / path, '--undefined-only') for path in libraries.values()))
@@ -83,6 +102,8 @@ def android(work, archives):
     # Update just these entries before signing. Preserve the original DEX and resources.
     raw = work / 'raw.apk'
     shutil.copyfile(apk, raw)
+    if unused_blur:
+        run('zip', '-q', '-d', raw, unused_blur)
     run('zip', '-q', '-0', raw, *libraries.values(), cwd=work)
     run(sdk / 'build-tools/36.0.0/zipalign', '-f', '-P', '16', '4', raw, OUTPUT / 'release-unsigned.apk')
 

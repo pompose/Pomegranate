@@ -1,7 +1,10 @@
 # Native entry points and JNA structures used by desktop OCR.
 # Tess4J enumerates this directory to extract Tesseract and Leptonica together.
 -keepdirectories win32-x86-64
--keep class com.sun.jna.** { *; }
+# Keep the JNA core intact. Retain names and reflective members only for reachable platform bindings.
+-keep class !com.sun.jna.platform.**,com.sun.jna.** { *; }
+-keepnames class com.sun.jna.platform.**
+-keepclassmembers class com.sun.jna.platform.** { *; }
 -keep class net.sourceforge.tess4j.** { *; }
 # JNA reads Leptonica structure fields and constructors through reflection.
 -keep class net.sourceforge.lept4j.** extends com.sun.jna.Structure {

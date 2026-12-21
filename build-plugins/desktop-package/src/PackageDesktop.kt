@@ -10,6 +10,7 @@ import proguard.Configuration
 import proguard.ConfigurationParser
 import proguard.ProGuard
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.util.jar.Attributes
 import java.util.jar.JarEntry
@@ -60,6 +61,7 @@ fun packageDesktop(
     check(input.toFile().deleteRecursively()) { "Could not clear desktop packaging input: $input" }
     input.createDirectories()
     val sources = (listOf(appJar.artifact) + runtimeClasspath.resolvedFiles).distinct()
+        .filter { platform?.acceptsJar(it.name) != false }
     require(sources.all { it.isRegularFile() && it.extension == "jar" }) { "Expected a JAR runtime classpath: $sources" }
     val outputs = sources.mapIndexed { index, jar ->
         input.resolve(if (index == 0) "pomegranate.jar" else "${index}-${jar.fileName}")
@@ -131,23 +133,73 @@ fun packageDesktop(
     destination.createDirectories()
     val icon =
         moduleRoot.resolve("src/main/resources/icons/Pomegranate.${if (windows) "ico" else if (mac) "icns" else "png"}")
+    val name = "com.chow.pomegranate"
+    val jpackage = jdk.resolve("bin/jpackage${if (windows) ".exe" else ""}").toString()
+    val stageDeb = platform == DesktopTarget.LINUX_X64 && format == "deb"
+    val imageDir = if (stageDeb) outputDirectory.resolve("linux-image") else destination
+    if (stageDeb) {
+        check(imageDir.toFile().deleteRecursively()) { "Could not clear Linux image: $imageDir" }
+        imageDir.createDirectories()
+    }
+    val common = listOf(jpackage, "--name", name, "--app-version", version)
     val command = mutableListOf(
-        jdk.resolve("bin/jpackage${if (windows) ".exe" else ""}").toString(),
-        "--type", format, "--name", "com.chow.pomegranate", "--app-version", version,
+        "--type", if (stageDeb) "app-image" else format,
         "--input", input.toString(), "--main-jar", "pomegranate.jar",
-        "--main-class", "com.chow.pomegranate.MainKt", "--dest", destination.toString(),
+        "--main-class", "com.chow.pomegranate.MainKt", "--dest", imageDir.toString(),
         "--icon", icon.toString(), "--add-modules", runtimeModules(windows),
-        // Keep jpackage's stripping defaults and compress the installed runtime image.
-        "--jlink-options", "--strip-native-commands --strip-debug --no-man-pages --no-header-files --compress=zip-6",
+        "--jlink-options", jlinkOptions(jdk, windows),
     )
-    if (mac) command += listOf("--mac-package-identifier", "com.chow.pomegranate")
-    if (!mac && !windows && format == "deb") command += listOf(
-        "--linux-package-name", "com.chow.pomegranate",
+    if (mac) command += listOf("--mac-package-identifier", name)
+    val debOptions = listOf(
+        "--linux-package-name", name,
+        // When packaging an existing app image, jpackage no longer infers this from --icon.
+        "--linux-shortcut",
         "--linux-package-deps", "libwebkit2gtk-4.1-0, libtesseract5",
     )
-    val process = ProcessBuilder(command).inheritIO().start()
-    check(process.waitFor() == 0) { "jpackage failed for $format" }
+    if (format == "deb" && !stageDeb) command += debOptions
+    runPackagingTool(common + command)
+    if (platform == DesktopTarget.LINUX_X64) {
+        val image = imageDir.resolve(name)
+        stripLinuxLibraries(image)
+        if (stageDeb) {
+            runPackagingTool(common + listOf("--type", "deb", "--app-image", image.toString(),
+                "--dest", destination.toString()) + debOptions)
+        }
+    }
     println("Desktop distribution: $destination")
+}
+
+private fun runPackagingTool(command: List<String>) {
+    val process = ProcessBuilder(command).inheritIO().start()
+    check(process.waitFor() == 0) { "${command.first()} failed" }
+}
+
+private fun jlinkOptions(jdk: Path, windows: Boolean): String {
+    val excluded = buildList {
+        if (windows) addAll(listOf("**/jvm.lib", "**/jawt.lib"))
+        if (jdk.resolve("lib/fonts/JetBrainsMono-Regular.ttf").isRegularFile()) {
+            // Drop JBR's extra editor fonts and their static X11 index. Keep Droid Sans Mono as a fallback.
+            addAll(listOf("**/fonts/JetBrainsMono-*.ttf", "**/fonts/FiraCode-*.ttf",
+                "**/fonts/SourceCodePro-*.ttf", "**/fonts/Inconsolata.ttf", "**/fonts/fonts.dir"))
+        }
+    }
+    return buildList {
+        addAll(listOf("--strip-native-commands", "--strip-debug", "--no-man-pages", "--no-header-files"))
+        add("--compress=zip-9")
+        // AppLanguage supports English, Simplified Chinese and Traditional Chinese.
+        add("--include-locales=en,zh")
+        if (excluded.isNotEmpty()) add("--exclude-files=${excluded.joinToString(",")}")
+    }.joinToString(" ")
+}
+
+// Only strip the staged jpackage launcher and JVM libraries. Never follow links into the build JDK.
+private fun stripLinuxLibraries(image: Path) {
+    val libraries = Files.walk(image.resolve("lib")).use { paths ->
+        paths.filter { it.isRegularFile(NOFOLLOW_LINKS) && it.extension == "so" }
+            .map { it.toString() }.toList()
+    }
+    check(libraries.isNotEmpty()) { "No Linux libraries in $image" }
+    runPackagingTool(listOf("strip", "--strip-unneeded", "--") + libraries)
 }
 
 // jdeps sees the AWT and networking APIs but misses service providers and reflective access.

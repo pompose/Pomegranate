@@ -126,7 +126,7 @@ jobs:
         run: python .github/scripts/release_version.py --apply
       - name: Install Linux packaging tools
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y fakeroot
+        run: sudo apt-get update && sudo apt-get install -y fakeroot binutils libtesseract5
       - uses: actions/download-artifact@v4
         if: runner.os == 'Windows'
         with:
@@ -156,11 +156,8 @@ jobs:
         env:
           PACKAGE_FORMAT: app-image
         run: call .\kotlin.bat do packageDesktop -m desktopApp
-      - name: Verify packaged Windows OCR
-        if: runner.os == 'Windows'
-        run: |
-          app=(desktopApp/build/release/desktop/app/*/app/pomegranate.jar)
-          java -cp "${app[0]}" build-plugins/ocr/windows/OcrSmoke.java
+      - name: Verify packaged runtime and OCR
+        run: python .github/scripts/verify_desktop_runtime.py
       - name: Package Windows portable ZIP
         if: runner.os == 'Windows'
         run: python .github/scripts/package_windows_portable.py

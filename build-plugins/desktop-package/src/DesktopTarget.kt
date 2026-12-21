@@ -16,10 +16,17 @@ internal fun desktopTarget(os: String, arch: String): DesktopTarget? {
 
 // Each dependency uses its own platform names. Only filter known resource families:
 // for example, the macOS keychain bridge is named osxkeychain.so.
-internal enum class DesktopTarget(val sqlite: String, val webview: String, val jna: String) {
-    MAC_ARM64("natives/osx_arm64/libsqliteJni.dylib", "osx_arm64/libwebview.dylib", "darwin-aarch64/libjnidispatch.jnilib"),
-    WINDOWS_X64("natives/windows_x64/sqliteJni.dll", "windows_64/webview.dll", "win32-x86-64/jnidispatch.dll"),
-    LINUX_X64("natives/linux_x64/libsqliteJni.so", "linux_64/libwebview.so", "linux-x86-64/libjnidispatch.so");
+internal enum class DesktopTarget(val sqlite: String, val webview: String, val jna: String, val skiko: String) {
+    MAC_ARM64("natives/osx_arm64/libsqliteJni.dylib", "osx_arm64/libwebview.dylib",
+        "darwin-aarch64/libjnidispatch.jnilib", "macos-arm64"),
+    WINDOWS_X64("natives/windows_x64/sqliteJni.dll", "windows_64/webview.dll",
+        "win32-x86-64/jnidispatch.dll", "windows-x64"),
+    LINUX_X64("natives/linux_x64/libsqliteJni.so", "linux_64/libwebview.so",
+        "linux-x86-64/libjnidispatch.so", "linux-x64");
+
+    // Transitive dependencies can bring in a second platform's Skiko runtime.
+    fun acceptsJar(name: String) =
+        !name.startsWith("skiko-awt-runtime-") || name.startsWith("skiko-awt-runtime-$skiko-")
 
     fun exclusions(jar: String, zip: ZipFile, bundledOcr: Boolean = false): List<String> {
         val unwanted: (String) -> Boolean = when {
@@ -46,7 +53,11 @@ internal enum class DesktopTarget(val sqlite: String, val webview: String, val j
 
     fun verify(jars: List<Path>, bundledOcr: Boolean = false) {
         val required = mutableSetOf(sqlite, webview, "com/sun/jna/$jna", "tessdata/eng.traineddata")
-        if (this == MAC_ARM64) required += listOf("osxkeychain.so", "libskiko-macos-arm64.dylib")
+        when (this) {
+            MAC_ARM64 -> required += listOf("osxkeychain.so", "libskiko-$skiko.dylib")
+            WINDOWS_X64 -> required += listOf("skiko-$skiko.dll", "icudtl.dat")
+            LINUX_X64 -> required += "libskiko-$skiko.so"
+        }
         // Windows DLL names contain the version supplied by Tess4J and Lept4J.
         if (this == WINDOWS_X64) {
             required += "win32-x86-64/libtesseract.dll"
@@ -56,7 +67,9 @@ internal enum class DesktopTarget(val sqlite: String, val webview: String, val j
             ZipFile(jar.toFile()).use { zip ->
                 for (entry in zip.entries()) {
                     if (entry.size <= 0 || entry.name.endsWith(".class")) continue
-                    required.remove(entry.name.replace(dllVersion, ".dll"))
+                    // Only OCR libraries have a version suffix. The "64" in skiko-windows-x64 is significant.
+                    val name = entry.name
+                    required.remove(if (name.startsWith("win32-x86-64/lib")) name.replace(dllVersion, ".dll") else name)
                 }
             }
         }
