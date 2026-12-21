@@ -15,11 +15,21 @@ internal data class UpdateDownloadProgress(
 )
 
 @Serializable
-internal data class PendingUpdateDownload(val update: AppUpdate, val asset: UpdatePackage)
+internal data class PendingUpdateDownload(
+    val update: AppUpdate,
+    val asset: UpdatePackage,
+    val installAttempted: Boolean = false,
+)
 
 internal data class UpdateFeedback(val resource: StringResource, val argument: String? = null)
 
+internal interface SelfUpdate {
+    val packageSuffix: String
+    suspend fun restart(path: Path, asset: UpdatePackage)
+}
+
 internal interface UpdateInstaller {
+    val selfUpdate: SelfUpdate? get() = null
     val target: UpdateTarget
     val directory: Path
     val openLabel: StringResource

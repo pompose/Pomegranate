@@ -146,6 +146,7 @@ fun packageDesktop(
         "--type", if (stageDeb) "app-image" else format,
         "--input", input.toString(), "--main-jar", "pomegranate.jar",
         "--main-class", "com.chow.pomegranate.MainKt", "--dest", imageDir.toString(),
+        "--java-options", "-Dpomegranate.distribution=$format",
         "--icon", icon.toString(), "--add-modules", runtimeModules(windows),
         "--jlink-options", jlinkOptions(jdk, windows),
     )

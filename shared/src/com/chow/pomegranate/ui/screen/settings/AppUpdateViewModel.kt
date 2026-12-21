@@ -21,6 +21,7 @@ import com.chow.pomegranate.service.update.UpdateTarget
 import com.chow.pomegranate.system_installer_open_failed
 import com.chow.pomegranate.update_action_failed
 import com.chow.pomegranate.update_download_failed
+import com.chow.pomegranate.update_install_failed
 import com.chow.pomegranate.update_paused_can_resume
 import com.chow.pomegranate.update_prompt_setting_failed
 import com.chow.pomegranate.update_reminder_save_failed
@@ -81,8 +82,10 @@ internal val AppUpdateState.release: AppRelease
     }
 
 @KoinViewModel
-internal class AppUpdateViewModel(private val preferences: AppPreferenceRepository) : ViewModel() {
-    private val updates = AppUpdates()
+internal class AppUpdateViewModel(
+    private val preferences: AppPreferenceRepository,
+    private val updates: AppUpdates,
+) : ViewModel() {
     private val mutableState = MutableStateFlow<AppUpdateState?>(null)
     val state = mutableState.asStateFlow()
     private val mutableLatest = MutableStateFlow<AppUpdate?>(null)
@@ -125,17 +128,7 @@ internal class AppUpdateViewModel(private val preferences: AppPreferenceReposito
                 if (startup && installer != null) restoreDownload(installer)
                 val update = updates.latestUpdate(BuildConfig.versionName, installer?.target)
                 mutableLatest.value = update
-                if (update != null) {
-                    val offer = mutableState.value == null
-                    if (offer) mutableState.value = AppUpdateState.Available(update)
-                    mutableStartupPromptPending.value = startup && offer && shouldShowStartupUpdate(
-                        version = update.release.version,
-                        enabled = preferences.get(PreferenceKeys.STARTUP_UPDATE_PROMPTS) != "false",
-                        skipped = preferences.get(PreferenceKeys.SKIPPED_UPDATE_VERSIONS),
-                        deferred = preferences.get(PreferenceKeys.DEFERRED_UPDATE),
-                        nowMillis = Clock.System.now().toEpochMilliseconds(),
-                    )
-                }
+                if (update != null) offerUpdate(update, installer, startup)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -144,6 +137,29 @@ internal class AppUpdateViewModel(private val preferences: AppPreferenceReposito
                 mutableLatestResolved.value = true
             }
         }
+    }
+
+    private suspend fun offerUpdate(update: AppUpdate, installer: UpdateInstaller?, startup: Boolean) {
+        val current = mutableState.value
+        val desktop = installer?.selfUpdate != null
+        // A stale desktop download must not hide a newer release or a replaced asset.
+        val stale = desktop && when (current) {
+            is AppUpdateState.Ready -> current.asset !in update.packages
+            is AppUpdateState.Paused -> current.download.asset !in update.packages
+            else -> false
+        }
+        if (current == null || stale) mutableState.value = AppUpdateState.Available(update)
+        val offer = mutableState.value
+        val canPrompt = offer is AppUpdateState.Available || (desktop && offer is AppUpdateState.Ready)
+        if (!startup || !canPrompt) return
+        val prompt = shouldShowStartupUpdate(
+            version = update.release.version,
+            enabled = preferences.get(PreferenceKeys.STARTUP_UPDATE_PROMPTS) != "false",
+            skipped = preferences.get(PreferenceKeys.SKIPPED_UPDATE_VERSIONS),
+            deferred = preferences.get(PreferenceKeys.DEFERRED_UPDATE),
+            nowMillis = Clock.System.now().toEpochMilliseconds(),
+        )
+        mutableStartupPromptPending.value = prompt && mutableState.value === offer
     }
 
     private suspend fun restoreDownload(installer: UpdateInstaller) {
@@ -158,12 +174,15 @@ internal class AppUpdateViewModel(private val preferences: AppPreferenceReposito
                 return
             }
             val file = updates.savedPackage(installer.directory, saved.asset)
-            mutableState.value =
-                if (file != null) AppUpdateState.Ready(saved.update, saved.asset, file)
-                else AppUpdateState.Paused(
-                    saved,
-                    updates.savedProgress(installer.directory, saved.asset)
+            mutableState.value = if (file != null) {
+                // If the helper restarted the old version, offer a manual fallback.
+                AppUpdateState.Ready(
+                    saved.update, saved.asset, file,
+                    error = if (saved.installAttempted) Res.string.update_install_failed else null,
                 )
+            } else {
+                AppUpdateState.Paused(saved, updates.savedProgress(installer.directory, saved.asset))
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -195,9 +214,9 @@ internal class AppUpdateViewModel(private val preferences: AppPreferenceReposito
     }
 
     fun postponeStartupPrompt(skipVersion: Boolean, onSaved: () -> Unit) {
-        val available = mutableState.value as? AppUpdateState.Available ?: return
+        val available = mutableState.value ?: return
         if (operation?.isActive == true) return
-        val version = available.update.release.version
+        val version = available.release.version
         operation = viewModelScope.launch {
             try {
                 if (skipVersion) {
@@ -218,7 +237,12 @@ internal class AppUpdateViewModel(private val preferences: AppPreferenceReposito
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                mutableState.value = available.copy(error = Res.string.update_reminder_save_failed)
+                val error = Res.string.update_reminder_save_failed
+                mutableState.value = when (available) {
+                    is AppUpdateState.Available -> available.copy(error = error)
+                    is AppUpdateState.Ready -> available.copy(error = error)
+                    else -> available
+                }
             }
         }
     }
@@ -344,7 +368,7 @@ internal class AppUpdateViewModel(private val preferences: AppPreferenceReposito
         return AppUpdateState.Paused(download, received, error)
     }
 
-    fun openInstaller(installer: UpdateInstaller) {
+    fun openInstaller(installer: UpdateInstaller, restart: Boolean = false) {
         val current = mutableState.value as? AppUpdateState.Ready ?: return
         if (operation?.isActive == true) return
         mutableState.value = current.copy(opening = true, message = null, error = null)
@@ -360,13 +384,29 @@ internal class AppUpdateViewModel(private val preferences: AppPreferenceReposito
                 return@launch
             }
             mutableState.value = try {
-                current.copy(message = installer.open(current.path))
+                if (restart) {
+                    val updater = checkNotNull(installer.selfUpdate)
+                    // Never authorize a replacement based solely on the local pending.json.
+                    check(mutableLatest.value?.packageFor(updater.packageSuffix) == current.asset)
+                    updates.rememberDownload(
+                        installer.directory,
+                        PendingUpdateDownload(current.update, current.asset, installAttempted = true),
+                    )
+                    updater.restart(current.path, current.asset)
+                    current.copy(opening = true)
+                } else {
+                    current.copy(message = installer.open(current.path))
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 current.copy(
                     message = null,
-                    error = error.updateMessage(Res.string.system_installer_open_failed)
+                    error = if (restart) {
+                        Res.string.update_install_failed
+                    } else {
+                        error.updateMessage(Res.string.system_installer_open_failed)
+                    },
                 )
             }
         }
@@ -392,3 +432,6 @@ internal fun shouldShowStartupUpdate(
     val until = deferred?.substringAfter(':', "")?.toLongOrNull()
     return deferredVersion != version || until == null || nowMillis >= until
 }
+
+internal fun AppUpdate.packageFor(suffix: String): UpdatePackage? =
+    packages.firstOrNull { it.name == "Pomegranate-${release.version}-$suffix" }

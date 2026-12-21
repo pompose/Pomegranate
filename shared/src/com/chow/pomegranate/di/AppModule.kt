@@ -22,6 +22,7 @@ import com.chow.pomegranate.service.extracurricular.demo.MockExtracurricularActi
 import com.chow.pomegranate.service.extracurricular.internal.SwitchingExtracurricularActivity
 import com.chow.pomegranate.service.library.LibraryCatalog
 import com.chow.pomegranate.service.library.libraryCatalog
+import com.chow.pomegranate.service.update.AppUpdates
 import com.chow.pomegranate.service.wallpaper.Wallpaper
 import com.chow.pomegranate.session.AcademicCaptchaSession
 import com.chow.pomegranate.session.CookieStorage
@@ -35,6 +36,7 @@ import com.chow.pomegranate.tool.ocr.OcrEngine
 import com.chow.pomegranate.tool.ocr.createCaptchaOcrEngine
 import io.ktor.client.HttpClient
 import org.koin.core.annotation.ComponentScan
+import org.koin.core.annotation.Factory
 import org.koin.core.annotation.Module
 import org.koin.core.annotation.Singleton
 import com.chow.pomegranate.network.*
@@ -42,6 +44,9 @@ import com.chow.pomegranate.network.*
 @Module
 @ComponentScan("com.chow.pomegranate")
 class AppModule {
+    @Factory
+    internal fun appUpdates() = AppUpdates()
+
     @Singleton
     fun database(): AppDatabase = createAppDatabase()
 

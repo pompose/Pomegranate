@@ -1000,6 +1000,7 @@
     <string name="research_interests">Research interests</string>
     <string name="restore_academic_data">Restore university information</string>
     <string name="restore_default">Restore default</string>
+    <string name="restart_and_update">Restart and update</string>
     <string name="resume_download">Resume download</string>
     <string name="rule_deletion_takes_effect">Changes take effect immediately.</string>
     <string name="saturation_and_brightness">Saturation %1$s% · Brightness %2$s%</string>
@@ -1114,6 +1115,7 @@
     <string name="update_download_interrupted">Update download interrupted</string>
     <string name="update_downloaded">Update downloaded</string>
     <string name="update_history_unavailable">Couldn’t read the release list. Try again later.</string>
+    <string name="update_install_failed">The update did not finish. Retry or open the installer manually.</string>
     <string name="update_installed_signature_mismatch">This installer’s signature does not match the installed app.</string>
     <string name="update_notification_title">Downloading a Pomegranate update</string>
     <string name="update_notifications">App updates</string>

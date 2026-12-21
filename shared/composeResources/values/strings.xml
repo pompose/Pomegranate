@@ -1043,6 +1043,7 @@
     <string name="research_interests">研究方向</string>
     <string name="restore_academic_data">恢复教务信息</string>
     <string name="restore_default">恢复默认</string>
+    <string name="restart_and_update">重启并更新</string>
     <string name="resume_download">继续下载</string>
     <string name="rule_deletion_takes_effect">删除后立即生效。</string>
     <string name="saturation_and_brightness">鲜艳程度 %1$s%，明亮程度 %2$s%</string>
@@ -1157,6 +1158,7 @@
     <string name="update_download_interrupted">更新下载中断</string>
     <string name="update_downloaded">更新已下载</string>
     <string name="update_history_unavailable">暂时无法读取版本列表，请稍后重试。</string>
+    <string name="update_install_failed">自动更新未完成，请重试或手动打开安装包。</string>
     <string name="update_installed_signature_mismatch">安装包签名与当前应用不一致，无法覆盖安装。</string>
     <string name="update_notification_title">正在下载小石榴更新</string>
     <string name="update_notifications">应用更新</string>

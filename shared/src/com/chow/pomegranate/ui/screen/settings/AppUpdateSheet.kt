@@ -60,6 +60,7 @@ import com.chow.pomegranate.open_paused_update
 import com.chow.pomegranate.open_portable_package
 import com.chow.pomegranate.open_update_progress
 import com.chow.pomegranate.pause_download
+import com.chow.pomegranate.restart_and_update
 import com.chow.pomegranate.resume_download
 import com.chow.pomegranate.retry
 import com.chow.pomegranate.saving_download_progress
@@ -97,6 +98,7 @@ internal fun AppUpdateSheet(route: AppUpdateRoute, installer: UpdateInstaller?) 
     val viewModel = LocalAppUpdateViewModel.current ?: return
     val backStack = LocalBackStack.current
     val state by viewModel.state.collectAsState()
+    val latest by viewModel.latest.collectAsState()
     val latestResolved by viewModel.latestResolved.collectAsState()
     val checkError by viewModel.checkError.collectAsState()
     val uriHandler = LocalUriHandler.current
@@ -209,6 +211,18 @@ internal fun AppUpdateSheet(route: AppUpdateRoute, installer: UpdateInstaller?) 
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
+            val ready = current is AppUpdateState.Ready && !current.opening
+            val startupOffer = route.automatic && (current is AppUpdateState.Available || ready)
+            if (startupOffer) {
+                TextButton(onClick = { viewModel.postponeStartupPrompt(true, dismiss) }) {
+                    Text(stringResource(Res.string.skip_version))
+                }
+            }
+            if (startupOffer || (ready && installer?.selfUpdate != null)) {
+                TextButton(onClick = { viewModel.postponeStartupPrompt(false, dismiss) }) {
+                    Text(stringResource(Res.string.later))
+                }
+            }
             when (current) {
                 null -> if (latestResolved && checkError != null) {
                     Button(onClick = { viewModel.openUpdate(installer) }) { Text(stringResource(Res.string.retry)) }
@@ -216,24 +230,6 @@ internal fun AppUpdateSheet(route: AppUpdateRoute, installer: UpdateInstaller?) 
 
                 is AppUpdateState.Available -> {
                     val asset = current.update.packages.firstOrNull()
-                    if (route.automatic) {
-                        TextButton(onClick = {
-                            viewModel.postponeStartupPrompt(
-                                skipVersion = true,
-                                onSaved = dismiss
-                            )
-                        }) {
-                            Text(stringResource(Res.string.skip_version))
-                        }
-                        TextButton(onClick = {
-                            viewModel.postponeStartupPrompt(
-                                skipVersion = false,
-                                onSaved = dismiss
-                            )
-                        }) {
-                            Text(stringResource(Res.string.later))
-                        }
-                    }
                     if (asset != null && installer != null) {
                         TextButton(onClick = { openRelease(asset.url) }) { Text(stringResource(Res.string.browser_download)) }
                         Button(onClick = { viewModel.download(asset, installer) }) {
@@ -287,14 +283,19 @@ internal fun AppUpdateSheet(route: AppUpdateRoute, installer: UpdateInstaller?) 
                             stringResource(Res.string.view_release_page)
                         )
                     }
-                    Button(
-                        enabled = !current.opening,
-                        onClick = { viewModel.openInstaller(installer) }) {
-                        Text(
-                            if (current.asset.portable) stringResource(Res.string.open_portable_package) else stringResource(
-                                installer.openLabel
-                            )
-                        )
+                    val canRestart = installer.selfUpdate?.let {
+                        latest?.packageFor(it.packageSuffix) == current.asset
+                    } == true
+                    val open = { viewModel.openInstaller(installer) }
+                    val label = if (current.asset.portable) Res.string.open_portable_package else installer.openLabel
+                    if (canRestart) {
+                        TextButton(enabled = !current.opening, onClick = open) { Text(stringResource(label)) }
+                        Button(
+                            enabled = !current.opening,
+                            onClick = { viewModel.openInstaller(installer, restart = true) },
+                        ) { Text(stringResource(Res.string.restart_and_update)) }
+                    } else {
+                        Button(enabled = !current.opening, onClick = open) { Text(stringResource(label)) }
                     }
                 }
             }

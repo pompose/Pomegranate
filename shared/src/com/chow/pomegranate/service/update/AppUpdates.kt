@@ -62,6 +62,7 @@ internal enum class UpdateTarget(val packageSuffixes: List<String>) {
     AndroidArm64(listOf("android-arm64-v8a-release.apk", "android-release.apk")),
     AndroidOther(listOf("android-release.apk")),
     WindowsX64(listOf("windows-x64.msi", "windows-x64-portable.zip")),
+    WindowsPortableX64(listOf("windows-x64-portable.zip")),
     MacArm64(listOf("macos-arm64.dmg")),
     LinuxX64(listOf("linux-x64.deb")),
 }
