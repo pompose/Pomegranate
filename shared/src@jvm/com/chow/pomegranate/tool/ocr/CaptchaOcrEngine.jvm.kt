@@ -39,8 +39,9 @@ private class JvmCaptchaOcrEngine : OcrEngine {
                 setVariable("tessedit_char_whitelist", OCR_CHAR_WHITE_LIST)
 
                 try {
-                    if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
-                        // Windows 的精简 DLL 静态链接 Leptonica，直接传入二值化后的灰度像素。
+                    val os = System.getProperty("os.name")
+                    if (os.startsWith("Windows", ignoreCase = true) || os.startsWith("Linux", ignoreCase = true)) {
+                        // 直接传入灰度像素，避免单独加载 Leptonica。Windows 已静态链接，Ubuntu 使用 liblept 库名。
                         val width = bufferedImage.width
                         val height = bufferedImage.height
                         val data = ByteBuffer.allocateDirect(width * height)
