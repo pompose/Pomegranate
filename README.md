@@ -37,7 +37,7 @@
 | 你的设备 | 下载哪个 | 怎么安装 |
 | --- | --- | --- |
 | 安卓手机、平板、折叠屏（ARM64） | `.apk` | 在设备上打开文件，按提示安装 |
-| iPhone、iPad（iOS / iPadOS 18.2 及以上） | [TestFlight](https://apps.apple.com/cn/app/testflight/id899247664)（邀请制内测） | 先安装 TestFlight，再点开邀请邮件中的链接安装小石榴，后续可在 TestFlight 中更新 |
+| iPhone、iPad（iOS / iPadOS 16.0 及以上） | [TestFlight](https://apps.apple.com/cn/app/testflight/id899247664)（邀请制内测） | 先安装 TestFlight，再点开邀请邮件中的链接安装小石榴，后续可在 TestFlight 中更新 |
 | Windows 电脑（x64） | `.msi` | 双击文件，按提示安装 |
 | Windows 电脑（x64，免安装） | `portable.zip` | 完整解压后，双击文件夹里的 `com.chow.pomegranate.exe` |
 | Mac 电脑（M 系列芯片） | `.dmg` | 打开文件，把小石榴拖到“应用程序”文件夹 |
