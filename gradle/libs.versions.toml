@@ -45,7 +45,6 @@ ksoup = "0.2.6"
 webview = "2.0.3"
 swingWebview = "1.14.1"
 htmlText = "3.0.0-beta02"
-moonKmp = "1.0.0"
 tess4j = "5.21.0"
 
 
@@ -106,6 +105,7 @@ navigation3-ui = { module = "org.jetbrains.androidx.navigation3:navigation3-ui",
 lifecycle-viewmodel-navigation3 = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "androidx-lifecycle" }
 room-runtime = { module = "androidx.room3:room3-runtime", version.ref = "room" }
 room-compiler = { module = "androidx.room3:room3-compiler", version.ref = "room" }
+sqlite-framework = { module = "androidx.sqlite:sqlite-framework", version.ref = "sqlite" }
 sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
 pdfkmp = { module = "io.github.conamobiledev:pdfkmp", version.ref = "pdfkmp" }
 pdfkmp-viewer = { module = "io.github.conamobiledev:pdfkmp-viewer", version.ref = "pdfkmp" }
@@ -126,7 +126,6 @@ ksoup = { module = "com.fleeksoft.ksoup:ksoup", version.ref = "ksoup" }
 webview = { module = "io.github.kevinnzou:compose-webview-multiplatform", version.ref = "webview" }
 swingWebview = { module = "ca.weblite:webview", version.ref = "swingWebview" }
 html-text = { module = "de.charlex.compose:html-text-material3", version.ref = "htmlText" }
-moon-ocr = { module = "io.github.moondev-studio:moon-ocr-kmp", version.ref = "moonKmp" }
 tess4j = { module = "net.sourceforge.tess4j:tess4j", version.ref = "tess4j" }
 java-keyring = { module = "com.github.javakeyring:java-keyring", version = "1.0.4" }
 

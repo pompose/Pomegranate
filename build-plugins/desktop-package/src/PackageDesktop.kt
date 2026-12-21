@@ -12,6 +12,7 @@ import proguard.ProGuard
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.jar.Attributes
+import java.util.jar.JarEntry
 import java.util.jar.JarFile
 import java.util.jar.JarOutputStream
 import java.util.jar.Manifest
@@ -31,6 +32,7 @@ fun packageDesktop(
     val os = System.getProperty("os.name").lowercase()
     val windows = os.startsWith("windows")
     val mac = os.contains("mac")
+    val platform = desktopTarget(os, System.getProperty("os.arch").lowercase())
     val format = environment["PACKAGE_FORMAT"] ?: environment["PACKAGE_EXTENSION"]
     ?: if (windows) "msi" else if (mac) "dmg" else "deb"
     require(
@@ -68,21 +70,32 @@ fun packageDesktop(
     fun quote(path: Path) =
         "'${path.toAbsolutePath().toString().replace('\\', '/').replace("'", "\\'")}'"
 
-    var ocrModel: ByteArray? = null
+    val modelPath = "tessdata/eng.traineddata"
+    val windowsOcr = environment["POMEGRANATE_WINDOWS_OCR_DLL"]?.let {
+        require(platform == DesktopTarget.WINDOWS_X64)
+        Path.of(it).also { dll -> require(dll.isRegularFile()) { "Missing Windows OCR library: $dll" } }
+    }
+    var hasModel = false
     rules.writeText(buildString {
         sources.zip(outputs).forEach { (source, target) ->
-            val model = ZipFile(source.toFile()).use { zip ->
-                zip.getEntry("tessdata/eng.traineddata")
-                    ?.let { zip.getInputStream(it).use { input -> input.readBytes() } }
+            val exclusions = mutableListOf("module-info.class", "META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA")
+            // jpackage reads these from the source tree and embeds the launcher icon itself.
+            if (source == appJar.artifact) exclusions += "icons/Pomegranate.*"
+            ZipFile(source.toFile()).use { zip ->
+                if (platform != null) exclusions += platform.exclusions(source.name, zip, windowsOcr != null)
+                // Tess4J also ships a full English model. Always use the project's compact one.
+                if (source.name.startsWith("tess4j-")) {
+                    exclusions += modelPath
+                } else if (zip.getEntry(modelPath) != null) {
+                    check(!hasModel) { "Multiple project OCR models, including $source" }
+                    hasModel = true
+                }
             }
-            val duplicateModel = model != null && ocrModel != null
-            if (duplicateModel) require(model.contentEquals(ocrModel!!)) { "Conflicting packaged OCR models" }
-            if (model != null && ocrModel == null) ocrModel = model
-            val modelFilter = if (duplicateModel) ",!tessdata/eng.traineddata" else ""
             // Leave multi-release selection to ProGuard's default, as Compose did.
-            appendLine("-injars ${quote(source)}(!module-info.class,!META-INF/*.SF,!META-INF/*.RSA,!META-INF/*.DSA$modelFilter)")
+            appendLine("-injars ${quote(source)}(${exclusions.joinToString(",") { "!$it" }})")
             appendLine("-outjars ${quote(target)}")
         }
+        check(hasModel) { "Missing project OCR model $modelPath" }
         jdk.resolve("jmods").listDirectoryEntries("*.jmod").sorted().forEach {
             appendLine("-libraryjars ${quote(it)}(!**.jar;!module-info.class)")
         }
@@ -99,7 +112,8 @@ fun packageDesktop(
     // Keep per-library JARs, including native libraries, service descriptors and OCR data.
     val classPath =
         outputs.drop(1).filter { it.exists() }.joinToString(" ") { it.fileName.toString() }
-    addManifest(outputs.first(), classPath)
+    addManifest(outputs.first(), classPath, windowsOcr)
+    platform?.verify(outputs.filter { it.exists() }, windowsOcr != null)
     if (mac) {
         // Load the bridge in the packaged JVM so macOS grants permission to the app itself.
         val compiler = ProcessBuilder(
@@ -122,7 +136,9 @@ fun packageDesktop(
         "--type", format, "--name", "com.chow.pomegranate", "--app-version", version,
         "--input", input.toString(), "--main-jar", "pomegranate.jar",
         "--main-class", "com.chow.pomegranate.MainKt", "--dest", destination.toString(),
-        "--icon", icon.toString(), "--add-modules", "ALL-MODULE-PATH",
+        "--icon", icon.toString(), "--add-modules", runtimeModules(windows),
+        // Keep jpackage's stripping defaults and compress the installed runtime image.
+        "--jlink-options", "--strip-native-commands --strip-debug --no-man-pages --no-header-files --compress=zip-6",
     )
     if (mac) command += listOf("--mac-package-identifier", "com.chow.pomegranate")
     if (!mac && !windows && format == "deb") command += listOf(
@@ -133,6 +149,16 @@ fun packageDesktop(
     check(process.waitFor() == 0) { "jpackage failed for $format" }
     println("Desktop distribution: $destination")
 }
+
+// jdeps sees the AWT and networking APIs but misses service providers and reflective access.
+private fun runtimeModules(windows: Boolean) = buildList {
+    addAll(listOf("java.desktop", "java.logging", "java.management", "java.naming", "java.net.http",
+        "java.security.jgss", "java.sql", "java.xml.crypto", "java.instrument"))
+    addAll(listOf("jdk.accessibility", "jdk.charsets", "jdk.localedata", "jdk.management", "jdk.net",
+        "jdk.crypto.ec", "jdk.crypto.cryptoki", "jdk.naming.dns", "jdk.security.auth", "jdk.security.jgss",
+        "jdk.unsupported", "jdk.unsupported.desktop", "jdk.zipfs"))
+    if (windows) add("jdk.crypto.mscapi")
+}.joinToString(",")
 
 private fun collectConsumerRules(jars: List<Path>): String = buildString {
     val className = Regex("[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)*")
@@ -155,7 +181,7 @@ private fun collectConsumerRules(jars: List<Path>): String = buildString {
     }
 }
 
-private fun addManifest(jar: Path, classPath: String) {
+private fun addManifest(jar: Path, classPath: String, windowsOcr: Path?) {
     val temporary = jar.resolveSibling("manifest-${jar.fileName}")
     JarFile(jar.toFile()).use { source ->
         val manifest = source.manifest ?: Manifest()
@@ -163,9 +189,17 @@ private fun addManifest(jar: Path, classPath: String) {
         manifest.mainAttributes[Attributes.Name.MAIN_CLASS] = "com.chow.pomegranate.MainKt"
         manifest.mainAttributes[Attributes.Name.CLASS_PATH] = classPath
         JarOutputStream(Files.newOutputStream(temporary), manifest).use { target ->
+            if (windowsOcr != null) {
+                // Tess4J discovers DLLs by enumerating the directory on the classpath.
+                target.putNextEntry(JarEntry("win32-x86-64/"))
+                target.closeEntry()
+                target.putNextEntry(JarEntry("win32-x86-64/${windowsOcr.fileName}"))
+                Files.copy(windowsOcr, target)
+                target.closeEntry()
+            }
             source.entries().asSequence().filter { !it.name.equals("META-INF/MANIFEST.MF", true) }
                 .forEach {
-                    target.putNextEntry(java.util.jar.JarEntry(it.name))
+                    target.putNextEntry(JarEntry(it.name))
                     source.getInputStream(it).use { input -> input.copyTo(target) }
                     target.closeEntry()
                 }

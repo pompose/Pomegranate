@@ -48,8 +48,14 @@ jobs:
           SDK_VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("gradle/libs.versions.toml", "rb"))["versions"]["android-compileSdk"])')
           # SDK 37 is published as android-37.0; build tools have an independent version.
           if [[ "$SDK_VERSION" -ge 37 ]]; then SDK_PLATFORM="${SDK_VERSION}.0"; else SDK_PLATFORM="$SDK_VERSION"; fi
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-$SDK_PLATFORM" "build-tools;36.0.0"
-      - name: Build arm64 Android APK
+          # AGP 9.3.1 looks for this exact NDK to strip native symbols before signing.
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-$SDK_PLATFORM" "build-tools;36.0.0" "ndk;28.2.13676358"
+      - name: Build arm64 Android APK with LSTM-only OCR
+        run: |
+          python .github/scripts/configure_android_release.py
+          ./kotlin build -m androidApp -v release
+          python build-plugins/ocr/build.py android
+      - name: Sign and verify the optimized APK
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -60,11 +66,15 @@ jobs:
           : "${ANDROID_KEYSTORE_PASSWORD:?Missing ANDROID_KEYSTORE_PASSWORD}"
           : "${ANDROID_KEY_ALIAS:?Missing ANDROID_KEY_ALIAS}"
           : "${ANDROID_KEY_PASSWORD:?Missing ANDROID_KEY_PASSWORD}"
-          mkdir -p artifacts
-          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+          umask 077
+          ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
-          python .github/scripts/configure_android_release.py
-          ./kotlin build -m androidApp -v release
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" sign --ks "$ANDROID_KEYSTORE_PATH" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+            --out build/ocr/release.apk build/ocr/release-unsigned.apk
+          "$tools/apksigner" verify build/ocr/release.apk
+          "$tools/zipalign" -c -P 16 4 build/ocr/release.apk
           python .github/scripts/collect_android_apk.py
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -73,8 +83,25 @@ jobs:
           path: artifacts/*.apk
           if-no-files-found: error
 
-  desktop:
+  windows-ocr:
     needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cross-compile x64 LSTM engine
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-mingw-w64-x86-64-posix
+          python3 build-plugins/ocr/build.py windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-ocr
+          path: build/ocr/libtesseract554.dll
+          if-no-files-found: error
+
+  desktop:
+    needs: [prepare, windows-ocr]
     strategy:
       fail-fast: false
       matrix:
@@ -100,9 +127,15 @@ jobs:
       - name: Install Linux packaging tools
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y fakeroot
+      - uses: actions/download-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: windows-ocr
+          path: build/ocr
       - name: Configure WiX
         if: runner.os == 'Windows'
         run: |
+          echo "POMEGRANATE_WINDOWS_OCR_DLL=$(cygpath -w "$PWD/build/ocr/libtesseract554.dll")" >> "$GITHUB_ENV"
           test -n "$WIX"
           printf '%s\n' "${WIX}bin" >> "$GITHUB_PATH"
       - name: Build Linux installer
@@ -120,6 +153,11 @@ jobs:
         env:
           PACKAGE_FORMAT: app-image
         run: call .\kotlin.bat do packageDesktop -m desktopApp
+      - name: Verify packaged Windows OCR
+        if: runner.os == 'Windows'
+        run: |
+          app=(desktopApp/build/release/desktop/app/*/app/pomegranate.jar)
+          java -cp "${app[0]}" build-plugins/ocr/windows/OcrSmoke.java
       - name: Package Windows portable ZIP
         if: runner.os == 'Windows'
         run: python .github/scripts/package_windows_portable.py

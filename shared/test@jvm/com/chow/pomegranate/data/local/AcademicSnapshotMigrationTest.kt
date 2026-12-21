@@ -2,7 +2,6 @@ package com.chow.pomegranate.data.local
 
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import androidx.sqlite.execSQL
 import com.chow.pomegranate.repository.AcademicSnapshotRepository
 import com.chow.pomegranate.repository.TimetableRepository
 import com.chow.pomegranate.repository.TimetableTestSession
@@ -26,17 +25,7 @@ class AcademicSnapshotMigrationTest {
         val file = Files.createTempFile("academic-snapshots-", ".db")
         val driver = BundledSQLiteDriver()
         try {
-            driver.open(file.toString()).use { db ->
-                db.execSQL("CREATE TABLE app_preferences (`key` TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL)")
-                db.execSQL("CREATE TABLE otp_accounts (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, issuer TEXT NOT NULL, accountName TEXT NOT NULL, secret TEXT NOT NULL, digits INTEGER NOT NULL, periodSeconds INTEGER NOT NULL)")
-                db.execSQL("CREATE TABLE users (userId TEXT NOT NULL PRIMARY KEY, secondClassroomPassword TEXT NOT NULL, cookies TEXT NOT NULL, isActive INTEGER NOT NULL, savedAt INTEGER NOT NULL)")
-                db.execSQL("CREATE TABLE extracurricular_sessions (userId TEXT NOT NULL PRIMARY KEY, sessionId TEXT NOT NULL, password TEXT NOT NULL)")
-                db.execSQL("CREATE TABLE room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT)")
-                db.execSQL("INSERT INTO room_master_table VALUES (42, 'dfa70ad137fd05bce68c7054198a638f')")
-                db.execSQL("INSERT INTO app_preferences VALUES ('existing-preference', 'kept')")
-                db.execSQL("INSERT INTO users VALUES ('saved-user', '', '', 1, 1)")
-                db.execSQL("PRAGMA user_version = 1")
-            }
+            driver.createVersionOneDatabase(file.toString())
             suspend fun withDatabase(block: suspend (AppDatabase) -> Unit) {
                 val db = Room.databaseBuilder<AppDatabase>(file.toString())
                     .setDriver(driver).setQueryCoroutineContext(Dispatchers.IO).build()

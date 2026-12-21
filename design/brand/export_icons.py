@@ -98,7 +98,6 @@ def export():
 
     save_png(place(art, 512, INLINE_FILL), ROOT / "shared/composeResources/drawable/ic_logo.png")
     flat = opaque_icon(art, 1024)
-    save_png(flat, ROOT / "shared/composeResources/drawable/ic_logo_app_icon.png")
     save_png(flat, ROOT / "iosApp/src/Assets.xcassets/AppIcon.appiconset/app-icon-1024.png")
 
     desktop = desktop_icon(art)
@@ -118,7 +117,7 @@ def export():
         save_png(desktop.resize((size, size), LANCZOS), folder / "ic_launcher.png")
         save_png(round_icon.resize((size, size), LANCZOS), folder / "ic_launcher_round.png")
 
-    print("Exported 17 platform resources; Android artwork uses 54dp inside the 66dp safe circle.")
+    print("Exported 16 platform resources; Android artwork uses 54dp inside the 66dp safe circle.")
 
 
 if __name__ == "__main__":

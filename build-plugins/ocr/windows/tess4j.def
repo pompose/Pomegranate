@@ -1,0 +1,16 @@
+EXPORTS
+    TessVersion
+    TessBaseAPICreate
+    TessBaseAPIDelete
+    TessBaseAPIInit1
+    TessBaseAPIGetDatapath
+    TessBaseAPIGetLoadedLanguagesAsVector
+    TessBaseAPIGetAvailableLanguagesAsVector
+    TessDeleteTextArray
+    TessBaseAPISetVariable
+    TessBaseAPISetPageSegMode
+    TessBaseAPISetImage
+    TessBaseAPISetInputName
+    TessBaseAPISetRectangle
+    TessBaseAPIGetUTF8Text
+    TessDeleteText

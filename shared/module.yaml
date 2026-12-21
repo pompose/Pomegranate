@@ -54,8 +54,9 @@ dependencies:
   - $libs.koin.compose.navigation3
   - $libs.kotlinx.io.core
   - $libs.ksoup
-  - $libs.moon.ocr
   - $libs.room.runtime
+
+dependencies@jvmAndroid:
   - $libs.sqlite.bundled
 
 dependencies@mobile:
@@ -86,8 +87,14 @@ dependencies@jvm:
   - $libs.zxing.core
 
 dependencies@ios:
+  - $libs.sqlite.framework
   - $libs.cryptography.apple
   - $libs.ktor.client.darwin
+
+test-settings@ios:
+  kotlin:
+    linkerOptions:
+      - -lsqlite3
 
 test-dependencies@jvm:
   - $compose.desktop.currentOs

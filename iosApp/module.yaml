@@ -7,6 +7,10 @@ dependencies:
   - //shared
 
 settings:
+  kotlin:
+    freeCompilerArgs:
+      - -Xbinary=smallBinary=true
+      - -Xbinary=objcExportEntryPointsPath=ios-objc-exports.txt
   compose:
     enabled: true
     version: 1.12.2

@@ -4,8 +4,13 @@
 
 Installers are written to `desktopApp/build/release/desktop/{dmg,msi,deb}`. `PACKAGE_FORMAT=app-image` writes a portable application with its Java runtime to `desktopApp/build/release/desktop/app`.
 
+The release task selects Java modules in `runtimeModules`, including providers loaded through reflection and service discovery. When adding a desktop dependency, check its module requirements and test the packaged app with the bundled runtime.
+
+For macOS arm64, Windows x64 and Linux x64, `DesktopTarget` filters platform-specific resources in known JARs and checks the required files after ProGuard. Other hosts keep all native variants. The app uses the English single-line OCR model. Windows releases bundle the LSTM engine with Leptonica statically linked. macOS and Linux use system libraries. If OCR starts using orientation or script detection, restore `tessdata/osd.traineddata`.
+
 Environment variables:
 
+- `POMEGRANATE_WINDOWS_OCR_DLL`: absolute path to the x64 DLL built by `python build-plugins/ocr/build.py windows` with MinGW-w64. Without it, local Windows builds use the original Tess4J and Lept4J DLLs.
 - `PACKAGE_VERSION`: numeric installer version; defaults to the catalog's `versionName`.
 - `PACKAGE_FORMAT`: `dmg`, `msi`, `deb` or `app-image`; takes precedence over `PACKAGE_EXTENSION`.
 - `PACKAGE_EXTENSION`: CI's installer format; defaults to the host's installer format.

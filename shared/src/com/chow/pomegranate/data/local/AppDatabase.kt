@@ -5,7 +5,7 @@ import androidx.room3.ConstructedBy
 import androidx.room3.Database
 import androidx.room3.RoomDatabase
 import androidx.room3.RoomDatabaseConstructor
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.SQLiteDriver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 
@@ -49,9 +49,11 @@ expect object AppDatabaseConstructor : RoomDatabaseConstructor<AppDatabase> {
 fun createAppDatabase(): AppDatabase = platformDatabaseBuilder().openDatabase()
 
 internal fun RoomDatabase.Builder<AppDatabase>.openDatabase(): AppDatabase = this
-    .setDriver(BundledSQLiteDriver())
+    .setDriver(platformSQLiteDriver())
     .setQueryCoroutineContext(Dispatchers.IO)
     .build()
+
+internal expect fun platformSQLiteDriver(): SQLiteDriver
 
 /** 返回当前平台的数据库构建器。 */
 expect fun platformDatabaseBuilder(): RoomDatabase.Builder<AppDatabase>

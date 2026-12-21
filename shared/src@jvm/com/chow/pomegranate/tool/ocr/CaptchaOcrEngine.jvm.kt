@@ -8,6 +8,7 @@ import java.awt.Color
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.nio.ByteBuffer
 import javax.imageio.ImageIO
 
 actual fun createCaptchaOcrEngine(): OcrEngine = JvmCaptchaOcrEngine()
@@ -38,7 +39,18 @@ private class JvmCaptchaOcrEngine : OcrEngine {
                 setVariable("tessedit_char_whitelist", OCR_CHAR_WHITE_LIST)
 
                 try {
-                    doOCR(bufferedImage).orEmpty()
+                    if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
+                        // Windows 的精简 DLL 静态链接 Leptonica，直接传入二值化后的灰度像素。
+                        val width = bufferedImage.width
+                        val height = bufferedImage.height
+                        val data = ByteBuffer.allocateDirect(width * height)
+                        for (y in 0 until height) {
+                            for (x in 0 until width) data.put(bufferedImage.getRGB(x, y).toByte())
+                        }
+                        doOCR(width, height, data.flip(), 8, null, null).orEmpty()
+                    } else {
+                        doOCR(bufferedImage).orEmpty()
+                    }
                 } catch (failure: LinkageError) {
                     throw OcrUnavailableException(failure)
                 }
