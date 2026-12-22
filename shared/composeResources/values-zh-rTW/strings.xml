@@ -392,6 +392,12 @@
     <string name="keyword">關鍵詞</string>
     <string name="course_selection_load_failed">選課資料載入失敗。</string>
     <string name="credit_progress">%1$s：%2$s / %3$s 學分</string>
+    <string name="favorite_set_preferences">設定志願 · %1$d</string>
+    <string name="favorite_register_all">全部選課 · %1$d</string>
+    <string name="favorite_drop_all">全部退課 · %1$d</string>
+    <string name="favorite_filter_all">全部 · %1$d</string>
+    <string name="favorite_filter_register">待選 · %1$d</string>
+    <string name="favorite_filter_drop">待退 · %1$d</string>
     <string name="selected_courses">已選課程</string>
     <string name="no_selected_courses">暫無已選課程</string>
     <string name="course_summary">%1$s · %2$s 學分 · %3$s</string>
@@ -508,7 +514,6 @@
     <string name="academic_alert_yellow">黃色預警</string>
     <string name="academic_and_second_classroom">教務系統 · 第二課堂</string>
     <string name="academic_calendar_unavailable">暫時無法讀取教學週曆，請重新整理重試。</string>
-    <string name="active_semester_favorites">本學期收藏</string>
     <string name="favorite_pending_match">待核對本輪課程</string>
     <string name="actual_value">實際值：%1$s</string>
     <string name="add_replacement_rule">新增替換規則</string>
@@ -985,7 +990,6 @@
     <string name="registration_instructions">選課說明</string>
     <string name="registration_open_time">開放時間</string>
     <string name="registration_round">批次</string>
-    <string name="registration_round_ended">本輪已結束</string>
     <string name="registration_status">選課狀態</string>
     <string name="release_notes_unavailable">此版本的釋出說明暫不可用。</string>
     <string name="reload_original_notice">重新載入原文</string>

@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.chow.pomegranate.Res
-import com.chow.pomegranate.active_semester_favorites
 import com.chow.pomegranate.basket_context_changed
 import com.chow.pomegranate.clear_basket
 import com.chow.pomegranate.clear_expired_count
@@ -42,7 +41,6 @@ import com.chow.pomegranate.rank_course_preferences
 import com.chow.pomegranate.read_only_course_summary
 import com.chow.pomegranate.register_course_count
 import com.chow.pomegranate.registration_instructions
-import com.chow.pomegranate.registration_round_ended
 import com.chow.pomegranate.remove_named_item
 import com.chow.pomegranate.repository.*
 import com.chow.pomegranate.select_course
@@ -389,9 +387,8 @@ internal fun CourseBasketSheet(route: CourseBasketRoute) {
 @Composable
 internal fun FavoriteScopeHeader(work: CourseWorkspaceState) {
     val semester = work.scope?.semester ?: return
-    val label = if (work.expired) Res.string.registration_round_ended else Res.string.active_semester_favorites
     Text(
-        "$semester · ${stringResource(label)}",
+        semester,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )

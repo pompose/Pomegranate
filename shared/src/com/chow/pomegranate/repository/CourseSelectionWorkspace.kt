@@ -361,8 +361,11 @@ class CourseSelectionWorkspace(
     }
 
     fun togglePending(item: CourseCartItem, drop: Boolean) {
-        if (state.value.running) return
         state.update { current ->
+            // 连续点按可能在列表重新筛选前到达，不能把选课和退课混入同一次多选。
+            if (current.running || (if (drop) current.pendingSelect else current.pendingDrop).isNotEmpty()) {
+                return@update current
+            }
             val list = if (drop) current.pendingDrop else current.pendingSelect
             val existing = list.find { it.id == item.id }
             val remaining = list.filterNot { it.id == item.id }

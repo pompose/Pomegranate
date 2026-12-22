@@ -27,6 +27,109 @@ import kotlin.test.*
 
 class CourseSelectionWorkspaceTest {
     @Test
+    fun favoriteQuickActionsOnlySubmitMatchingTeachingClassesOnceWithoutCheckingRows() = runBlocking {
+        workspaceFixture { f ->
+            val w = f.workspace
+            val (first, second, third) = f.available.take(3).mapIndexed { i, course ->
+                course.copy(name = if (i == 2) "数学" else "英语", isSelected = i == 1, isDeleted = false)
+            }
+            val general = CourseSelectCategory.General.name
+            for (course in listOf(first, second, third)) w.toggleFavorite(course, general)
+            w.toggleFavorite(first, CourseSelectCategory.Optional.name)
+            val matches = w.state.value.favoriteResults("英语")
+            val all = matches.getValue(FavoriteFilter.All)
+            val register = all.batchCourses(drop = false)
+            val drop = all.batchCourses(drop = true)
+            assertEquals(matches.getValue(FavoriteFilter.Register).batchCourses(), register)
+            assertEquals(matches.getValue(FavoriteFilter.Drop).batchCourses(), drop)
+            assertTrue(w.state.value.favoriteResults("数学").getValue(FavoriteFilter.All).batchCourses(drop = true).isEmpty())
+            assertEquals(listOf(first.id), register.map { it.id })
+            assertEquals(listOf(second.id), drop.map { it.id })
+            assertTrue(w.state.value.pendingSelect.isEmpty())
+            assertTrue(w.state.value.pendingDrop.isEmpty())
+            val dropped = mutableListOf<String>()
+            f.drop = { id -> dropped.add(id); CourseOperateResult(true) }
+            assertEquals(1, w.submit(register, false)!!.successCount)
+            assertEquals(1, w.submit(drop, true)!!.successCount)
+            assertEquals(first.id, f.selectCalls.single().first)
+            assertEquals(second.id, dropped.single())
+        }
+    }
+
+    @Test
+    fun favoriteFiltersRespectSearchAndOnlyOfferAvailableActions() = runBlocking {
+        workspaceFixture { f ->
+            val category = CourseSelectCategory.General.name
+            fun favorite(id: String, deleted: Boolean = false, unmatched: Boolean = false) =
+                FavoriteCourse(f.available.first().copy(
+                    id = id, name = "课程$id", isDeleted = deleted, isSelected = false
+                ), category, needsMatch = unmatched)
+            val work = f.workspace.state.value.copy(
+                favorites = listOf(favorite("A"), favorite("B"), favorite("C", deleted = true),
+                    favorite("D", unmatched = true)),
+                selectedIds = setOf("B"),
+            )
+            val results = work.favoriteResults("")
+            fun FavoriteFilter.ids() = results.getValue(this).map { it.favorite.course.id }
+            val all = FavoriteFilter.All
+            val register = results.getValue(FavoriteFilter.Register).single().record.detail.cartItem()!!
+            val drop = results.getValue(FavoriteFilter.Drop).single().record.detail.cartItem()!!
+            val w = f.workspace
+            w.togglePending(drop, true)
+            w.togglePending(register, false)
+            val dropping = w.state.value
+            assertTrue(dropping.pendingSelect.isEmpty())
+            assertEquals(listOf("B"), dropping.selectionFilter(all).ids())
+            w.togglePending(drop, true)
+            val cleared = w.state.value
+            assertEquals(listOf("A", "B", "C", "D"), cleared.selectionFilter(all).ids())
+            w.togglePending(register, false)
+            assertEquals(listOf("A"), w.state.value.selectionFilter(all).ids())
+            assertEquals(FavoriteFilter.Drop, cleared.selectionFilter(FavoriteFilter.Drop))
+            assertTrue(work.favoriteResults("课程A").getValue(FavoriteFilter.Drop).isEmpty())
+            val expired = work.copy(expired = true).favoriteResults("")
+            assertTrue(expired.getValue(FavoriteFilter.Register).isEmpty())
+            assertTrue(expired.getValue(FavoriteFilter.Drop).isEmpty())
+            assertEquals(4, expired.getValue(all).size)
+        }
+    }
+
+    @Test
+    fun favoriteSelectionOnlyKeepsFailedDropsVisibleAfterPartialSuccess() = runBlocking {
+        workspaceFixture { f ->
+            val w = f.workspace
+            val (first, second, third) = f.available.take(3).mapIndexed { i, course ->
+                course.copy(name = "测试课程$i", isSelected = i != 1, isDeleted = false)
+            }
+            val category = CourseSelectCategory.General.name
+            listOf(first, second, third).forEach { w.toggleFavorite(it, category) }
+            val before = w.state.value
+            val groups = before.favoriteResults("")
+            assertEquals(listOf(second), groups.getValue(FavoriteFilter.Register).map { it.favorite.course })
+            assertFalse(groups.getValue(FavoriteFilter.Register).single().record.detail.action!!.drop)
+            val drops = groups.getValue(FavoriteFilter.Drop).map {
+                val detail = it.record.detail
+                assertTrue(detail.action!!.drop)
+                assertNotNull(detail.cartItem())
+            }
+            assertEquals(listOf(first.id, third.id), drops.map { it.id })
+            assertEquals(first, before.favoriteResults("测试课程0").getValue(FavoriteFilter.Drop).single().favorite.course)
+            drops.forEach { w.togglePending(it, true) }
+            f.drop = { CourseOperateResult(it == first.id) }
+            assertEquals(1, w.submit(w.state.value.pendingDrop, true)!!.successCount)
+            val after = w.state.value
+            assertEquals(listOf(third.id), after.pendingDrop.map { it.id })
+            assertTrue(after.pendingSelect.isEmpty())
+            assertTrue(f.selectCalls.isEmpty())
+            val updated = after.favoriteResults("")
+            assertEquals(listOf(first.id, second.id), updated.getValue(FavoriteFilter.Register).map { it.favorite.course.id })
+            assertEquals(third.id, updated.getValue(FavoriteFilter.Drop).single().favorite.course.id)
+            val unmatched = after.copy(favorites = listOf(FavoriteCourse(third, category, needsMatch = true)))
+            assertNull(unmatched.favoriteResults("").getValue(FavoriteFilter.All).single().record.detail.action)
+        }
+    }
+
+    @Test
     fun restoredCourseDetailCannotChangeFavoritesForAnotherAccount() = runBlocking {
         workspaceFixture { f ->
             val choice = f.available.first()

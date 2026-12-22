@@ -431,6 +431,12 @@
     <!-- 选课页 -->
     <string name="course_selection_load_failed">选课数据加载失败。</string>
     <string name="credit_progress">%1$s：%2$s / %3$s 学分</string>
+    <string name="favorite_set_preferences">设置志愿 · %1$d</string>
+    <string name="favorite_register_all">全部选课 · %1$d</string>
+    <string name="favorite_drop_all">全部退课 · %1$d</string>
+    <string name="favorite_filter_all">全部 · %1$d</string>
+    <string name="favorite_filter_register">待选 · %1$d</string>
+    <string name="favorite_filter_drop">待退 · %1$d</string>
     <string name="selected_courses">已选课程</string>
     <string name="no_selected_courses">暂无已选课程</string>
     <string name="course_summary">%1$s · %2$s 学分 · %3$s</string>
@@ -551,7 +557,6 @@
     <string name="academic_alert_yellow">黄色预警</string>
     <string name="academic_and_second_classroom">教务系统 · 第二课堂</string>
     <string name="academic_calendar_unavailable">暂时无法读取教学周历，请刷新重试。</string>
-    <string name="active_semester_favorites">本学期收藏</string>
     <string name="favorite_pending_match">待核对本轮课程</string>
     <string name="actual_value">实际值：%1$s</string>
     <string name="add_replacement_rule">添加替换规则</string>
@@ -1028,7 +1033,6 @@
     <string name="registration_instructions">选课说明</string>
     <string name="registration_open_time">开放时间</string>
     <string name="registration_round">批次</string>
-    <string name="registration_round_ended">本轮已结束</string>
     <string name="registration_status">选课状态</string>
     <string name="release_notes_unavailable">此版本的发布说明暂不可用。</string>
     <string name="reload_original_notice">重新加载原文</string>

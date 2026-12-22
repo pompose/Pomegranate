@@ -392,6 +392,12 @@
     <string name="keyword">Keyword</string>
     <string name="course_selection_load_failed">Couldn’t load course registration data.</string>
     <string name="credit_progress">%1$s: %2$s / %3$s credits</string>
+    <string name="favorite_set_preferences">Set preferences · %1$d</string>
+    <string name="favorite_register_all">Register all · %1$d</string>
+    <string name="favorite_drop_all">Drop all · %1$d</string>
+    <string name="favorite_filter_all">All · %1$d</string>
+    <string name="favorite_filter_register">To register · %1$d</string>
+    <string name="favorite_filter_drop">To drop · %1$d</string>
     <string name="selected_courses">Registered</string>
     <string name="no_selected_courses">No registered courses</string>
     <string name="course_summary">%1$s · %2$s credits · %3$s</string>
@@ -508,7 +514,6 @@
     <string name="academic_alert_yellow">Yellow alert</string>
     <string name="academic_and_second_classroom">Academic Affairs · Second Classroom</string>
     <string name="academic_calendar_unavailable">Couldn’t load the academic calendar. Refresh to try again.</string>
-    <string name="active_semester_favorites">Favorites for this semester</string>
     <string name="favorite_pending_match">Pending verification</string>
     <string name="actual_value">Actual: %1$s</string>
     <string name="add_replacement_rule">Add replacement rule</string>
@@ -985,7 +990,6 @@
     <string name="registration_instructions">Registration instructions</string>
     <string name="registration_open_time">Registration period</string>
     <string name="registration_round">Registration round</string>
-    <string name="registration_round_ended">This round has ended</string>
     <string name="registration_status">Registration status</string>
     <string name="release_notes_unavailable">Release notes for this version are unavailable.</string>
     <string name="reload_original_notice">Reload original notice</string>
