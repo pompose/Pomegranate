@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalDateTime.Companion.Format
 import kotlinx.datetime.format.char
+import kotlinx.datetime.format.optional
 
 /**
  * 选课系统入口解析器。
@@ -22,6 +23,7 @@ internal object CourseSystemEntranceParser {
             day(); char(' ')
             hour(); char(':')
             minute()
+            optional { char(':'); second() }
         }
     }
 
@@ -43,10 +45,12 @@ internal object CourseSystemEntranceParser {
         var invalid = false
         for (row in rows) {
             val cells = row.children()
-            val link = cells.getOrNull(6)?.selectFirst("a[href*=jx0502zbid]")?.attr("href") ?: continue
+            if (cells.size < 4) continue
+            val link = cells.getOrNull(6)?.selectFirst("a[href*=jx0502zbid]")?.attr("href")
             val round = runCatching {
-                val id = URLBuilder(link).parameters["jx0502zbid"]?.takeIf(String::isNotBlank)
-                    ?: return@runCatching null
+                // 学校可能先公布时间，开放后才显示进入链接。
+                val id = if (link == null) "" else URLBuilder(link).parameters["jx0502zbid"]
+                    ?.takeIf(String::isNotBlank) ?: return@runCatching null
                 CourseSystemEntrance(
                     id = id,
                     userId = userId,
@@ -57,7 +61,8 @@ internal object CourseSystemEntranceParser {
                     entryLink = link,
                 )
             }.getOrNull()
-            if (round != null) entrances += round else invalid = true
+            if (round != null && round.endTime > round.startTime) entrances += round
+            else if (link != null) invalid = true
         }
         // 单个异常批次不能挡住其他有效入口，也不能把错误响应当成未开放。
         if (entrances.isEmpty() && (invalid || table == null && document.select("td").size != 1)) {

@@ -17,6 +17,10 @@ import com.chow.pomegranate.session.SessionManager
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -128,6 +132,27 @@ class CourseSelectionRepositoryTest {
         session.userId.value = "another"
         repository().enterRound()
         assertEquals(listOf("list", "next"), calls)
+    }
+
+    @Test
+    fun delayedLinkDoesNotSkipTheCurrentRoundForALaterCountdown() = runTest {
+        val demo = MockAcademicAffairs(0, 0)
+        val active = demo.courseSystem.getEntrances().single()
+        val later = active.copy(
+            id = "later",
+            startTime = (Clock.System.now() + 10.minutes).toLocalDateTime(TimeZone.of("Asia/Shanghai")),
+        )
+        var published = listOf(later, active.copy(id = ""))
+        val service = object : AcademicAffairs by demo {
+            override val courseSystem = object : AcademicAffairs.CourseSystem by demo.courseSystem {
+                override suspend fun getEntrances() = published
+            }
+        }
+        val repository = CourseSelectionRepository(service, TimetableTestSession(), memoryAcademicSnapshots())
+        val waiting = assertFailsWith<CourseRoundUnavailable> { repository.enterRound() }
+        assertNull(waiting.nextRound)
+        published = listOf(later, active)
+        assertEquals(active.id, repository.enterRound().id)
     }
 
     @Test

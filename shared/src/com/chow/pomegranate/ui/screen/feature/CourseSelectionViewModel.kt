@@ -2,6 +2,10 @@ package com.chow.pomegranate.ui.screen.feature
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.chow.pomegranate.Res
+import com.chow.pomegranate.course_round_unavailable
+import com.chow.pomegranate.i18n.AcademicStateException
+import com.chow.pomegranate.i18n.loginMessageResource
 import com.chow.pomegranate.repository.CourseSearchFilters
 import com.chow.pomegranate.repository.CourseSelectionOverview
 import com.chow.pomegranate.repository.CourseSelectionRepository
@@ -15,6 +19,7 @@ import com.chow.pomegranate.session.SessionState
 import com.chow.pomegranate.session.isLoggedInWithWait
 import com.chow.pomegranate.utils.runSuspendCatching
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
@@ -25,11 +30,22 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import org.koin.core.annotation.KoinViewModel
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 sealed interface CourseSelectionUiState {
     data object Loading : CourseSelectionUiState
     data object NotLoggedIn : CourseSelectionUiState
+    class Waiting(
+        val nextRound: CourseSystemEntrance?,
+        val retryAt: Instant,
+        val retryNumber: Int = 0,
+    ) : CourseSelectionUiState
+
     data class Error(val throwable: Throwable) : CourseSelectionUiState
     data class Success(
         val overview: CourseSelectionOverview,
@@ -90,6 +106,7 @@ class CourseSelectionViewModel(
     val operationNotice = repository.operationNotice
     fun consumeOperationNotice() = repository.consumeOperationNotice()
     private var entryRequest: Job? = null
+    private var openingSignal: CompletableDeferred<Unit>? = null
     private var favoritesRequest: Job? = null
     private var searchRequest: Job? = null
     private var creditsRequest: Job? = null
@@ -137,7 +154,8 @@ class CourseSelectionViewModel(
                 repository.consumeOperationNotice()
                 isRefreshing.value = false
                 uiState.value = CourseSelectionUiState.Loading
-                refresh(manual = false)
+                // 打开选课页或切换账号，和用户主动刷新一样允许立即恢复登录。
+                refresh(manual = true)
             }
         }
     }
@@ -153,24 +171,85 @@ class CourseSelectionViewModel(
 
     fun refresh() = refresh(manual = true)
 
-    private fun refresh(manual: Boolean) {
+    internal suspend fun checkOpening(waiting: CourseSelectionUiState.Waiting, early: Boolean = false) {
+        if (uiState.value !== waiting) return
+        if (early && session.state.value != SessionState.Active) return
+        // 到点唤醒仍在等待响应的提前检查，共用一次进入和页面初始化。
+        if (!early && isRefreshing.value) {
+            openingSignal?.complete(Unit)
+            entryRequest?.join()
+        }
+        if (uiState.value === waiting && !isRefreshing.value) refresh(manual = false, early = early)
+    }
+
+    private fun entryFailure(
+        error: Exception,
+        automatic: CourseSelectionUiState.Waiting?,
+        early: Boolean,
+    ): CourseSelectionUiState {
+        val unavailable = error is CourseRoundUnavailable && error.resource == Res.string.course_round_unavailable
+        val retryable = session.state.value == SessionState.Active && error.loginMessageResource == null &&
+            (error !is AcademicStateException || error is CourseRoundUnavailable)
+        // 开放前被拒绝或网络抖动时保留原倒计时，不消耗到点后的重试次数。
+        if (early && retryable && automatic != null) return automatic
+        val next = (error as? CourseRoundUnavailable)?.nextRound
+        if (next != null) {
+            return CourseSelectionUiState.Waiting(next, next.startTime.toInstant(TimeZone.of("Asia/Shanghai")))
+        }
+        // 只在到点后快速重试。登录、连接切换和账号状态错误需要用户处理。
+        if (automatic != null && (automatic.nextRound != null || automatic.retryNumber > 0) &&
+            automatic.retryNumber < 3 && retryable
+        ) {
+            val delay = (1 shl automatic.retryNumber).seconds
+            return CourseSelectionUiState.Waiting(null, Clock.System.now() + delay, automatic.retryNumber + 1)
+        }
+        // 学校仍未开放时恢复低频检查。其他错误交给用户手动重试。
+        return if (unavailable) CourseSelectionUiState.Waiting(null, Clock.System.now() + 15.seconds)
+        else CourseSelectionUiState.Error(error)
+    }
+
+    private fun refresh(manual: Boolean, early: Boolean = false) {
+        val waiting = uiState.value as? CourseSelectionUiState.Waiting
+        val opening = waiting?.nextRound != null
         if (isRefreshing.value) {
-            pendingRefresh = true
+            // 倒计时和到点重试期间的下拉刷新复用当前检查，成功后不再重载课程。
+            if (!opening && (waiting?.retryNumber ?: 0) == 0) pendingRefresh = true
             return
         }
         isRefreshing.value = true
+        // 手动刷新仍查询最新公告，只有自动提前检查才尝试尚未到点的缓存入口。
+        val signal = if (opening && (early || manual)) CompletableDeferred<Unit>() else null
+        openingSignal = signal
         val previous = uiState.value as? CourseSelectionUiState.Success
         cancelQueries()
         pages.reset()
         categories.clear()
         entryRequest = viewModelScope.launch {
             uiState.value = previous?.copy(isSearching = false, loadingLogs = false)
-                ?: CourseSelectionUiState.Loading
+                ?: waiting ?: CourseSelectionUiState.Loading
             try {
-                if (!session.isLoggedInWithWait(manual)) {
+                // 倒计时结束时允许立即登录一次，后续重试和定时检查仍遵守冷却期。
+                val immediateLogin = manual || (!early && waiting?.nextRound != null)
+                if (!session.isLoggedInWithWait(manual = immediateLogin)) {
                     uiState.value = CourseSelectionUiState.NotLoggedIn; return@launch
                 }
-                val overview = CourseSelectionOverview(repository.enterRound())
+                val entrance = try {
+                    repository.enterRound(
+                        earlyStart = if (early) waiting?.nextRound?.startTime else null,
+                        opening = signal,
+                    )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    // 到点已补发过请求时，按正式检查处理失败，避免立即再发第三次。
+                    val updatedRound = (error as? CourseRoundUnavailable)?.nextRound
+                    val beforeOpening = signal?.isCompleted == false && waiting != null &&
+                        Clock.System.now() < waiting.retryAt && (early || updatedRound == null)
+                    uiState.value = entryFailure(error, waiting, beforeOpening)
+                    return@launch
+                }
+                val overview = CourseSelectionOverview(entrance)
                 workspace.activate(overview)
                 currentCoroutineContext().ensureActive()
                 val current = previous?.takeIf {
@@ -205,6 +284,7 @@ class CourseSelectionViewModel(
             } catch (error: Exception) {
                 uiState.value = CourseSelectionUiState.Error(error)
             } finally {
+                openingSignal = null
                 isRefreshing.value = false
                 if (pendingRefresh) {
                     pendingRefresh = false

@@ -1221,6 +1221,13 @@
     <string name="course_preference_result">Preferences · %1$d succeeded, %2$d failed</string>
     <string name="course_result_line">%1$s — %2$s</string>
     <string name="course_system_reopen">Your account has changed. Reopen course registration.</string>
+    <string name="course_opening_countdown">Registration starts in</string>
+    <string name="course_opening_time">Opens %1$s (Beijing time)</string>
+    <string name="course_opening_hint">Keep this page open. We’ll start checking 5 seconds before registration opens.</string>
+    <string name="course_opening_closed">Registration is closed</string>
+    <string name="course_opening_unknown">No opening time yet. This page checks automatically, or you can refresh now.</string>
+    <string name="course_opening_retry">Could not enter. Retrying in %1$d s (%2$d/3)</string>
+    <string name="course_opening_checking">Checking registration…</string>
     <string name="course_round_unavailable">No registration round is available right now.</string>
     <string name="course_round_invalid">This registration round is unavailable. Refresh and try again.</string>
     <string name="selection_timetable_account_mismatch">This registration timetable belongs to a different account.</string>

@@ -1221,6 +1221,13 @@
     <string name="course_preference_result">志願送出成功 %1$d 門，失敗 %2$d 門</string>
     <string name="course_result_line">%1$s：%2$s</string>
     <string name="course_system_reopen">帳號已切換，請重新進入選課系統。</string>
+    <string name="course_opening_countdown">距離選課開始</string>
+    <string name="course_opening_time">%1$s 開放（北京時間）</string>
+    <string name="course_opening_hint">保持此頁面開啟，開放前 5 秒開始嘗試進入。</string>
+    <string name="course_opening_closed">選課暫未開放</string>
+    <string name="course_opening_unknown">暫無開放時間。此頁會自動檢查，也可手動重新整理。</string>
+    <string name="course_opening_retry">暫未進入，%1$d 秒後重試（%2$d/3）</string>
+    <string name="course_opening_checking">正在檢查選課入口…</string>
     <string name="course_round_unavailable">目前沒有可用的選課批次。</string>
     <string name="course_round_invalid">該選課批次無法使用，請重新整理後再試一次。</string>
     <string name="selection_timetable_account_mismatch">選課課表與目前帳號不符。</string>

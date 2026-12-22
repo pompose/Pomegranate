@@ -10,7 +10,7 @@ import org.jetbrains.compose.resources.StringResource
 /**
  * 选课系统入口。
  *
- * @property id 系统 id
+ * @property id 系统 id，只有开放时间、尚无入口时为空
  * @property userId 用户
  * @property semester 学期
  * @property name 选课名称
@@ -30,5 +30,8 @@ data class CourseSystemEntrance(
 )
 
 /** 只有服务端明确拒绝批次时才回退到入口列表。 */
-internal class CourseRoundUnavailable(resource: StringResource, message: String? = null) :
-    AcademicStateException(resource, message)
+internal class CourseRoundUnavailable(
+    resource: StringResource,
+    message: String? = null,
+    val nextRound: CourseSystemEntrance? = null,
+) : AcademicStateException(resource, message)

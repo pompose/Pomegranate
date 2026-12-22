@@ -3,10 +3,13 @@ package com.chow.pomegranate.ui.screen.main.timetable
 import androidx.lifecycle.viewModelScope
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.chow.pomegranate.Res
+import com.chow.pomegranate.course_round_unavailable
 import com.chow.pomegranate.data.local.AppDatabase
 import com.chow.pomegranate.data.local.PreferenceKeys
 import com.chow.pomegranate.repository.*
 import com.chow.pomegranate.service.academic.affairs.api.AcademicAffairs
+import com.chow.pomegranate.service.academic.affairs.model.CourseRoundUnavailable
 import com.chow.pomegranate.service.academic.affairs.model.CourseSearchParam
 import com.chow.pomegranate.service.academic.affairs.demo.MockAcademicAffairs
 import com.chow.pomegranate.service.academic.affairs.internal.RoutedAcademicAffairs
@@ -15,6 +18,9 @@ import com.chow.pomegranate.session.*
 import com.chow.pomegranate.ui.component.CourseBadge
 import com.chow.pomegranate.ui.screen.feature.CourseSelectionUiState
 import com.chow.pomegranate.ui.screen.feature.CourseSelectionViewModel
+import com.chow.pomegranate.ui.screen.feature.awaitCourseOpening
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -195,6 +201,254 @@ class TimetableViewModelTest {
                 assertEquals(8, AcademicWeekRepository(preferences).get(today))
             }
         }
+
+    @Test
+    fun checksAccelerateBeforeOpeningAndSkipMissedSlots() = runTest(dispatcher) {
+        val target = Clock.System.now()
+        suspend fun schedule(duration: Long): List<Long> {
+            val start = currentTime
+            val attempts = mutableListOf<Long>()
+            fun remaining() = duration - (currentTime - start)
+            awaitCourseOpening(
+                target,
+                now = { target - remaining().milliseconds },
+                onEarlyCheck = { attempts.add(remaining()) },
+            ) {}
+            assertEquals(0L, remaining())
+            return attempts
+        }
+        assertEquals(listOf(5000L, 2500L, 1000L, 500L), schedule(6100))
+        assertEquals(listOf(800L, 500L), schedule(800))
+        assertTrue(schedule(0).isEmpty())
+    }
+
+    @Test
+    fun slowEarlyCheckReleasesEntranceAtOpeningWithoutUsingARetry() = checkSlowOpening(manual = false)
+
+    @Test
+    fun slowManualRefreshDoesNotDelayOpeningOrReloadCoursesAfterEntry() = checkSlowOpening(manual = true)
+
+    private fun checkSlowOpening(manual: Boolean) = runTest(dispatcher) {
+        withFixture { preferences, demo, repository, _ ->
+            val session = LoggedInTimetableSession()
+            val active = demo.courseSystem.getEntrances().single()
+            val scheduled = active.copy(
+                id = "",
+                startTime = (Clock.System.now() + 5000.milliseconds).toLocalDateTime(TimeZone.of("Asia/Shanghai")),
+            )
+            var lists = 0
+            var selectedLoads = 0
+            var cancelled = false
+            val service = object : AcademicAffairs by demo {
+                override val courseSystem = object : AcademicAffairs.CourseSystem by demo.courseSystem {
+                    override suspend fun getSelectedCourses() = demo.courseSystem.getSelectedCourses().also {
+                        selectedLoads++
+                    }
+
+                    override suspend fun getEntrances() = when (++lists) {
+                        1 -> listOf(scheduled)
+                        2 -> try {
+                            delay(8500)
+                            listOf(scheduled)
+                        } finally {
+                            cancelled = !currentCoroutineContext().isActive
+                        }
+                        else -> listOf(active)
+                    }
+                }
+            }
+            val selection = CourseSelectionRepository(service, session, memoryAcademicSnapshots())
+            val workspace = CourseSelectionWorkspace(preferences, session, DemoModeRepository(preferences), selection)
+            val screen = CourseSelectionViewModel(selection, session, repository, workspace)
+            try {
+                val waiting = screen.uiState.first { it is CourseSelectionUiState.Waiting } as CourseSelectionUiState.Waiting
+                val start = currentTime
+                if (manual) screen.refresh() else screen.checkOpening(waiting, early = true)
+                runCurrent()
+                repeat(3) { screen.refresh() }
+                screen.checkOpening(waiting, early = true)
+                assertEquals(2, lists)
+                advanceTimeBy(5000)
+                screen.checkOpening(waiting)
+                runCurrent()
+                assertEquals(5000L, currentTime - start)
+                assertTrue(cancelled)
+                assertEquals(3, lists)
+                assertIs<CourseSelectionUiState.Success>(screen.uiState.value)
+                assertEquals(1, selectedLoads)
+                screen.refresh()
+                advanceUntilIdle()
+                assertEquals(2, selectedLoads)
+            } finally {
+                screen.viewModelScope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun earlySuccessStillWinsWhenOpeningRequestStallsAndEarlyFailuresPreserveRetries() = runTest(dispatcher) {
+        withFixture { preferences, demo, repository, _ ->
+            for (scenario in listOf("stalled", "rejected", "bothFailed")) {
+                val earlySuccess = scenario != "bothFailed"
+                val session = LoggedInTimetableSession()
+                val gate = CompletableDeferred<Unit>()
+                var dueCancelled = false
+                val round = demo.courseSystem.getEntrances().single().copy(
+                    startTime = (Clock.System.now() + 1.minutes).toLocalDateTime(TimeZone.of("Asia/Shanghai")),
+                )
+                var attempts = 0
+                var lists = 0
+                val service = object : AcademicAffairs by demo {
+                    override val courseSystem = object : AcademicAffairs.CourseSystem by demo.courseSystem {
+                        override suspend fun getEntrances() = if (++lists == 1) listOf(round) else emptyList()
+                        override suspend fun enterCourseSystem(id: String, entryLink: String?) {
+                            attempts++
+                            if (attempts == 1) throw CourseRoundUnavailable(Res.string.course_round_unavailable)
+                            if (attempts == 3 && scenario == "rejected") {
+                                throw CourseRoundUnavailable(Res.string.course_round_unavailable)
+                            }
+                            if (attempts == 3 && scenario == "stalled") {
+                                try {
+                                    awaitCancellation()
+                                } finally {
+                                    dueCancelled = true
+                                }
+                            }
+                            gate.await()
+                            if (!earlySuccess) throw java.io.IOException("busy")
+                        }
+                    }
+                }
+                val selection = CourseSelectionRepository(service, session, memoryAcademicSnapshots())
+                val workspace = CourseSelectionWorkspace(preferences, session, DemoModeRepository(preferences), selection)
+                val screen = CourseSelectionViewModel(selection, session, repository, workspace)
+                try {
+                    val waiting = screen.uiState.first { it is CourseSelectionUiState.Waiting } as CourseSelectionUiState.Waiting
+                    screen.checkOpening(waiting, early = true)
+                    screen.isRefreshing.first { !it }
+                    assertSame(waiting, screen.uiState.value)
+                    assertEquals(1, attempts)
+                    screen.checkOpening(waiting, early = true)
+                    screen.checkOpening(waiting, early = true)
+                    runCurrent()
+                    assertEquals(2, attempts)
+                    val due = launch { screen.checkOpening(waiting) }
+                    runCurrent()
+                    assertEquals(3, attempts)
+                    assertFalse(due.isCompleted)
+                    repeat(3) { screen.refresh() }
+                    gate.complete(Unit)
+                    due.join()
+                    val result = screen.uiState.first { it !== waiting }
+                    if (earlySuccess) {
+                        assertIs<CourseSelectionUiState.Success>(result)
+                        assertEquals(round, selection.enterRound())
+                        assertEquals(scenario == "stalled", dueCancelled)
+                    } else {
+                        // 两路都失败时，从首次重试开始，不立即发送第三个请求。
+                        assertIs<CourseSelectionUiState.Waiting>(result)
+                        assertEquals(1, result.retryNumber)
+                    }
+                    assertEquals(1, lists)
+                    assertEquals(3, attempts)
+                } finally {
+                    screen.viewModelScope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun refreshAndCountdownEnterOnceWhenThePortalPublishesTheLink() = runTest(dispatcher) {
+        withFixture { preferences, demo, repository, _ ->
+            // 未公布时间时手动刷新，已公布时覆盖立即成功、重试成功、重试耗尽及会话过期。
+            for ((scheduled, failures) in listOf(false to 0, true to 0, true to 2, true to 4, true to -1)) {
+                val loginModes = mutableListOf<Boolean>()
+                val session = object : SessionManager by LoggedInTimetableSession() {
+                    override suspend fun prepareLogin(secondClassroom: Boolean, manual: Boolean): Boolean {
+                        assertFalse(secondClassroom)
+                        loginModes.add(manual)
+                        return false
+                    }
+
+                    override suspend fun awaitLogin() = prepareLogin(false, false)
+                }
+                var open = false
+                var entries = 0
+                var lists = 0
+                val service = object : AcademicAffairs by demo {
+                    override val courseSystem = object : AcademicAffairs.CourseSystem by demo.courseSystem {
+                        override suspend fun getEntrances() = demo.courseSystem.getEntrances().let { rounds ->
+                            lists++
+                            when {
+                                open -> rounds
+                                !scheduled -> emptyList()
+                                else -> listOf(rounds.single().copy(
+                                    id = "",
+                                    startTime = (Clock.System.now() + 1.minutes).toLocalDateTime(TimeZone.of("Asia/Shanghai")),
+                                ))
+                            }
+                        }
+
+                        override suspend fun enterCourseSystem(id: String, entryLink: String?) {
+                            entries++
+                            if (failures == -1) throw SessionExpiredException()
+                            if (entries <= failures) throw java.io.IOException("busy")
+                            demo.courseSystem.enterCourseSystem(id, entryLink)
+                        }
+                    }
+                }
+                val selection = CourseSelectionRepository(service, session, memoryAcademicSnapshots())
+                val workspace = CourseSelectionWorkspace(preferences, session, DemoModeRepository(preferences), selection)
+                val screen = CourseSelectionViewModel(selection, session, repository, workspace)
+                try {
+                    val waiting = screen.uiState.first { it is CourseSelectionUiState.Waiting } as CourseSelectionUiState.Waiting
+                    assertEquals(scheduled, waiting.nextRound != null)
+                    assertEquals(0, entries)
+                    assertEquals(listOf(true), loginModes)
+                    if (!scheduled) {
+                        screen.checkOpening(waiting)
+                        screen.uiState.first { it !== waiting }
+                        assertEquals(listOf(true, false), loginModes)
+                    }
+                    loginModes.clear()
+                    open = true
+                    var last = screen.uiState.value as CourseSelectionUiState.Waiting
+                    if (scheduled) {
+                        val start = currentTime
+                        val ticks = mutableListOf<Long>()
+                        awaitCourseOpening(waiting.retryAt, {
+                            waiting.retryAt - 1250.milliseconds + (currentTime - start).milliseconds
+                        }) { ticks.add(it) }
+                        assertEquals(listOf(2L, 1L, 0L), ticks)
+                        assertEquals(1250L, currentTime - start)
+                        screen.checkOpening(waiting)
+                    } else {
+                        screen.refresh()
+                    }
+                    val retries = failures.coerceIn(0, 3)
+                    repeat(retries) { index ->
+                        val retry = screen.uiState.first { it !== last } as CourseSelectionUiState.Waiting
+                        assertEquals(index + 1, retry.retryNumber)
+                        assertTrue((retry.retryAt - Clock.System.now()).inWholeMilliseconds in
+                            ((1000L shl index) - 500)..(1000L shl index))
+                        last = retry
+                        screen.checkOpening(retry)
+                    }
+                    val result = screen.uiState.first { it !== last }
+                    if (failures in 0..3) assertIs<CourseSelectionUiState.Success>(result)
+                    else assertIs<CourseSelectionUiState.Error>(result)
+                    screen.checkOpening(waiting)
+                    runCurrent()
+                    assertEquals(listOf(true) + List(retries) { false }, loginModes)
+                    assertEquals((if (scheduled) 2 else 3) + retries, lists)
+                    assertEquals(1 + retries, entries)
+                } finally {
+                    screen.viewModelScope.cancel()
+                }
+            }
+        }
+    }
 
     @Test
     fun coursePagesLoadAndRetryIndependentlyAfterEnteringOnce() = runTest(dispatcher) {

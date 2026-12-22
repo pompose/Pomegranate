@@ -205,6 +205,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
     val tab = CourseSelectionTab.entries[pager.currentPage]
     var query by rememberSaveable { mutableStateOf("") }
     val current = state as? CourseSelectionUiState.Success
+    val waiting = state as? CourseSelectionUiState.Waiting
     val categoryPager = rememberPagerState(
         initialPage = (current?.category ?: CourseSelectCategory.General).ordinal,
     ) { CourseSelectCategory.entries.size }
@@ -654,10 +655,10 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
             }
         }) { padding ->
         PomPullToRefreshBox(
-            refreshing && state is CourseSelectionUiState.Success,
+            refreshing && (current != null || waiting != null && waiting.nextRound == null),
             viewModel::refresh,
             contentPadding = padding,
-            enabled = state is CourseSelectionUiState.Success && tab != CourseSelectionTab.Timetable
+            enabled = waiting != null || current != null && tab != CourseSelectionTab.Timetable
         ) {
             when (val value = state) {
                 CourseSelectionUiState.Loading -> LoadingContent(contentPadding = padding)
@@ -666,6 +667,10 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                         LoginRoute
                     )
                 }, contentPadding = padding)
+
+                is CourseSelectionUiState.Waiting -> CourseOpening(
+                    value, backStack.lastOrNull() == CourseSelectionRoute, padding, viewModel::checkOpening,
+                )
 
                 is CourseSelectionUiState.Error -> ErrorContent(value.throwable, contentPadding = padding) {
                     FilledTonalButton(onClick = viewModel::refresh) { Text(stringResource(Res.string.retry)) }

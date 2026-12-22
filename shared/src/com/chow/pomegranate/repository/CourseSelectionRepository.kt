@@ -23,9 +23,14 @@ import com.chow.pomegranate.service.foundation.Campus
 import com.chow.pomegranate.session.LocalAccount
 import com.chow.pomegranate.session.SessionExpiredException
 import com.chow.pomegranate.session.SessionManager
+import com.chow.pomegranate.utils.runSuspendCatching
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.DayOfWeek
@@ -52,14 +57,20 @@ class CourseSelectionRepository(
     private val rounds = ListSerializer(CourseSystemEntrance.serializer())
     private val storageKey = "course_rounds"
 
-    suspend fun enterRound(): CourseSystemEntrance = entranceLock.withLock {
+    suspend fun enterRound(
+        earlyStart: LocalDateTime? = null,
+        opening: Deferred<Unit>? = null,
+    ): CourseSystemEntrance = entranceLock.withLock {
         val owner = session.localAccount.first() ?: throw SessionExpiredException()
         val cached = snapshots.read(owner, storageKey, rounds).orEmpty()
-        val candidate = cached.latestCourseSystemEntrance()
+        val now = schoolTime()
+        val candidate = cached.latestCourseSystemEntrance(now)
+            ?: cached.firstOrNull { it.startTime == earlyStart && it.id.isNotBlank() }
         val active = entered.value
+        // 服务器已允许提前进入时，同一会话内刷新仍复用该轮次。
         val round = if (active != null && active.account == owner && active.revision == session.academicRevision &&
-            active.round == candidate
-        ) active.round else enter(owner, candidate)
+            (active.round == candidate || candidate == null && active.round.startTime > now && active.round in cached)
+        ) active.round else enter(owner, candidate, earlyStart, opening)
         checkAcademicState(session.localAccount.first() == owner, Res.string.course_system_reopen)
         entered.value = Entered(owner, session.academicRevision, round)
         round
@@ -69,28 +80,44 @@ class CourseSelectionRepository(
 
     suspend fun getSelected(): List<SelectedCourse> = readInRound { getSelectedCourses() }
 
-    private suspend fun enter(owner: LocalAccount, cached: CourseSystemEntrance?): CourseSystemEntrance {
+    private suspend fun enter(
+        owner: LocalAccount,
+        cached: CourseSystemEntrance?,
+        earlyStart: LocalDateTime?,
+        opening: Deferred<Unit>?,
+    ): CourseSystemEntrance {
         val courses = academicAffairs.courseSystem
         val rejected = if (cached != null) {
             try {
-                courses.enterCourseSystem(cached.id)
+                openingRequest(opening) { courses.enterCourseSystem(cached.id) }
                 return cached
             } catch (failure: CourseRoundUnavailable) {
+                // 已知轮次尚未开放时，不为每次提前检查再请求一次列表。
+                if (cached.startTime == earlyStart && failure.resource == Res.string.course_round_unavailable) throw failure
                 failure
             }
         } else null
 
-        val available = courses.getEntrances()
+        val available = openingRequest(opening, usable = { list ->
+            list.any { it.startTime == earlyStart && it.id.isNotBlank() } ||
+                list.latestCourseSystemEntrance() != null
+        }) { courses.getEntrances() }
         checkAcademicState(session.localAccount.first() == owner, Res.string.course_system_reopen)
         val now = schoolTime()
         val candidates = available.filter { it.endTime > now && it.id.isNotBlank() }
         val round = candidates.latestCourseSystemEntrance(now)
+            ?: candidates.firstOrNull { it.startTime == earlyStart }
         // 提前公布的下一轮也要保存。未开放或旧 ID 被拒绝都不缓存为失败状态。
-        val future = candidates.filter { it.startTime > now }
+        val future = candidates.filter { it.startTime > now && it != round }
         if (future.isNotEmpty() || rejected != null) snapshots.save(owner, storageKey, rounds, future)
-        if (rejected != null && (round == null || round.id == cached?.id)) throw rejected
-        if (round == null) throw CourseRoundUnavailable(Res.string.course_round_unavailable)
-        courses.enterCourseSystem(round.id, round.entryLink)
+        if (round == null) {
+            // 已到开放时间但链接尚未发布时，继续检查本轮，不能直接等到下一轮。
+            val pending = available.any { it.startTime <= now && now < it.endTime }
+            val next = if (pending) null else available.filter { it.startTime > now }.minByOrNull { it.startTime }
+            throw CourseRoundUnavailable(Res.string.course_round_unavailable, nextRound = next)
+        }
+        if (rejected != null && round.id == cached?.id) throw rejected
+        openingRequest(opening) { courses.enterCourseSystem(round.id, round.entryLink) }
         checkAcademicState(session.localAccount.first() == owner, Res.string.course_system_reopen)
         snapshots.save(owner, storageKey, rounds, future + round)
         return round.copy(entryLink = null)
@@ -228,6 +255,39 @@ class CourseSelectionRepository(
     }
 }
 
+// 只对跨过开放时刻的入口请求补发一次。两个响应共用轮次选择、缓存和会话更新。
+private suspend fun <T> openingRequest(
+    opening: Deferred<Unit>?,
+    usable: (T) -> Boolean = { true },
+    request: suspend () -> T,
+): T {
+    if (opening == null || opening.isCompleted) return request()
+    return coroutineScope {
+        val early = async { runSuspendCatching { request() } }
+        val finished = select {
+            early.onAwait { true }
+            opening.onAwait { false }
+        }
+        if (finished) return@coroutineScope early.await().getOrThrow()
+
+        val due = async { runSuspendCatching { request() } }
+        val first = select {
+            early.onAwait { early }
+            due.onAwait { due }
+        }
+        val other = if (first === early) due else early
+        val result = first.await()
+        if (result.isSuccess && usable(result.getOrThrow())) {
+            other.cancel()
+            return@coroutineScope result.getOrThrow()
+        }
+        // 未开放、链接尚未公布或网络失败不能抢先覆盖另一路的成功。
+        val remaining = other.await()
+        if (remaining.isSuccess && usable(remaining.getOrThrow())) remaining.getOrThrow()
+        else due.await().getOrThrow()
+    }
+}
+
 /** 选课页概览数据。 */
 data class CourseSelectionOverview(
     val entrance: CourseSystemEntrance,
@@ -241,7 +301,7 @@ private fun schoolTime() = Clock.System.now().toLocalDateTime(TimeZone.of("Asia/
 /** 同时开放时优先选择结束时间最晚的一轮。 */
 internal fun List<CourseSystemEntrance>.latestCourseSystemEntrance(
     now: LocalDateTime = schoolTime(),
-): CourseSystemEntrance? = filter { it.startTime <= now && now < it.endTime }.maxByOrNull(CourseSystemEntrance::endTime)
+): CourseSystemEntrance? = filter { it.id.isNotBlank() && it.startTime <= now && now < it.endTime }.maxByOrNull(CourseSystemEntrance::endTime)
 
 /** 筛选草稿在弹层内编辑，应用后才交给页面 ViewModel 发起请求。 */
 @Serializable

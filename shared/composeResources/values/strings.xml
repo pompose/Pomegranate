@@ -1264,6 +1264,13 @@
     <string name="course_preference_result">志愿提交成功 %1$d 门，失败 %2$d 门</string>
     <string name="course_result_line">%1$s：%2$s</string>
     <string name="course_system_reopen">账号已切换，请重新进入选课系统。</string>
+    <string name="course_opening_countdown">距离选课开始</string>
+    <string name="course_opening_time">%1$s 开放（北京时间）</string>
+    <string name="course_opening_hint">保持此页面打开，开放前 5 秒开始尝试进入。</string>
+    <string name="course_opening_closed">选课暂未开放</string>
+    <string name="course_opening_unknown">暂无开放时间。此页会自动检查，也可手动刷新。</string>
+    <string name="course_opening_retry">暂未进入，%1$d 秒后重试（%2$d/3）</string>
+    <string name="course_opening_checking">正在检查选课入口…</string>
     <string name="course_round_unavailable">当前没有可用的选课批次。</string>
     <string name="course_round_invalid">该选课批次不可用，请刷新后重试。</string>
     <string name="selection_timetable_account_mismatch">选课课表与当前账号不一致。</string>

@@ -21,6 +21,17 @@ import kotlin.test.*
 
 class CourseEntryTest {
     @Test
+    fun publishedTimeWithoutALinkIsAvailableForCountdownOnly() = runTest {
+        val round = CourseSystemEntranceParser.parse("""
+            <table id="tbKxkc"><tr><td>2026-2027-1</td><td>第二轮</td>
+            <td>2026-12-21 09:00:30</td><td>2026-12-25 16:00</td><td></td><td></td><td>未开始</td></tr></table>
+        """, "student").single()
+        assertEquals("", round.id)
+        assertNull(round.entryLink)
+        assertEquals(30, round.startTime.second)
+    }
+
+    @Test
     fun dropControlsUseOnlyAnUnambiguousTeachingClassId() = runTest {
         fun row(action: String) = """
             <tr><td>101</td><td>高数</td><td>2.5</td><td>必修</td>
