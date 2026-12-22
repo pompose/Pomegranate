@@ -127,7 +127,10 @@ class SessionManagerImpl(
         .map { users -> users.map { Account(it.userId, it.isActive, savedTarget(it.userId)) } }
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    override suspend fun getCaptcha(): ByteArray = mutex.withLock { captchaSession.getCaptcha() }
+    override suspend fun getCaptcha(): ByteArray = mutex.withLock {
+        webVpn?.retryDirectIfUnavailable(NetworkService.Academic)
+        captchaSession.getCaptcha()
+    }
 
     override suspend fun login(
         userId: String,
@@ -142,6 +145,8 @@ class SessionManagerImpl(
         if (request.userId.isBlank()) throw LoginInputException(Res.string.username_required)
         return mutex.withLock {
             val service = if (request.target.academic) NetworkService.Academic else NetworkService.SecondClassroom
+            if (request.target.academic) webVpn?.retryDirectIfUnavailable(NetworkService.Academic)
+            if (request.target.secondClassroom) webVpn?.retryDirectIfUnavailable(NetworkService.SecondClassroom)
             webVpn?.requireAccount(request.userId, service, saveCookies = request.saveAccount)
             val saved = userDao.user(request.userId)
             val previous = activeLogin?.takeIf { it.userId == request.userId }
@@ -335,6 +340,9 @@ class SessionManagerImpl(
         val owner = userId.value
         return mutex.withLock {
             if (owner != null && userId.value != owner) return@withLock null
+            if (manual) {
+                webVpn?.retryDirectIfUnavailable(if (secondClassroom) NetworkService.SecondClassroom else NetworkService.Academic)
+            }
             restoreService(secondClassroom, manual && retry.failure === previousFailure)
         }
     }

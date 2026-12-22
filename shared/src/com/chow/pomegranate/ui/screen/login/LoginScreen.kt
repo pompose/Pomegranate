@@ -311,9 +311,9 @@ private fun LoginScreen(
                         detail = retry.error.detailResource?.let { stringResource(it) } ?: retry.error.detail,
                     )
                 }
-                if (needsWebVpn && !gatewayOnly) item(key = "vpnHint") {
+                item(key = "connectionHint") {
                     Text(
-                        stringResource(Res.string.sign_in_through_webvpn),
+                        stringResource(if (needsWebVpn) Res.string.sign_in_through_webvpn else Res.string.campus_direct_hint),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

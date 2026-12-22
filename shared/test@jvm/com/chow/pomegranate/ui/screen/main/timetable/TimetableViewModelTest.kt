@@ -15,6 +15,7 @@ import com.chow.pomegranate.service.academic.affairs.demo.MockAcademicAffairs
 import com.chow.pomegranate.service.academic.affairs.internal.RoutedAcademicAffairs
 import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.session.*
+import com.chow.pomegranate.session_expired
 import com.chow.pomegranate.ui.component.CourseBadge
 import com.chow.pomegranate.ui.screen.feature.CourseSelectionUiState
 import com.chow.pomegranate.ui.screen.feature.CourseSelectionViewModel
@@ -201,6 +202,41 @@ class TimetableViewModelTest {
                 assertEquals(8, AcademicWeekRepository(preferences).get(today))
             }
         }
+
+    @Test
+    fun courseLoginFailuresAllowRetryAndResumeAfterSigningIn() = runTest(dispatcher) {
+        withFixture { preferences, demo, repository, _ ->
+            val session = object : SessionManager by LoggedInTimetableSession() {
+                override val state = MutableStateFlow<SessionState>(SessionState.Inactive)
+                var attempts = 0
+                override suspend fun prepareLogin(secondClassroom: Boolean, manual: Boolean): Boolean? {
+                    assertTrue(manual)
+                    if (++attempts == 1) throw java.io.IOException("offline")
+                    state.value = SessionState.Active
+                    return true
+                }
+            }
+            val selection = CourseSelectionRepository(demo, session, memoryAcademicSnapshots())
+            val workspace = CourseSelectionWorkspace(preferences, session, DemoModeRepository(preferences), selection)
+            val screen = CourseSelectionViewModel(selection, session, repository, workspace)
+            try {
+                assertIs<CourseSelectionUiState.LoginFailed>(screen.uiState.first { it !is CourseSelectionUiState.Loading })
+                screen.refresh()
+                screen.uiState.first { it is CourseSelectionUiState.Success }
+                assertEquals(2, session.attempts)
+                session.state.value = SessionState.Expired
+                assertEquals(
+                    CourseSelectionUiState.LoginFailed(Res.string.session_expired),
+                    screen.uiState.first { it is CourseSelectionUiState.LoginFailed },
+                )
+                session.state.value = SessionState.Active
+                screen.uiState.first { it is CourseSelectionUiState.Success }
+                assertEquals(2, session.attempts)
+            } finally {
+                screen.viewModelScope.cancel()
+            }
+        }
+    }
 
     @Test
     fun checksAccelerateBeforeOpeningAndSkipMissedSlots() = runTest(dispatcher) {
@@ -436,8 +472,11 @@ class TimetableViewModelTest {
                         screen.checkOpening(retry)
                     }
                     val result = screen.uiState.first { it !== last }
-                    if (failures in 0..3) assertIs<CourseSelectionUiState.Success>(result)
-                    else assertIs<CourseSelectionUiState.Error>(result)
+                    when (failures) {
+                        -1 -> assertEquals(CourseSelectionUiState.LoginFailed(Res.string.session_expired), result)
+                        in 0..3 -> assertIs<CourseSelectionUiState.Success>(result)
+                        else -> assertIs<CourseSelectionUiState.Error>(result)
+                    }
                     screen.checkOpening(waiting)
                     runCurrent()
                     assertEquals(listOf(true) + List(retries) { false }, loginModes)

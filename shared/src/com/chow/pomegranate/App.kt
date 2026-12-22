@@ -423,7 +423,8 @@ fun App(
 
             // 离线页面继续显示已保存记录，登录入口由页面在需要时提供。
             LaunchedEffect(sessionState, demoEnabled) {
-                val allowsOffline = when (val destination = backStack.lastOrNull()) {
+                val handlesLoginLocally = when (val destination = backStack.lastOrNull()) {
+                    CourseSelectionRoute -> true
                     MainRoute, AcademicAlertRoute, ExamRoute, is ExamDetailRoute, is ExamOverlay, TranscriptRoute,
                     ElectricityRoute, MeterSubscriptionsRoute, is MeterSettingsRoute, is ElectricityOverlay,
                     is TranscriptDetailRoute, is AdaptiveStudyDetailRoute,
@@ -437,7 +438,7 @@ fun App(
                     is StudyDetailRoute -> destination.schoolTimetable != null
                     else -> false
                 }
-                if (demoEnabled != true && sessionState is SessionState.Expired && !allowsOffline &&
+                if (demoEnabled != true && sessionState is SessionState.Expired && !handlesLoginLocally &&
                     SettingsRoute !in backStack && backStack.none { it is LoginRoute || it is SecondClassLoginRoute || it is WebVpnLoginRoute }
                 ) {
                     backStack.add(LoginRoute)

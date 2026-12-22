@@ -3,6 +3,7 @@ package com.chow.pomegranate.ui.screen.feature
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chow.pomegranate.Res
+import com.chow.pomegranate.campus_direct_hint
 import com.chow.pomegranate.course_round_unavailable
 import com.chow.pomegranate.i18n.AcademicStateException
 import com.chow.pomegranate.i18n.loginMessageResource
@@ -17,6 +18,7 @@ import com.chow.pomegranate.session.LocalAccount
 import com.chow.pomegranate.session.SessionManager
 import com.chow.pomegranate.session.SessionState
 import com.chow.pomegranate.session.isLoggedInWithWait
+import com.chow.pomegranate.session_expired
 import com.chow.pomegranate.utils.runSuspendCatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
+import org.jetbrains.compose.resources.StringResource
 import org.koin.core.annotation.KoinViewModel
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
@@ -40,6 +43,7 @@ import kotlin.time.Instant
 sealed interface CourseSelectionUiState {
     data object Loading : CourseSelectionUiState
     data object NotLoggedIn : CourseSelectionUiState
+    data class LoginFailed(val reason: StringResource) : CourseSelectionUiState
     class Waiting(
         val nextRound: CourseSystemEntrance?,
         val retryAt: Instant,
@@ -140,8 +144,16 @@ class CourseSelectionViewModel(
             var owner: LocalAccount? = null
             combine(session.localAccount, session.state, ::Pair).distinctUntilChanged().collect { (account, status) ->
                 if (initialized && owner == account) {
-                    if (status == SessionState.Active && uiState.value == CourseSelectionUiState.NotLoggedIn) {
+                    val current = uiState.value
+                    if (status == SessionState.Active &&
+                        (current == CourseSelectionUiState.NotLoggedIn || current is CourseSelectionUiState.LoginFailed)
+                    ) {
                         refresh(manual = false)
+                    } else if (status == SessionState.Expired && account != null) {
+                        pendingRefresh = false
+                        entryRequest?.cancelAndJoin()
+                        cancelQueries()
+                        uiState.value = CourseSelectionUiState.LoginFailed(Res.string.session_expired)
                     }
                     return@collect
                 }
@@ -187,9 +199,12 @@ class CourseSelectionViewModel(
         automatic: CourseSelectionUiState.Waiting?,
         early: Boolean,
     ): CourseSelectionUiState {
+        // 入口请求可能触发 Cookie 失效后的自动重登。
+        if (error.loginMessageResource != null || session.state.value != SessionState.Active) {
+            return CourseSelectionUiState.LoginFailed(error.loginMessageResource ?: Res.string.campus_direct_hint)
+        }
         val unavailable = error is CourseRoundUnavailable && error.resource == Res.string.course_round_unavailable
-        val retryable = session.state.value == SessionState.Active && error.loginMessageResource == null &&
-            (error !is AcademicStateException || error is CourseRoundUnavailable)
+        val retryable = error !is AcademicStateException || error is CourseRoundUnavailable
         // 开放前被拒绝或网络抖动时保留原倒计时，不消耗到点后的重试次数。
         if (early && retryable && automatic != null) return automatic
         val next = (error as? CourseRoundUnavailable)?.nextRound
@@ -230,8 +245,18 @@ class CourseSelectionViewModel(
             try {
                 // 倒计时结束时允许立即登录一次，后续重试和定时检查仍遵守冷却期。
                 val immediateLogin = manual || (!early && waiting?.nextRound != null)
-                if (!session.isLoggedInWithWait(manual = immediateLogin)) {
-                    uiState.value = CourseSelectionUiState.NotLoggedIn; return@launch
+                val ready = runSuspendCatching { session.isLoggedInWithWait(manual = immediateLogin) }
+                if (ready.getOrNull() != true) {
+                    currentCoroutineContext().ensureActive()
+                    uiState.value = when {
+                        session.localAccount.first() == null -> CourseSelectionUiState.NotLoggedIn
+                        session.state.value == SessionState.Expired ->
+                            CourseSelectionUiState.LoginFailed(Res.string.session_expired)
+                        else -> CourseSelectionUiState.LoginFailed(
+                            ready.exceptionOrNull()?.loginMessageResource ?: Res.string.campus_direct_hint,
+                        )
+                    }
+                    return@launch
                 }
                 val entrance = try {
                     repository.enterRound(

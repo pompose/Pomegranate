@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -49,6 +50,9 @@ import com.chow.pomegranate.confirm_drop_multiple_courses
 import com.chow.pomegranate.course_count
 import com.chow.pomegranate.course_drop_history
 import com.chow.pomegranate.registration_title
+import com.chow.pomegranate.course_auto_login_failed
+import com.chow.pomegranate.course_go_to_login
+import com.chow.pomegranate.course_retry_login
 import com.chow.pomegranate.course_selection_load_failed
 import com.chow.pomegranate.course_search_failed
 import com.chow.pomegranate.courses_load_failed
@@ -667,6 +671,22 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                         LoginRoute
                     )
                 }, contentPadding = padding)
+
+                is CourseSelectionUiState.LoginFailed -> ErrorContent(
+                    message = stringResource(Res.string.course_auto_login_failed),
+                    contentPadding = padding,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(stringResource(value.reason), textAlign = TextAlign.Center)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            FilledTonalButton(onClick = viewModel::refresh) { Text(stringResource(Res.string.course_retry_login)) }
+                            Button(onClick = { backStack.add(LoginRoute) }) { Text(stringResource(Res.string.course_go_to_login)) }
+                        }
+                    }
+                }
 
                 is CourseSelectionUiState.Waiting -> CourseOpening(
                     value, backStack.lastOrNull() == CourseSelectionRoute, padding, viewModel::checkOpening,

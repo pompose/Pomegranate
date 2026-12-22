@@ -166,6 +166,18 @@ class WebVpnSession(
         ServiceConnection(ConnectionMode.WebVpn, identity(service))
     }
 
+    /** 用户可能刚接入校园网或学校 VPN。只清除本服务未成功的自动回退记录。 */
+    internal suspend fun retryDirectIfUnavailable(service: NetworkService) = mutex.withLock {
+        load()
+        val current = state.value
+        if (current.policy != ConnectionPolicy.Automatic || service !in current.automaticProxyServices) return@withLock
+        when (current.stage) {
+            WebVpnStage.Disconnected, WebVpnStage.Expired, WebVpnStage.Failed ->
+                state.value = current.copy(automaticProxyServices = current.automaticProxyServices - service)
+            else -> Unit // 不打断已连接的会话或正在进行的认证。
+        }
+    }
+
     suspend fun fallback(service: NetworkService): ServiceConnection? = mutex.withLock {
         load()
         if (state.value.policy != ConnectionPolicy.Automatic) return@withLock null

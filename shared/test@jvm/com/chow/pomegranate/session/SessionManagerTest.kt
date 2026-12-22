@@ -142,6 +142,35 @@ class SessionManagerTest {
     }
 
     @Test
+    fun manualLoginAndRefreshRetryDirectAfterAnUnsuccessfulAutomaticFallback() = runBlocking {
+        val fixture = GatewayFixture()
+        val vpn = WebVpnSession(MemoryVpnPersistence(), fixture.router, fixture.engine())
+        val db = createDatabase()
+        try {
+            val manager = createManager(db, FakeAuth(), webVpn = vpn)
+            assertFailsWith<WebVpnLoginRequiredException> { vpn.fallback(NetworkService.Library) }
+            assertFailsWith<WebVpnLoginRequiredException> { vpn.fallback(NetworkService.Academic) }
+            manager.signIn(LoginRequest("student", "password", captcha = "ABCD", target = LoginTarget.Academic))
+            assertEquals(ConnectionMode.Direct, vpn.connection(NetworkService.Academic).mode)
+            assertTrue(vpn.state.value.usesProxy(NetworkService.Library))
+
+            assertFailsWith<WebVpnLoginRequiredException> { vpn.fallback(NetworkService.Academic) }
+            manager.awaitLogin()
+            assertTrue(vpn.state.value.usesProxy(NetworkService.Academic))
+            manager.prepareLogin(secondClassroom = false, manual = true)
+            assertEquals(ConnectionMode.Direct, vpn.connection(NetworkService.Academic).mode)
+            assertTrue(vpn.state.value.usesProxy(NetworkService.Library))
+
+            vpn.setPolicy(ConnectionPolicy.Proxy)
+            manager.prepareLogin(secondClassroom = false, manual = true)
+            assertTrue(vpn.state.value.usesProxy(NetworkService.Academic))
+        } finally {
+            closeManager()
+            db.close()
+        }
+    }
+
+    @Test
     fun offlineLoginBacksOffButManualRefreshCanRecoverImmediately() = runBlocking {
         val db = createDatabase()
         try {
