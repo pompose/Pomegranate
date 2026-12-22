@@ -56,11 +56,13 @@ dependencies:
   - $libs.ksoup
   - $libs.room.runtime
 
+dependencies@jvmAndroid:
+  - $libs.sqlite.bundled
+
 dependencies@mobile:
   - $libs.webview
 
 dependencies@android:
-  - $libs.sqlite.framework
   - $libs.androidx.core.ktx
   - $libs.cryptography.jdk
   - $libs.compose.uiTooling: runtime-only
@@ -76,7 +78,6 @@ dependencies@android:
   - cz.adaptech.tesseract4android:tesseract4android:4.9.0@aar
 
 dependencies@jvm:
-  - $libs.sqlite.bundled
   - $libs.swingWebview
   - $libs.html.text
   - $libs.cryptography.jdk
