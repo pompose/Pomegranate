@@ -18,8 +18,10 @@ import io.ktor.client.plugins.defaultRequest
 import io.ktor.http.Url
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import java.nio.file.Files
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.io.path.deleteIfExists
 import kotlin.test.*
 
@@ -261,7 +263,7 @@ class CourseSelectionWorkspaceTest {
         )
         assertEquals(CourseSelectCategory.entries.toSet(), routes.keys)
         for (batch in listOf(false, true)) workspaceFixture { f ->
-            val requests = mutableListOf<Url>()
+            val requests = ConcurrentLinkedQueue<Url>()
             val client = HttpClient(MockEngine { request ->
                 requests += request.url
                 respond("""{"success":true,"message":"OK"}""")
@@ -290,8 +292,8 @@ class CourseSelectionWorkspaceTest {
                     assertEquals(routes.size, result?.successCount)
                 }
                 assertEquals(routes.size, requests.size)
-                routes.keys.zip(requests).forEach { (category, url) ->
-                    assertEquals("/jsxsd/xsxkkc/" + routes.getValue(category), url.encodedPath)
+                routes.forEach { (category, route) ->
+                    val url = requests.single { it.encodedPath == "/jsxsd/xsxkkc/$route" }
                     assertEquals(choices.getValue(category).id, url.parameters["jx0404id"])
                     assertEquals(if (batch) "2" else "", url.parameters["xkzy"])
                 }
@@ -507,26 +509,61 @@ class CourseSelectionWorkspaceTest {
     }
 
     @Test
+    fun selectAndDropStartAllUniqueRequestsBeforeAnyReplyAndReportInInputOrder() = runBlocking {
+        for (drop in listOf(false, true)) workspaceFixture { f ->
+            withTimeout(5_000) {
+                val items = List(10) { f.item(f.available.first()).copy(id = "class-$it") }
+                val started = List(items.size) { CompletableDeferred<Unit>() }
+                val release = List(items.size) { CompletableDeferred<Unit>() }
+                suspend fun request(id: String): CourseOperateResult {
+                    val index = items.indexOfFirst { it.id == id }
+                    assertTrue(started[index].complete(Unit))
+                    release[index].await()
+                    if (index == 1) error("请求失败")
+                    return CourseOperateResult(true)
+                }
+                f.select = { id, _, _ -> request(id) }
+                f.drop = { request(it) }
+                val batch = async { f.workspace.submit(items + items.first(), drop)!! }
+                started.awaitAll()
+                assertEquals(0, f.workspace.state.value.completed)
+                release[1].complete(Unit)
+                f.workspace.state.first { it.completed == 1 }
+                release.forEach { it.complete(Unit) }
+                val report = batch.await()
+                assertEquals(items, report.results.map { it.item })
+                assertEquals(items.indices.map { it != 1 }, report.results.map { it.success })
+                val state = f.workspace.state.value
+                assertEquals(items.size, state.completed)
+                assertEquals(items.filterIndexed { i, _ -> i != 1 }.associate { it.id to !drop }, state.selectionOverrides)
+            }
+        }
+    }
+
+    @Test
     fun accountSwitchStopsRemainingRequestsAndResultsDoNotLeakToNewAccount() = runBlocking {
         workspaceFixture { f ->
             coroutineScope {
                 val started = CompletableDeferred<Unit>()
                 val release = CompletableDeferred<Unit>()
                 f.select = { _, _, _ ->
-                    started.complete(Unit); release.await(); CourseOperateResult(
-                    true,
-                    "成功"
-                )
+                    if (f.selectCalls.size == 5) {
+                        f.session.userId.value = "other"
+                        started.complete(Unit)
+                    }
+                    release.await()
+                    CourseOperateResult(true, "成功")
                 }
-                val batch =
-                    async { f.workspace.submit(f.available.take(2).map { f.item(it) }, false) }
-                started.await()
+                val items = List(6) { f.item(f.available.first()).copy(id = "class-$it") }
+                val batch = async { f.workspace.submit(items, false) }
+                withTimeout(5_000) { started.await() }
                 assertNull(f.workspace.submit(listOf(f.item(f.available[2])), false))
-                f.session.userId.value = "other"
                 f.workspace.activate(f.overview)
                 release.complete(Unit)
-                batch.await()
-                assertEquals(1, f.selectCalls.size)
+                val report = assertNotNull(batch.await())
+                assertEquals(5, f.selectCalls.size)
+                assertFalse(report.results.last().success)
+                assertTrue(f.workspace.state.value.selectionOverrides.isEmpty())
                 assertNull(f.workspace.state.value.report)
                 assertFalse(f.workspace.state.value.running)
             }

@@ -24,6 +24,9 @@ import com.chow.pomegranate.session.SessionManager
 import com.chow.pomegranate.ui.component.StudyDetailRoute
 import com.chow.pomegranate.utils.runSuspendCatching
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -115,11 +118,10 @@ data class CourseWorkspaceState(
     val running: Boolean = false,
     val completed: Int = 0,
     val total: Int = 0,
-    val currentName: String = "",
     val report: CourseBatchReport? = null,
 )
 
-/** 收藏按账号、数据模式及选课目标学期隔离；待选/待退只保留于当前轮次，批量请求串行执行。 */
+/** 收藏按账号、数据模式及选课目标学期隔离；待选/待退只保留于当前轮次，同一时间只允许一个批次。 */
 @Single
 class CourseSelectionWorkspace(
     private val preferences: AppPreferenceRepository,
@@ -417,7 +419,6 @@ class CourseSelectionWorkspace(
         val owner = activeIdentity
         val preference = snapshot.preferenceMode && !drop
         val unique = items.distinctBy { it.id }
-        val results = mutableListOf<CourseItemResult>()
         try {
             checkAcademicState(
                 snapshot.key == expectedOwner && snapshot.key.isNotEmpty() && owner == identity() &&
@@ -435,60 +436,88 @@ class CourseSelectionWorkspace(
                     report = null
                 )
             }
-            unique.forEach { item ->
-                if (owner != identity() || state.value.key != snapshot.key || snapshot.scope?.isExpired() == true) {
-                    results.add(CourseItemResult(item, false, fallback = Res.string.course_submission_skipped))
-                } else {
-                    state.update { it.copy(currentName = item.name) }
-                    val result = try {
-                        val response = if (drop) courses.drop(item.id) else courses.select(
-                            item.id,
-                            CourseSelectCategory.valueOf(item.category),
-                            if (preference) CourseSelectPriority.entries.first { it.id == item.priority } else null,
-                        )
-                        CourseItemResult(item, response.isSuccess, response.message?.takeIf(String::isNotBlank))
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        val loginError = error.loginMessageResource
-                        val fallback = loginError ?: (error as? AcademicStateException)?.resource
-                            ?: Res.string.course_request_failed
-                        val message = if (loginError == null) error.message?.takeIf(String::isNotBlank) else null
-                        CourseItemResult(item, false, message, fallback)
+            val results = coroutineScope {
+                unique.map { item ->
+                    async {
+                        val result = if (owner != identity() || state.value.key != snapshot.key ||
+                            snapshot.scope?.isExpired() == true
+                        ) {
+                            CourseItemResult(item, false, fallback = Res.string.course_submission_skipped)
+                        } else {
+                            submitItem(item, drop, preference)
+                        }
+                        state.update { current ->
+                            if (current.key != snapshot.key || owner != identity()) current
+                            else current.recordResult(result, drop, preference)
+                        }
+                        result
                     }
-                    results.add(result)
-                    if (result.success) state.update { current ->
-                        if (current.key != snapshot.key) current else current.copy(
-                            selectionOverrides = current.selectionOverrides + (item.id to !drop),
-                            favorites = if (!drop) current.favorites else current.favorites.map {
-                                if (it.course.id == item.id) it.withoutSelection() else it
-                            },
-                            pendingSelect = current.pendingSelect.filterNot { it.id == item.id },
-                            pendingDrop = current.pendingDrop.filterNot { it.id == item.id },
-                            selectedIds = if (preference) current.selectedIds else if (drop) current.selectedIds - item.id else current.selectedIds + item.id,
-                            submittedPreferences = if (preference) current.submittedPreferences + ("${item.courseCode}:${item.id}" to requireNotNull(
-                                item.priority
-                            ))
-                            else if (drop) current.submittedPreferences.filterKeys { !it.endsWith(":${item.id}") } else current.submittedPreferences)
-                    }
-                }
-                if (state.value.key == snapshot.key) state.update { it.copy(completed = results.size) }
+                }.awaitAll()
             }
             val report = CourseBatchReport(
                 if (drop) CourseBatchOperation.Drop else CourseBatchOperation.Select,
                 results,
                 preference
             )
-            if (state.value.key == snapshot.key) {
-                state.update { it.copy(report = report) }
+            if (state.value.key == snapshot.key && owner == identity()) {
+                state.update { if (it.key == snapshot.key) it.copy(report = report) else it }
                 if (report.successCount > 0) courses.notifyOperation(drop)
             }
             return report
         } finally {
-            state.update { it.copy(running = false, currentName = "") }
+            state.update { it.copy(running = false) }
             operation.unlock()
         }
     }
+
+    private suspend fun submitItem(
+        item: CourseCartItem,
+        drop: Boolean,
+        preference: Boolean,
+    ): CourseItemResult = try {
+        val response = if (drop) courses.drop(item.id) else courses.select(
+            item.id,
+            CourseSelectCategory.valueOf(item.category),
+            if (preference) CourseSelectPriority.entries.first { it.id == item.priority } else null,
+        )
+        CourseItemResult(item, response.isSuccess, response.message?.takeIf(String::isNotBlank))
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        val loginError = error.loginMessageResource
+        val fallback = loginError ?: (error as? AcademicStateException)?.resource
+            ?: Res.string.course_request_failed
+        val message = if (loginError == null) error.message?.takeIf(String::isNotBlank) else null
+        CourseItemResult(item, false, message, fallback)
+    }
+}
+
+private fun CourseWorkspaceState.recordResult(
+    result: CourseItemResult,
+    drop: Boolean,
+    preference: Boolean,
+): CourseWorkspaceState {
+    if (!result.success) return copy(completed = completed + 1)
+    val item = result.item
+    return copy(
+        completed = completed + 1,
+        selectionOverrides = selectionOverrides + (item.id to !drop),
+        favorites = if (!drop) favorites else favorites.map {
+            if (it.course.id == item.id) it.withoutSelection() else it
+        },
+        pendingSelect = pendingSelect.filterNot { it.id == item.id },
+        pendingDrop = pendingDrop.filterNot { it.id == item.id },
+        selectedIds = when {
+            preference -> selectedIds
+            drop -> selectedIds - item.id
+            else -> selectedIds + item.id
+        },
+        submittedPreferences = when {
+            preference -> submittedPreferences + ("${item.courseCode}:${item.id}" to requireNotNull(item.priority))
+            drop -> submittedPreferences.filterKeys { !it.endsWith(":${item.id}") }
+            else -> submittedPreferences
+        },
+    )
 }
 
 // 教学班改号时，仅接受同一分类完整结果中唯一、且课程和授课安排都一致的班级。

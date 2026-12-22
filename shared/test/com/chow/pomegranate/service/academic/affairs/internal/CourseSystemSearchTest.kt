@@ -1,6 +1,7 @@
 package com.chow.pomegranate.service.academic.affairs.internal
 
 import com.chow.pomegranate.service.academic.affairs.model.CourseSearchParam
+import com.chow.pomegranate.service.academic.affairs.model.CourseSelectCategory
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -8,6 +9,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +22,50 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CourseSystemSearchTest {
+    @Test
+    fun selectAndDropUseTeachingClassIdAndRespectServerRejection() = runTest {
+        val id = "202612345678901"
+        var drops = 0
+        val client = HttpClient(MockEngine { request ->
+            val params = request.url.parameters
+            when (request.url.encodedPath) {
+                "/jsxsd/xsxkkc/xsxkGgxxkxk" -> respond("""{"aaData":[${courseRow(id)}]}""")
+                "/jsxsd/xsxkkc/ggxxkxkOper" -> {
+                    assertEquals(HttpMethod.Get, request.method)
+                    assertEquals(id, params["jx0404id"])
+                    assertEquals("", params["xkzy"])
+                    assertEquals("", params["trjf"])
+                    assertEquals("1", params["cxxdlx"])
+                    respond("""{"success":true}""")
+                }
+                "/jsxsd/xsxkjg/comeXkjglb" -> respond(
+                    """<table><tr><td>001</td><td>测试课程</td><td>2</td><td>选修</td>
+                       <td>测试教师</td><td></td><td></td><td></td>
+                       <td><a href="javascript:deleteXk('$id')">退课</a></td></tr></table>"""
+                )
+                "/jsxsd/xsxkjg/xstkOper" -> {
+                    assertEquals(HttpMethod.Get, request.method)
+                    assertEquals(listOf(id), params.getAll("jx0404id"))
+                    if (++drops == 1) respond("""{"success":true}""")
+                    else respond("""{"success":false,"message":"课程已退"}""")
+                }
+                else -> error("Unexpected request ${request.url}")
+            }
+        }) { defaultRequest { url("https://academic.example.test") } }
+        try {
+            val api = CourseSystemImpl(client, MutableStateFlow("student"))
+            val course = api.searchCourses(CourseSearchParam.General()).items.single()
+            assertTrue(api.selectCourse(course.id, CourseSelectCategory.General, null).isSuccess)
+            val selected = api.getSelectedCourses().single()
+            assertTrue(api.dropCourse(selected.id).isSuccess)
+            val repeated = api.dropCourse(selected.id)
+            assertFalse(repeated.isSuccess)
+            assertEquals("课程已退", repeated.message)
+        } finally {
+            client.close()
+        }
+    }
+
     @Test
     fun searchKeepsCoursesWhenOptionalDetailsAreMissingOrNull() = runTest {
         val rows = listOf(
