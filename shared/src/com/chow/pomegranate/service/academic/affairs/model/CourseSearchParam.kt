@@ -17,10 +17,10 @@ sealed interface CourseSearchParam {
      * 选课课程搜索扩展参数。
      */
     sealed interface CourseSearchExtraParam : CourseSearchParam {
-        /** 查询，接受课程名称、教师 */
+        /** 课程名称（kcxx） */
         val query: String
 
-        /** 教师或课程名称（对应接口的 skls 参数） */
+        /** 授课教师姓名（skls） */
         val teacher: String
 
         /** 星期 */

@@ -23,6 +23,27 @@ import kotlin.test.assertTrue
 
 class CourseSystemSearchTest {
     @Test
+    fun bothSearchFieldsTravelInOneRequestPerCategory() = runTest {
+        val requests = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            requests += request.url.encodedPath
+            assertEquals("Math", request.url.parameters["kcxx"])
+            assertEquals("Chen", request.url.parameters["skls"])
+            respond("""{"aaData":[]}""")
+        }) { defaultRequest { url("https://academic.example.test") } }
+        try {
+            val api = CourseSystemImpl(client, MutableStateFlow("student"))
+            api.searchCourses(CourseSearchParam.General(query = "Math", teacher = "Chen"))
+            api.searchCourses(CourseSearchParam.Professional(query = "Math", teacher = "Chen"))
+            api.searchCourses(CourseSearchParam.CrossGrade(query = "Math", teacher = "Chen"))
+            api.searchCourses(CourseSearchParam.Interprofessional(query = "Math", teacher = "Chen"))
+            assertEquals(listOf("Ggxxk", "Bxqjh", "Knj", "Faw").map { "/jsxsd/xsxkkc/xsxk${it}xk" }, requests)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun selectAndDropUseTeachingClassIdAndRespectServerRejection() = runTest {
         val id = "202612345678901"
         var drops = 0

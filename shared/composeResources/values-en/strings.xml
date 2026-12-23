@@ -405,7 +405,11 @@
     <string name="drop_course">Drop</string>
     <string name="course_search_label">Course or instructor name</string>
     <string name="selectable_general_courses">Available general education courses</string>
-    <string name="course_search_hint">Enter a keyword to find courses</string>
+    <string name="search_course_or_instructor">Find courses</string>
+    <string name="switch_to_course_search">Switch to course search</string>
+    <string name="switch_to_teacher_search">Switch to instructor search</string>
+    <string name="search_course_name">Course name</string>
+    <string name="course_search_hint">Local fuzzy search</string>
     <string name="selectable_course_summary">%1$s · %2$d/%3$d seats available · %4$s</string>
     <string name="course_selected">Registered</string>
     <string name="select_course">Register</string>
@@ -814,7 +818,6 @@
     <string name="instructor">Instructor</string>
     <string name="instructor_message">Message</string>
     <string name="instructor_or_course">Instructor or course name</string>
-    <string name="instructor_or_course_hint">Enter an instructor or course name</string>
     <string name="keep_courses">Keep courses</string>
     <string name="later">Later</string>
     <string name="load_again">Couldn’t load. Retry.</string>
@@ -871,6 +874,7 @@
     <string name="no_major_graduation_audits">No graduation audits for the major</string>
     <string name="no_matching_academic_alerts">No alerts match the filters</string>
     <string name="no_matching_course_grades">No course grades match the filters</string>
+    <string name="no_loaded_course_matches">No matches in loaded courses</string>
     <string name="no_matching_courses">No matching courses</string>
     <string name="no_matching_exam_results">No matching proficiency exam results</string>
     <string name="no_matching_favorite_courses">No favorites match</string>
@@ -1017,12 +1021,9 @@
     <string name="schedule_conflict_details">Schedule conflicts</string>
     <string name="search_course_or_code">Search by course or code</string>
     <string name="search_course_or_course_code">Search by course or course code</string>
-    <string name="search_course_or_instructor">Find courses</string>
     <string name="search_exam_name">Search by exam name</string>
-    <string name="search_favorite_courses">Search favorites</string>
     <string name="search_instructor_name">Search by instructor name</string>
     <string name="search_name_or_instructor">Search by name or instructor</string>
-    <string name="search_registered_courses">Search courses</string>
     <string name="search_teaching_plan">Search by course, code, or department</string>
     <string name="search_timetable">Search by course, instructor, or room</string>
     <string name="searching_matching_alerts">Searching for matching alerts…</string>

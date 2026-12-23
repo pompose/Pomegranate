@@ -250,13 +250,13 @@ private fun CourseDropRow(log: CourseDropLog, selected: Boolean, open: () -> Uni
 
 internal fun List<CourseDropLog>.matchingDropLogs(query: String): List<CourseDropLog> {
     if (query.isBlank()) return this
-    val terms = query.trim().split(Regex("""\s+"""))
+    val keyword = CourseKeyword(query)
     return filter { log ->
         val values = listOf(
             log.courseName, log.teacher, log.courseId, log.dropTime, log.dropType, log.description,
             log.operator, log.courseAttribute, log.selectionCategory,
         ) + log.schedule
-        terms.all { term -> values.any { it.contains(term, ignoreCase = true) } }
+        keyword.matches(values)
     }
 }
 

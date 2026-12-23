@@ -5,10 +5,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -22,18 +21,23 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import com.chow.pomegranate.Res
+import com.chow.pomegranate.clear_search
+import com.chow.pomegranate.course
+import com.chow.pomegranate.instructor
+import com.chow.pomegranate.course_name
+import com.chow.pomegranate.search_course_name
+import com.chow.pomegranate.search_instructor_name
+import com.chow.pomegranate.ui.component.PomTextField
 import com.chow.pomegranate.all_conditions
 import com.chow.pomegranate.apply_filters
 import com.chow.pomegranate.campus
 import com.chow.pomegranate.campus_canton
 import com.chow.pomegranate.campus_foshan
 import com.chow.pomegranate.class_period
-import com.chow.pomegranate.clear_search
 import com.chow.pomegranate.course_name_or_instructor_only
 import com.chow.pomegranate.days_of_week
 import com.chow.pomegranate.days_of_week_abbr
 import com.chow.pomegranate.filter_courses
-import com.chow.pomegranate.instructor_or_course_hint
 import com.chow.pomegranate.no_conflict
 import com.chow.pomegranate.no_filter
 import com.chow.pomegranate.only_conflict_free_courses
@@ -46,7 +50,6 @@ import com.chow.pomegranate.seats_available
 import com.chow.pomegranate.service.academic.affairs.model.CourseSelectCategory
 import com.chow.pomegranate.service.academic.affairs.model.Section
 import com.chow.pomegranate.service.foundation.Campus
-import com.chow.pomegranate.ui.component.PomTextField
 import com.chow.pomegranate.ui.component.sheetInset
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.weekday
@@ -59,6 +62,8 @@ data class CourseFiltersRoute(
     val category: CourseSelectCategory,
     val filters: CourseSearchFilters,
     val preferenceMode: Boolean = false,
+    // 非空时教师在主搜索框中，弹窗只编辑课程名。
+    val courseQuery: String? = null,
 ) : NavKey
 
 internal val CourseSelectCategory.supportsCourseFilters: Boolean
@@ -66,17 +71,22 @@ internal val CourseSelectCategory.supportsCourseFilters: Boolean
 
 data class CourseFilterSelection(
     val category: CourseSelectCategory,
-    val filters: CourseSearchFilters
+    val filters: CourseSearchFilters,
+    val courseQuery: String? = null,
 )
 
 @Composable
-internal fun CourseSearchFilters.summary(category: CourseSelectCategory): String {
+internal fun CourseSearchFilters.summary(category: CourseSelectCategory, courseQuery: String?): String {
     val weekdayLabels = stringArrayResource(Res.array.days_of_week)
     if (!category.supportsCourseFilters) return stringResource(
         Res.string.search_name_or_instructor
     )
     return buildList {
-        if (teacher.isNotBlank()) add(teacher)
+        val keyword = courseQuery ?: teacher
+        if (keyword.isNotBlank()) {
+            val label = stringResource(if (courseQuery == null) Res.string.instructor else Res.string.course)
+            add("$label · ${keyword.trim()}")
+        }
         weekday?.let { add(weekdayLabels[it - 1]) }
         section?.let { add(stringResource(Res.string.class_period, it)) }
         if (category == CourseSelectCategory.General) campus?.let { add(stringResource(if (it == Campus.Canton) Res.string.campus_canton else Res.string.campus_foshan)) }
@@ -97,7 +107,8 @@ internal fun CourseFiltersSheet(route: CourseFiltersRoute) {
         )
         return
     }
-    var teacher by rememberSaveable { mutableStateOf(route.filters.teacher) }
+    val editCourse = route.courseQuery != null
+    var keyword by rememberSaveable { mutableStateOf(route.courseQuery ?: route.filters.teacher) }
     var weekday by rememberSaveable { mutableStateOf(route.filters.weekday) }
     var sectionName by rememberSaveable { mutableStateOf(route.filters.section?.name) }
     var campusName by rememberSaveable { mutableStateOf(route.filters.campus?.name) }
@@ -119,14 +130,14 @@ internal fun CourseFiltersSheet(route: CourseFiltersRoute) {
             ) {
                 Text(stringResource(Res.string.filter_courses), style = MaterialTheme.typography.titleLarge)
                 PomTextField(
-                    teacher, { teacher = it }, Modifier.fillMaxWidth(),
-                    placeholder = stringResource(Res.string.instructor_or_course_hint),
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                    trailingIcon = if (teacher.isEmpty()) null else ({
-                        IconButton(onClick = { teacher = "" }) {
+                    keyword, { keyword = it }, Modifier.fillMaxWidth(),
+                    label = stringResource(if (editCourse) Res.string.course_name else Res.string.instructor),
+                    placeholder = stringResource(if (editCourse) Res.string.search_course_name else Res.string.search_instructor_name),
+                    trailingIcon = {
+                        if (keyword.isNotEmpty()) IconButton(onClick = { keyword = "" }) {
                             Icon(Icons.Rounded.Clear, stringResource(Res.string.clear_search))
                         }
-                    }),
+                    },
                 )
                 if (route.category == CourseSelectCategory.General) {
                     val campuses = listOf(null, Campus.Canton, Campus.Foshan)
@@ -168,7 +179,7 @@ internal fun CourseFiltersSheet(route: CourseFiltersRoute) {
             ) {
                 FilledTonalButton(onClick = {
                     val defaults = CourseSearchFilters()
-                    teacher = defaults.teacher
+                    keyword = ""
                     weekday = null
                     sectionName = null
                     campusName = null
@@ -177,10 +188,11 @@ internal fun CourseFiltersSheet(route: CourseFiltersRoute) {
                 }) { Text(stringResource(Res.string.reset)) }
                 Button(onClick = {
                     val filters = CourseSearchFilters(
-                        teacher.trim(), weekday, sectionName?.let(Section::valueOf),
-                        campusName?.let(Campus::valueOf), full, conflicts,
+                        teacher = if (editCourse) route.filters.teacher else keyword.trim(),
+                        weekday = weekday, section = sectionName?.let(Section::valueOf),
+                        campus = campusName?.let(Campus::valueOf), filterFull = full, filterConflicts = conflicts,
                     )
-                    results.sendResult(CourseFilterSelection(route.category, filters))
+                    results.sendResult(CourseFilterSelection(route.category, filters, keyword.trim().takeIf { editCourse }))
                     backStack.removeLastOrNull()
                 }, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.apply_filters)) }
             }

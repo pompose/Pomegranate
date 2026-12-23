@@ -17,6 +17,31 @@ import kotlin.test.*
 
 class PagedSearchTest {
     @Test
+    fun switchingSearchTypeKeepsOnlyTheVisibleText() {
+        val teacherMode = CourseSearchTerms("丝路", "刘志宏").switchTo(byTeacher = true)
+        assertEquals(CourseSearchTerms("", "丝路"), teacherMode)
+        assertEquals(CourseSearchTerms("丝路", ""), teacherMode.switchTo(byTeacher = false))
+        val edited = teacherMode.copy(teacher = "张三", course = "数学")
+        assertEquals(CourseSearchTerms("张三", ""), edited.switchTo(byTeacher = false))
+        assertEquals(CourseSearchTerms("", ""), CourseSearchTerms("", "刘志宏").switchTo(byTeacher = true))
+        assertEquals(CourseSearchTerms("", ""), CourseSearchTerms("数学", "").switchTo(byTeacher = false))
+    }
+
+    @Test
+    fun switchingSearchTypeChangesOneQueryAndPreservesOtherFilters() = runTest {
+        val repository = CourseSelectionRepository(MockAcademicAffairs(0, 0), TimetableTestSession(), memoryAcademicSnapshots())
+        val filters = CourseSearchFilters(teacher = "刘志宏", weekday = 4, filterConflicts = true)
+        val current = CourseSelectionUiState.Success(CourseSelectionOverview(repository.enterRound()), query = "丝路")
+            .withFilters(CourseSelectCategory.General, filters)
+        val next = CourseSearchTerms(current.query, current.filters.teacher).switchTo(byTeacher = true)
+        assertFalse(current.matchesInput(next.course, next.teacher))
+        val submitted = current.copy(query = next.course, isSearching = true)
+            .withFilters(current.category, current.filters.copy(teacher = next.teacher))
+        assertTrue(submitted.matchesInput(next.course, next.teacher))
+        assertEquals(filters.copy(teacher = "丝路"), submitted.filters)
+    }
+
+    @Test
     fun switchingAndResettingOnlyAffectsTheTargetCategory() = runTest {
         val repository = CourseSelectionRepository(MockAcademicAffairs(0, 0), TimetableTestSession(), memoryAcademicSnapshots())
         val general = CourseSelectCategory.General
@@ -24,6 +49,9 @@ class PagedSearchTest {
         val tuesday = CourseSearchFilters(teacher = "王", weekday = 2, filterFull = true)
         val friday = CourseSearchFilters(weekday = 5, filterConflicts = true)
         val state = CourseSelectionUiState.Success(CourseSelectionOverview(repository.enterRound()), query = "音乐").withFilters(general, tuesday)
+        assertTrue(state.copy(isSearching = true).matchesInput("音乐", " 王 "))
+        assertFalse(state.matchesInput("音乐", "张"))
+        assertFalse(state.matchesInput("音乐史", "王"))
         assertEquals(CourseSearchFilters(), state.withFilters(cross).filters)
         val changed = state.withFilters(cross, friday).withFilters(general)
         assertEquals(tuesday, changed.filters)
@@ -66,7 +94,7 @@ class PagedSearchTest {
         for (category in listOf(CourseSelectCategory.Basic, CourseSelectCategory.Optional)) {
             val target = repository.searchPage("", category, page = 1).items.first()
             val pages = mutableListOf<Int>()
-            val results = loadCourseMatches(category, target.name, 0) {
+            val results = loadCourseMatches(target.name, 0) {
                 pages += it
                 repository.searchPage("", category, page = it)
             }
@@ -76,13 +104,77 @@ class PagedSearchTest {
     }
 
     @Test
+    fun fuzzyTermsMatchInOrderAcrossDifferentFields() = runTest {
+        val repository = CourseSelectionRepository(MockAcademicAffairs(0, 0), TimetableTestSession(), memoryAcademicSnapshots())
+        val course = repository.searchPage("").items.first().copy(
+            name = "高等数学", teacher = "刘志宏", courseId = "MA-101",
+            classroom = "一教413", department = "数学学院", schedules = null,
+        )
+        for (text in listOf("", "  ", "高数", "刘宏", "一413", "数院", "ma101", " 高数  刘宏  ma1 ")) {
+            assertTrue(CourseKeyword(text).matches(course), text)
+        }
+        for (text in listOf("数高", "高宏", "高数 张", "刘刘")) {
+            assertFalse(CourseKeyword(text).matches(course), text)
+        }
+    }
+
+    @Test
+    fun basicCoursesReuseUnfilteredPagesUntilRefresh() = runTest {
+        val repository = CourseSelectionRepository(MockAcademicAffairs(0, 0), TimetableTestSession(), memoryAcademicSnapshots())
+        val state = CourseSelectionUiState.Success(CourseSelectionOverview(repository.enterRound()), category = CourseSelectCategory.Basic)
+        val pages = CourseCategoryPages()
+        val first = repository.searchPage("")
+        val target = first.items.first().copy(id = "later", name = "丝路文明与世界遗产", teacher = "刘志宏")
+        val requests = mutableListOf<Int>()
+        suspend fun search(query: String, current: CourseSelectionUiState.Success = state) =
+            loadCourseMatches(query, 0) { index ->
+                pages.page(current.copy(query = query), index) {
+                    requests += index
+                    first.copy(items = if (index == 0) first.items else listOf(target), filteredCount = 21)
+                }
+            }
+        assertNull(pages.localMatches(state))
+        assertEquals(first.items, search("").items)
+        val local = assertNotNull(pages.localMatches(state.copy(query = "丝遗 刘宏")))
+        assertTrue(local.items.isEmpty())
+        assertTrue(local.hasMore)
+        assertEquals(listOf(0), requests)
+        assertEquals(listOf(target), search("丝遗 刘宏").items)
+        val refined = assertNotNull(pages.localMatches(state.copy(query = "刘志宏 丝路")))
+        assertEquals(listOf(target), refined.items)
+        assertFalse(refined.hasMore)
+        assertEquals(first.items + target, pages.localMatches(state)?.items)
+        assertTrue(search("不存在的课程").items.isEmpty())
+        assertEquals(listOf(0, 1), requests)
+        assertNull(pages.localMatches(state.copy(category = CourseSelectCategory.Optional)))
+        pages.clear()
+        assertNull(pages.localMatches(state))
+        search("")
+        assertEquals(listOf(0, 1, 0), requests)
+    }
+
+    @Test
+    fun continuingSearchStopsAfterThreeMissesAndCanResume() = runTest {
+        val repository = CourseSelectionRepository(MockAcademicAffairs(0, 0), TimetableTestSession(), memoryAcademicSnapshots())
+        val page = repository.searchPage("").copy(filteredCount = 100)
+        val requests = mutableListOf<Int>()
+        val batch = loadCourseMatches("未出现过的关键词", 1) { requests += it; page }
+        assertEquals(listOf(1, 2, 3), requests)
+        assertTrue(batch.items.isEmpty())
+        assertTrue(batch.hasMore)
+        val last = loadCourseMatches("未出现过的关键词", batch.lastPage + 1) { requests += it; page }
+        assertFalse(last.hasMore)
+        assertEquals(listOf(1, 2, 3, 4), requests)
+    }
+
+    @Test
     fun fullPageWithoutCountsStillAllowsSearchingLaterCourses() = runTest {
         val repository = CourseSelectionRepository(MockAcademicAffairs(0, 0), TimetableTestSession(), memoryAcademicSnapshots())
         val category = CourseSelectCategory.General
         val first = repository.searchPage("", category).copy(filteredCount = -1)
-        val full = loadCourseMatches(category, "", 0) { first }
+        val full = loadCourseMatches("", 0) { first }
         assertTrue(full.hasMore)
-        val last = loadCourseMatches(category, "", 1) { first.copy(items = first.items.take(2)) }
+        val last = loadCourseMatches("", 1) { first.copy(items = first.items.take(2)) }
         assertFalse(last.hasMore)
     }
 

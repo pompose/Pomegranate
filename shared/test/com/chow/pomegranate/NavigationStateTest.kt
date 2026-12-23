@@ -106,6 +106,11 @@ class NavigationStateTest {
                 CourseSelectCategory.General,
                 CourseSearchFilters("老师", 3, Section.Second, Campus.Foshan)
             ),
+            CourseFiltersRoute(
+                CourseSelectCategory.Professional,
+                CourseSearchFilters(teacher = "刘志宏"),
+                courseQuery = "丝路",
+            ),
             ThemeColorRoute(),
             ThemeColorRoute("80112233"),
             LoginErrorRoute("登录失败", "服务错误\n请稍后重试"),

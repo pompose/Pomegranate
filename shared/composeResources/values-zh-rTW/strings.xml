@@ -405,7 +405,11 @@
     <string name="drop_course">退課</string>
     <string name="course_search_label">課程名稱或教師</string>
     <string name="selectable_general_courses">可選通識課程</string>
-    <string name="course_search_hint">輸入關鍵詞搜尋課程</string>
+    <string name="search_course_or_instructor">搜尋課程或教師</string>
+    <string name="switch_to_course_search">切換到課程搜尋</string>
+    <string name="switch_to_teacher_search">切換到教師搜尋</string>
+    <string name="search_course_name">搜尋課程名稱</string>
+    <string name="course_search_hint">本機模糊搜尋 · 課程、教師</string>
     <string name="selectable_course_summary">%1$s · %2$d/%3$d 個剩餘名額 · %4$s</string>
     <string name="course_selected">已選</string>
     <string name="select_course">選課</string>
@@ -814,7 +818,6 @@
     <string name="instructor">教師</string>
     <string name="instructor_message">寄語</string>
     <string name="instructor_or_course">教師或課程名稱</string>
-    <string name="instructor_or_course_hint">輸入教師姓名或課程名稱</string>
     <string name="keep_courses">保留課程</string>
     <string name="later">稍後</string>
     <string name="load_again">載入失敗，重試</string>
@@ -871,6 +874,7 @@
     <string name="no_major_graduation_audits">暫無主修畢業稽核記錄</string>
     <string name="no_matching_academic_alerts">沒有符合篩選條件的預警</string>
     <string name="no_matching_course_grades">沒有符合條件的課程成績</string>
+    <string name="no_loaded_course_matches">已載入的課程中沒有符合的項目</string>
     <string name="no_matching_courses">沒有符合條件的課程</string>
     <string name="no_matching_exam_results">沒有匹配的等級成績</string>
     <string name="no_matching_favorite_courses">沒有符合條件的收藏課程</string>
@@ -1017,12 +1021,9 @@
     <string name="schedule_conflict_details">衝突說明</string>
     <string name="search_course_or_code">搜尋課程或編號</string>
     <string name="search_course_or_course_code">搜尋課程或課程編號</string>
-    <string name="search_course_or_instructor">搜尋課程或教師</string>
     <string name="search_exam_name">搜尋考試名稱</string>
-    <string name="search_favorite_courses">搜尋收藏的課程、教師或編號</string>
     <string name="search_instructor_name">搜尋教師姓名</string>
     <string name="search_name_or_instructor">按名稱或教師搜尋</string>
-    <string name="search_registered_courses">搜尋已選課程、教師或課號</string>
     <string name="search_teaching_plan">搜尋課程、編號或開課單位</string>
     <string name="search_timetable">搜尋課程、教師或教室</string>
     <string name="searching_matching_alerts">正在查詢符合條件的預警…</string>

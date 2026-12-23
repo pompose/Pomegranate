@@ -444,7 +444,11 @@
     <string name="drop_course">退课</string>
     <string name="course_search_label">课程名称或教师</string>
     <string name="selectable_general_courses">可选通识课程</string>
-    <string name="course_search_hint">输入关键词搜索课程</string>
+    <string name="search_course_or_instructor">搜索课程或教师</string>
+    <string name="switch_to_course_search">切换到课程搜索</string>
+    <string name="switch_to_teacher_search">切换到教师搜索</string>
+    <string name="search_course_name">搜索课程名称</string>
+    <string name="course_search_hint">本地模糊搜索 · 课程、教师</string>
     <string name="selectable_course_summary">%1$s · %2$d/%3$d 个剩余名额 · %4$s</string>
     <string name="course_selected">已选</string>
     <string name="select_course">选课</string>
@@ -857,7 +861,6 @@
     <string name="instructor">教师</string>
     <string name="instructor_message">寄语</string>
     <string name="instructor_or_course">教师或课程名称</string>
-    <string name="instructor_or_course_hint">输入教师姓名或课程名称</string>
     <string name="keep_courses">保留课程</string>
     <string name="later">稍后</string>
     <string name="load_again">加载失败，重试</string>
@@ -914,6 +917,7 @@
     <string name="no_major_graduation_audits">暂无主修毕业审核记录</string>
     <string name="no_matching_academic_alerts">没有符合筛选条件的预警</string>
     <string name="no_matching_course_grades">没有符合条件的课程成绩</string>
+    <string name="no_loaded_course_matches">已加载的课程中没有匹配项</string>
     <string name="no_matching_courses">没有符合条件的课程</string>
     <string name="no_matching_exam_results">没有匹配的等级成绩</string>
     <string name="no_matching_favorite_courses">没有符合条件的收藏课程</string>
@@ -1060,12 +1064,9 @@
     <string name="schedule_conflict_details">冲突说明</string>
     <string name="search_course_or_code">搜索课程或编号</string>
     <string name="search_course_or_course_code">搜索课程或课程编号</string>
-    <string name="search_course_or_instructor">搜索课程或教师</string>
     <string name="search_exam_name">搜索考试名称</string>
-    <string name="search_favorite_courses">搜索收藏的课程、教师或编号</string>
     <string name="search_instructor_name">搜索教师姓名</string>
     <string name="search_name_or_instructor">按名称或教师搜索</string>
-    <string name="search_registered_courses">搜索已选课程、教师或编号</string>
     <string name="search_teaching_plan">搜索课程、编号或开课单位</string>
     <string name="search_timetable">搜索课程、教师或教室</string>
     <string name="searching_matching_alerts">正在查找符合条件的预警…</string>

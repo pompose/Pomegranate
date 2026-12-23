@@ -14,6 +14,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -26,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -78,7 +82,6 @@ import com.chow.pomegranate.favorite_pending_match
 import com.chow.pomegranate.favorite_register_all
 import com.chow.pomegranate.favorite_drop_all
 import com.chow.pomegranate.favorite_set_preferences
-import com.chow.pomegranate.search
 import com.chow.pomegranate.favorite_filter_all
 import com.chow.pomegranate.favorite_filter_register
 import com.chow.pomegranate.favorite_filter_drop
@@ -113,10 +116,17 @@ import com.chow.pomegranate.repository.*
 import com.chow.pomegranate.repository.credit
 import com.chow.pomegranate.repository.fields
 import com.chow.pomegranate.retry
+import com.chow.pomegranate.course_search_hint
+import com.chow.pomegranate.course
+import com.chow.pomegranate.instructor
 import com.chow.pomegranate.search_course_or_instructor
-import com.chow.pomegranate.search_favorite_courses
-import com.chow.pomegranate.search_registered_courses
-import com.chow.pomegranate.search_name_or_instructor
+import com.chow.pomegranate.search_course_name
+import com.chow.pomegranate.switch_to_course_search
+import com.chow.pomegranate.switch_to_teacher_search
+import com.chow.pomegranate.search_instructor_name
+import com.chow.pomegranate.search_more
+import com.chow.pomegranate.no_loaded_course_matches
+import com.chow.pomegranate.clear_search
 import com.chow.pomegranate.select_course
 import com.chow.pomegranate.select_courses_to_drop
 import com.chow.pomegranate.selected_course_count
@@ -209,6 +219,11 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
     val tab = CourseSelectionTab.entries[pager.currentPage]
     var query by rememberSaveable { mutableStateOf("") }
     val current = state as? CourseSelectionUiState.Success
+    var teacherMode by rememberSaveable { mutableStateOf(false) }
+    var teacherQuery by rememberSaveable(current?.category) { mutableStateOf(current?.filters?.teacher.orEmpty()) }
+    val remote = current?.category?.supportsCourseFilters == true
+    val byTeacher = remote && teacherMode
+    val queryChanged = current != null && !current.matchesInput(query, teacherQuery)
     val waiting = state as? CourseSelectionUiState.Waiting
     val categoryPager = rememberPagerState(
         initialPage = (current?.category ?: CourseSelectCategory.General).ordinal,
@@ -233,6 +248,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
     val infoState = rememberLazyGridState()
     val logState = rememberLazyGridState()
     val filterResults = remember(work, favoriteQuery) { work.favoriteResults(favoriteQuery) }
+    val selectedSearch = remember(selectedQuery) { CourseKeyword(selectedQuery) }
     val activeFilter = if (isSelecting) work.selectionFilter(favoriteFilter) else favoriteFilter
     val visibleFavorites = filterResults.getValue(activeFilter)
     val showHistory = !isSelecting && activeFilter == FavoriteFilter.All && work.archived.isNotEmpty()
@@ -250,7 +266,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
         CourseSelectionTab.Favorites -> visibleFavorites.batchCourses()
 
         CourseSelectionTab.Selected -> current?.overview?.selectedCourses.orEmpty()
-            .filter { it.matches(selectedQuery) }
+            .filter { selectedSearch.matches(it) }
             .mapNotNull {
                 it.record().detail.let { detail ->
                     detail.copy(
@@ -325,7 +341,10 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
     }
     ResultEffect<CourseFilterSelection> { selection ->
         val previous = viewModel.uiState.value as? CourseSelectionUiState.Success
-        if (previous?.category == selection.category && previous.filters != selection.filters) {
+        if (previous?.category == selection.category) {
+            selection.courseQuery?.let { query = it }
+            teacherQuery = selection.filters.teacher
+            if (previous.query == query && previous.filters == selection.filters) return@ResultEffect
             viewModel.search(query, selection.category, selection.filters)
             if (backStack.lastOrNull().studyDetailRoute() != null) backStack.removeLastOrNull()
         }
@@ -358,16 +377,17 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
             filters = value.filters.copy(filterFull = false)
         )
     }
-    LaunchedEffect(query, current?.query, refreshing) {
-        if (current == null || current.query == query || refreshing) return@LaunchedEffect
-        delay(400)
-        viewModel.search(query)
+    LaunchedEffect(query, teacherQuery, current?.category, queryChanged, refreshing) {
+        if (current == null || !queryChanged || refreshing) return@LaunchedEffect
+        if (remote) delay(400)
+        viewModel.submitKeyword(current.category, query, teacherQuery)
     }
     LaunchedEffect(
-        query, current?.query, pager.settledPage, current?.searchResults?.size, current?.hasMore,
+        query, queryChanged, current?.query, pager.settledPage, current?.searchResults?.size, current?.hasMore,
         searchGridState, categoryPager.isScrollInProgress, current?.category,
         current?.isSearching, current?.appendError, refreshing,
     ) {
+        if (queryChanged || (!remote && query.isNotBlank())) return@LaunchedEffect
         if (pager.settledPage != CourseSelectionTab.Select.ordinal || current?.query != query) return@LaunchedEffect
         if (categoryPager.isScrollInProgress || categoryPager.currentPage != current.category.ordinal) return@LaunchedEffect
         snapshotFlow {
@@ -409,7 +429,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                 browsingGridState.requestScrollToItem(0)
                 batchGridState.requestScrollToItem(0)
             },
-            stringResource(if (narrowAppBar) Res.string.search else Res.string.search_favorite_courses),
+            stringResource(Res.string.course_search_hint),
         )
         if (!isSelecting) FlowRow(
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp).selectableGroup(),
@@ -574,17 +594,32 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    StudySearch(
-                                        query,
-                                        { query = it },
-                                        stringResource(Res.string.search_course_or_instructor),
-                                        Modifier.weight(1f)
+                                    CourseSearchField(
+                                        query = if (byTeacher) teacherQuery else query,
+                                        onQueryChange = { if (byTeacher) teacherQuery = it else query = it },
+                                        remote = remote,
+                                        byTeacher = byTeacher,
+                                        onModeChange = { searchTeacher ->
+                                            val terms = CourseSearchTerms(query, teacherQuery).switchTo(searchTeacher)
+                                            teacherMode = searchTeacher
+                                            query = terms.course
+                                            teacherQuery = terms.teacher
+                                        },
+                                        onSearch = {
+                                            viewModel.submitKeyword(current.category, query, teacherQuery, retry = true)
+                                        },
+                                        modifier = Modifier.weight(1f),
                                     )
                                     if (current.category.supportsCourseFilters) {
                                         FilledTonalIconButton(
                                             enabled = !refreshing && !categoryPager.isScrollInProgress,
                                             onClick = {
-                                                backStack.add(CourseFiltersRoute(current.category, current.filters, work.preferenceMode))
+                                                backStack.add(
+                                                    CourseFiltersRoute(
+                                                        current.category, current.filters.copy(teacher = teacherQuery.trim()),
+                                                        work.preferenceMode, query.takeIf { byTeacher },
+                                                    )
+                                                )
                                             },
                                         ) {
                                             Icon(Icons.Rounded.Tune, stringResource(Res.string.filter_courses))
@@ -606,9 +641,9 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                         ),
                                     )
                                 }
-                                val active = current.filters
-                                if (active != CourseSearchFilters()) Text(
-                                    active.summary(current.category),
+                                val active = current.filters.copy(teacher = if (byTeacher) "" else teacherQuery.trim())
+                                if (active != CourseSearchFilters() || byTeacher && query.isNotBlank()) Text(
+                                    active.summary(current.category, query.takeIf { byTeacher }),
                                     Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -630,7 +665,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                         if (tab == CourseSelectionTab.Selected) StudySearch(
                             selectedQuery,
                             { selectedQuery = it; selectedGridState.requestScrollToItem(0) },
-                            stringResource(Res.string.search_registered_courses),
+                            stringResource(Res.string.course_search_hint),
                             Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)
                         )
                         if (tab == CourseSelectionTab.DropLogs) StudySearch(
@@ -641,7 +676,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                 val detail = backStack.lastOrNull().studyDetailRoute()
                                 if (detail?.id?.startsWith("course-drop:") == true) backStack.removeLastOrNull()
                             },
-                            stringResource(Res.string.search_name_or_instructor),
+                            stringResource(Res.string.course_search_hint),
                             Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)
                         )
                     }
@@ -739,7 +774,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                 }
                                 val selectedCourses = if (tab == CourseSelectionTab.Selected) {
                                     pageValue.overview.selectedCourses.orEmpty().filter {
-                                        it.matches(selectedQuery) && (!isSelecting || !work.expired && it.id.isNotBlank())
+                                        selectedSearch.matches(it) && (!isSelecting || !work.expired && it.id.isNotBlank())
                                     }
                                 } else null
                                 val records = when {
@@ -748,9 +783,19 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                     else -> candidates.map { it.record(work) }
                                 }
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                                    if (tab == CourseSelectionTab.Select && (pageValue.query != query || records.isEmpty() && pageValue.isSearching)) LoadingContent()
+                                    if (tab == CourseSelectionTab.Select && (queryChanged || records.isEmpty() && pageValue.isSearching)) LoadingContent()
                                     else if (tab == CourseSelectionTab.Select && records.isEmpty() && pageValue.appendError) {
-                                        CoursePageError(stringResource(Res.string.course_search_failed)) { viewModel.search(query) }
+                                        CoursePageError(stringResource(Res.string.course_search_failed)) {
+                                            viewModel.search(query, append = pageValue.hasMore)
+                                        }
+                                    }
+                                    else if (tab == CourseSelectionTab.Select && records.isEmpty() && pageValue.hasMore) {
+                                        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(stringResource(Res.string.no_loaded_course_matches))
+                                            TextButton(onClick = { viewModel.search(query, append = true) }) {
+                                                Text(stringResource(Res.string.search_more))
+                                            }
+                                        }
                                     }
                                     else if (records.isEmpty() && !(tab == CourseSelectionTab.Favorites && (showHistory || scrollControls))) EmptyContent(
                                         message = when {
@@ -878,6 +923,10 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                                 Modifier.fillMaxWidth().padding(12.dp),
                                                 contentAlignment = Alignment.Center
                                             ) { PomLoadingIndicator(size = InlineLoadingIndicatorSize) }
+                                            else if (!pageValue.category.supportsCourseFilters && query.isNotBlank()) TextButton(
+                                                onClick = { viewModel.search(query, append = true) },
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) { Text(stringResource(Res.string.search_more)) }
                                             else Spacer(Modifier.height(1.dp))
                                         }
                                     }
@@ -1249,15 +1298,6 @@ internal fun CourseCardMetadata(
     }
 }
 
-private fun FavoriteCourse.matches(query: String) = query.isBlank() || listOf(
-    course.name,
-    course.teacher,
-    course.courseId
-).any { it.contains(query.trim(), true) }
-
-private fun SelectedCourse.matches(query: String) =
-    query.isBlank() || listOf(name, teacher, courseId).any { it.contains(query.trim(), true) }
-
 private fun StudyRecord.inWorkspace(work: CourseWorkspaceState): StudyRecord =
     copy(detail = detail.copy(action = if (work.expired) null else detail.action?.copy(ownerKey = work.key)))
 
@@ -1284,7 +1324,8 @@ internal fun CourseWorkspaceState.selectionFilter(original: FavoriteFilter) = wh
 internal data class FavoriteRow(val favorite: FavoriteCourse, val record: StudyRecord)
 
 internal fun CourseWorkspaceState.favoriteResults(query: String): Map<FavoriteFilter, List<FavoriteRow>> {
-    val rows = favorites.filter { it.matches(query) }.map { FavoriteRow(it, it.record(this)) }
+    val keyword = CourseKeyword(query)
+    val rows = favorites.filter { keyword.matches(it.course) }.map { FavoriteRow(it, it.record(this)) }
     return mapOf(
         FavoriteFilter.All to rows,
         FavoriteFilter.Register to rows.filter { it.record.detail.action?.drop == false },
@@ -1504,5 +1545,62 @@ internal fun CourseOperationDialog(route: CourseOperationRoute) {
                 credits = item.detail.action?.let { credit(item.credits) },
             )
         }
+    }
+}
+
+@Composable
+private fun CourseSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    remote: Boolean,
+    byTeacher: Boolean,
+    onModeChange: (Boolean) -> Unit,
+    onSearch: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val focus = LocalFocusManager.current
+    PomTextField(
+        query, onQueryChange, modifier,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = {
+            onSearch()
+            focus.clearFocus()
+        }),
+        placeholder = stringResource(
+            when {
+                !remote -> Res.string.search_course_or_instructor
+                byTeacher -> Res.string.search_instructor_name
+                else -> Res.string.search_course_name
+            }
+        ),
+        leadingIcon = {
+            if (remote) CourseSearchMode(byTeacher) { onModeChange(!byTeacher) }
+            else Icon(Icons.Rounded.Search, null)
+        },
+        trailingIcon = {
+            if (query.isNotEmpty()) IconButton(onClick = { onQueryChange("") }) {
+                Icon(Icons.Rounded.Close, stringResource(Res.string.clear_search))
+            }
+        },
+    )
+}
+
+@Composable
+private fun CourseSearchMode(byTeacher: Boolean, onSwitch: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(
+            onClick = onSwitch,
+            contentPadding = PaddingValues(start = 14.dp, end = 10.dp),
+        ) {
+            Text(stringResource(if (byTeacher) Res.string.instructor else Res.string.course), maxLines = 1)
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                Icons.Rounded.SwapHoriz,
+                stringResource(if (byTeacher) Res.string.switch_to_course_search else Res.string.switch_to_teacher_search),
+                Modifier.size(18.dp),
+            )
+        }
+        VerticalDivider(Modifier.height(20.dp))
+        Spacer(Modifier.width(8.dp))
     }
 }

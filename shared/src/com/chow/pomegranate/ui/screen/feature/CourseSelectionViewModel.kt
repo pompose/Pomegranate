@@ -40,6 +40,12 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
+/** 切换搜索类型时仅保留主框原文，弹窗中的另一项关键词不参与新查询。 */
+internal data class CourseSearchTerms(val course: String, val teacher: String) {
+    fun switchTo(byTeacher: Boolean): CourseSearchTerms =
+        if (byTeacher) CourseSearchTerms("", course) else CourseSearchTerms(teacher, "")
+}
+
 sealed interface CourseSelectionUiState {
     data object Loading : CourseSelectionUiState
     data object NotLoggedIn : CourseSelectionUiState
@@ -72,6 +78,9 @@ sealed interface CourseSelectionUiState {
         val timetableError: Throwable? = null,
     ) : CourseSelectionUiState {
         val filters: CourseSearchFilters get() = filtersFor(category)
+
+        fun matchesInput(course: String, teacher: String): Boolean =
+            query == course && filters.teacher == teacher.trim()
 
         fun filtersFor(target: CourseSelectCategory): CourseSearchFilters =
             filtersByCategory[target] ?: CourseSearchFilters()
@@ -128,11 +137,20 @@ class CourseSelectionViewModel(
         val ownerKey = workspace.state.value.key
         val previous = if (append) categories[current] else null
         val first = previous?.let { it.lastPage + 1 } ?: 0
-        val filters = current.filters
-        val matches = loadCourseMatches(current.category, current.query, first) { number ->
+        suspend fun fetch(number: Int) =
             pages.load(number, number == 0, { key, batch -> batch.hasNextPage(key) }) { key ->
-                repository.searchPage(current.query, current.category, key, filters = filters)
+                repository.searchPage(current.query, current.category, key, filters = current.filters)
             }.also { runSuspendCatching { workspace.refreshFavorites(current.category, it.items, ownerKey) } }
+
+        val matches = if (current.category.supportsCourseFilters) {
+            // 教务系统已经按课程和教师筛选，直接使用返回的这一页。
+            val result = fetch(first)
+            CourseMatches(result.items.distinctBy { it.id }, first, result.hasNextPage(first))
+        } else {
+            val limit = if (append && current.query.isNotBlank()) 3 else 1
+            loadCourseMatches(current.query, first, limit) { number ->
+                categories.page(current, number) { fetch(number) }
+            }
         }
         currentCoroutineContext().ensureActive()
         return categories.store(current, matches, previous)
@@ -330,6 +348,14 @@ class CourseSelectionViewModel(
         return target.copy(searchResults = saved.items, hasMore = saved.hasMore, isSearching = false, appendError = false)
     }
 
+    /** 防抖和键盘提交在主线程串行处理，按最新状态拦截已发出的同一查询。 */
+    fun submitKeyword(category: CourseSelectCategory, course: String, teacher: String, retry: Boolean = false) {
+        val latest = uiState.value as? CourseSelectionUiState.Success ?: return
+        if (latest.category != category || isRefreshing.value) return
+        if (latest.matchesInput(course, teacher) && !(retry && latest.appendError)) return
+        search(course, filters = latest.filters.copy(teacher = teacher.trim()))
+    }
+
     fun search(
         query: String,
         category: CourseSelectCategory? = null,
@@ -352,7 +378,12 @@ class CourseSelectionViewModel(
         if (!append) {
             // 相同页码也可能属于不同分类，切换后不能复用旧 PagingSource 的请求闭包。
             pages.reset()
-            if (previous.category != current.category) categories[current]?.let { saved ->
+            val cached = when {
+                !current.category.supportsCourseFilters -> categories.localMatches(current)
+                previous.category != current.category -> categories[current]
+                else -> null
+            }
+            cached?.let { saved ->
                 uiState.value = current.copy(
                     searchResults = saved.items, hasMore = saved.hasMore, isSearching = false,
                 )
@@ -512,6 +543,33 @@ internal class CourseCategoryPages {
     private data class Saved(val query: String, val filters: CourseSearchFilters, val matches: CourseMatches)
     private val saved = mutableMapOf<CourseSelectCategory, Saved>()
 
+    // 基础与必修课、选修课缓存原始页，供本地模糊搜索使用。刷新时一并清空。
+    private class Source(val filters: CourseSearchFilters) {
+        val pages = mutableMapOf<Int, CourseSearchResponse>()
+    }
+
+    private val sources = mutableMapOf<CourseSelectCategory, Source>()
+
+    suspend fun page(
+        state: CourseSelectionUiState.Success,
+        number: Int,
+        fetch: suspend () -> CourseSearchResponse,
+    ): CourseSearchResponse {
+        val source = sources[state.category]?.takeIf { it.filters == state.filters }
+            ?: Source(state.filters).also { sources[state.category] = it }
+        return source.pages.getOrPut(number) { fetch() }
+    }
+
+    fun localMatches(state: CourseSelectionUiState.Success): CourseMatches? {
+        val source = sources[state.category]?.takeIf { it.filters == state.filters } ?: return null
+        val last = source.pages.size - 1
+        val finalPage = source.pages[last] ?: return null
+        val keyword = CourseKeyword(state.query)
+        val items = source.pages.values.asSequence().flatMap { it.items }
+            .filter { keyword.matches(it) }.distinctBy { it.id }.toList()
+        return store(state, CourseMatches(items, last, finalPage.hasNextPage(last)))
+    }
+
     operator fun get(state: CourseSelectionUiState.Success): CourseMatches? =
         saved[state.category]?.takeIf {
             it.query == state.query && it.filters == state.filters
@@ -527,26 +585,29 @@ internal class CourseCategoryPages {
         return merged
     }
 
-    fun clear() = saved.clear()
+    fun clear() {
+        saved.clear()
+        sources.clear()
+    }
 }
 
-/** 基础课和选修课不接受服务端关键词。先在本地找出匹配项，不能用某一页无结果判断全局为空。 */
+/** 每批跳过没有命中的页，保留服务端页码供下一次继续查找。 */
 internal suspend fun loadCourseMatches(
-    category: CourseSelectCategory,
     query: String,
     first: Int,
+    limit: Int = 3,
     fetch: suspend (Int) -> CourseSearchResponse,
 ): CourseMatches {
-    val keyword = query.trim()
-    val local = keyword.isNotEmpty() && (category == CourseSelectCategory.Basic || category == CourseSelectCategory.Optional)
+    val keyword = CourseKeyword(query)
     var number = first
     while (true) {
+        currentCoroutineContext().ensureActive()
         val result = fetch(number)
-        val items = if (!local) result.items else result.items.filter {
-            it.name.contains(keyword, true) || it.teacher.contains(keyword, true) || it.courseId.contains(keyword, true)
-        }
+        val items = result.items.filter { keyword.matches(it) }
         val more = result.hasNextPage(number)
-        if (items.isNotEmpty() || !more) return CourseMatches(items.distinctBy { it.id }, number, more)
+        if (items.isNotEmpty() || !more || number - first + 1 >= limit) {
+            return CourseMatches(items.distinctBy { it.id }, number, more)
+        }
         number++
     }
 }
