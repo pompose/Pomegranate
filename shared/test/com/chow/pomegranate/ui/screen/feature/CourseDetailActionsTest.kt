@@ -52,7 +52,10 @@ class CourseDetailActionsTest {
         val category = CourseSelectCategory.General
         val full = repository.searchPage("", category).items.first { it.isFull && it.isOpenForSelection && !it.isSelected }
         val record = full.record(category)
-        assertEquals("名额已满", record.value)
+        assertEquals("余 0 / ${full.capacity}", record.value)
+        val status = record.detail.sections.flatMap { it.fields }.single { it.label == "选课状态" }
+        assertEquals(record.value, status.value)
+        assertEquals("余 1 / ${full.capacity}", full.copy(remaining = 1).record(category).value)
         assertFalse(assertNotNull(record.detail.action).drop)
         assertNotNull(record.detail.cartItem())
         assertNotNull(full.record(category, preferenceMode = true).detail.action)

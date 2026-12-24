@@ -1388,7 +1388,6 @@ internal fun SelectableCourse.record(
     val status = when {
         isSelected -> if (preferenceMode) "已提交志愿" else "已选"
         isDeleted -> "暂未开放"
-        remaining <= 0 -> "名额已满"
         else -> "余 $remaining / $capacity"
     }
     return StudyRecord(
