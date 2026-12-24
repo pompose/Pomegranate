@@ -38,6 +38,52 @@ class ClassroomReplacements(
                 } else listOf(source to rule)
             }
 
+    // 反向查找只用于课程查询。保留已输入的全名，避免“近现代史”在全名中重复展开。
+    private val expansions = active.map { it.second }
+        .filter { it.target == NameReplacementTarget.Course && it.replacement.isNotBlank() }
+        .distinct()
+        .flatMap { rule ->
+            val entry = rule.replacement to rule
+            if (rule.id == "builtin-course-shigang") listOf(entry, "史纲" to rule) else listOf(entry)
+        }
+        .sortedWith(compareBy<Pair<String, ClassroomReplacementRule>> { it.second.isBuiltin }
+            .thenByDescending { it.first.length }.thenBy { it.second.source.length })
+
+    // 内置简称只在独立查询词开头展开，允许高数A、形策Ⅱ、毛概（上）等后缀。
+    // 不改写“中国近现代史”或“思想政治综合实践（毛概、德法各1学分）”中的片段。
+    private fun String.isAliasAt(alias: String, index: Int, builtin: Boolean): Boolean {
+        if (!startsWith(alias, index)) return false
+        if (!builtin) return true
+        if (index > 0 && !this[index - 1].isWhitespace()) return false
+        val next = getOrNull(index + alias.length) ?: return true
+        return next.isWhitespace() || next.isDigit() || next in 'A'..'Z' || next in 'a'..'z' ||
+            next in 'Ⅰ'..'Ⅻ' || next in "（([-一二三四五六七八九十上下"
+    }
+
+    internal fun expandCourseName(text: String): String {
+        if (expansions.isEmpty() || text.isBlank()) return text
+        return buildString {
+            var index = 0
+            while (index < text.length) {
+                val full = active.firstOrNull { text.startsWith(it.first, index) }?.first
+                val alias = expansions.firstOrNull { (short, rule) ->
+                    text.isAliasAt(short, index, rule.isBuiltin)
+                }
+                when {
+                    full != null && full.length >= (alias?.first?.length ?: 0) -> {
+                        append(full)
+                        index += full.length
+                    }
+                    alias != null -> {
+                        append(alias.second.source)
+                        index += alias.first.length
+                    }
+                    else -> append(text[index++])
+                }
+            }
+        }
+    }
+
     fun format(value: String, custom: String? = null): String = custom ?: replace(value)
 
     internal fun formatForTimetable(value: String, compact: (String) -> String): String {
@@ -84,7 +130,8 @@ class ClassroomReplacements(
         fun nickname(text: String) = text.replace("北2", "北二").replace("北3", "北三")
             .replace("北4", "北四").replace("北5", "北五")
         return nickname(value).contains(nickname(query), ignoreCase = true) ||
-                nickname(format(value)).contains(nickname(query), ignoreCase = true)
+                nickname(format(value)).contains(nickname(query), ignoreCase = true) ||
+                expansions.isNotEmpty() && value.contains(expandCourseName(query), ignoreCase = true)
     }
 
     fun formatSchedule(value: String) =
@@ -110,7 +157,11 @@ class ClassroomReplacementRepository(private val preferences: AppPreferenceRepos
         val classroomAliasesEnabled = entries.any { it.isBuiltin && it.target == NameReplacementTarget.Classroom && it.enabled }
         // Previously deleted defaults remain available, switched off rather than silently re-enabled.
         val rules = builtinNameRules.map { builtin ->
-            entries.firstOrNull { it.id == builtin.id }
+            entries.firstOrNull { it.id == builtin.id }?.let { savedRule ->
+                // 内置课程的名称和出处由应用维护，升级时保留用户的开关状态。
+                if (builtin.target == NameReplacementTarget.Course) builtin.copy(enabled = savedRule.enabled)
+                else savedRule
+            }
                 ?: builtin.copy(
                     enabled = saved == null ||
                         entries.isNotEmpty() && builtin.target == NameReplacementTarget.Course ||

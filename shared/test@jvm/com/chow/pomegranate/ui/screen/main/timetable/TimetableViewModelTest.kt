@@ -11,6 +11,8 @@ import com.chow.pomegranate.repository.*
 import com.chow.pomegranate.service.academic.affairs.api.AcademicAffairs
 import com.chow.pomegranate.service.academic.affairs.model.CourseRoundUnavailable
 import com.chow.pomegranate.service.academic.affairs.model.CourseSearchParam
+import com.chow.pomegranate.service.academic.affairs.model.CourseSelectCategory
+import com.chow.pomegranate.service.academic.affairs.model.CourseSearchResponse
 import com.chow.pomegranate.service.academic.affairs.demo.MockAcademicAffairs
 import com.chow.pomegranate.service.academic.affairs.internal.RoutedAcademicAffairs
 import com.chow.pomegranate.service.foundation.Semester
@@ -205,6 +207,123 @@ class TimetableViewModelTest {
         }
 
     @Test
+    fun courseSearchFallsBackToServerOnlyWhenUnfilteredAndDebouncesQuickInput() = runTest(dispatcher) {
+        withFixture { preferences, demo, repository, _ ->
+            val session = LoggedInTimetableSession()
+            val requests = mutableListOf<CourseSearchParam.CrossGrade>()
+            val service = object : AcademicAffairs by demo {
+                override val courseSystem = object : AcademicAffairs.CourseSystem by demo.courseSystem {
+                    override suspend fun searchCourses(params: CourseSearchParam) =
+                        demo.courseSystem.searchCourses(params).also {
+                            if (params is CourseSearchParam.CrossGrade) requests += params
+                        }
+                }
+            }
+            val selection = CourseSelectionRepository(service, session, memoryAcademicSnapshots())
+            val workspace = CourseSelectionWorkspace(preferences, session, DemoModeRepository(preferences), selection)
+            val rules = ClassroomReplacementRepository(preferences)
+            rules.save(null, "大学体育", "大体", NameReplacementTarget.Course)
+            val screen = CourseSelectionViewModel(selection, session, repository, workspace, rules)
+            try {
+                suspend fun settled() = screen.uiState.first {
+                    it is CourseSelectionUiState.Success && !it.isSearching && !screen.isRefreshing.value
+                } as CourseSelectionUiState.Success
+                val _ = screen.uiState.first { it is CourseSelectionUiState.Success && it.searchResults.isNotEmpty() }
+                val category = CourseSelectCategory.CrossGrade
+                screen.submitKeyword(CourseSelectCategory.General, "只在本地")
+                screen.search(category = category)
+                assertTrue(settled().needsFilters)
+                assertTrue(requests.isEmpty())
+                screen.submitKeyword(category, "大")
+                screen.submitKeyword(category, "大体")
+                assertFalse(settled().appendError)
+                assertEquals("大学体育", requests.single().query)
+                screen.search("大体", filters = CourseSearchFilters(expandAliases = false))
+                assertFalse(settled().appendError)
+                assertEquals("大体", requests.last().query)
+                screen.search("羽球", filters = CourseSearchFilters(courseName = "体育", teacher = "张"))
+                assertFalse(settled().appendError)
+                assertEquals("体育", requests.last().query)
+                assertEquals("张", requests.last().teacher)
+                screen.search("网球")
+                assertFalse(settled().appendError)
+                assertEquals(3, requests.size)
+                screen.search(category = CourseSelectCategory.General)
+                assertEquals("只在本地", settled().query)
+                screen.search(category = category)
+                assertEquals("网球", settled().query)
+                screen.search(filters = CourseSearchFilters())
+                assertTrue(settled().needsFilters)
+                assertEquals("", settled().query)
+                assertEquals(3, requests.size)
+            } finally {
+                screen.viewModelScope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun courseAppendIgnoresStaleEventsAndRetriesTheFailedPage() = runTest(dispatcher) {
+        withFixture { preferences, demo, repository, _ ->
+            val session = LoggedInTimetableSession()
+            val requests = mutableListOf<Int>()
+            val service = object : AcademicAffairs by demo {
+                override val courseSystem = object : AcademicAffairs.CourseSystem by demo.courseSystem {
+                    override suspend fun searchCourses(params: CourseSearchParam): CourseSearchResponse {
+                        val index = params.pageIndex
+                        requests += index
+                        if (index == 2 && requests.count { it == 2 } == 1) error("offline")
+                        val page = demo.courseSystem.searchCourses(CourseSearchParam.General(pageSize = 20))
+                        val course = page.items.first().copy(
+                            id = "id-$index", name = if (index == 0 || index == 5) "羽毛球" else "篮球",
+                        )
+                        return page.copy(items = listOf(course), filteredCount = 120)
+                    }
+                }
+            }
+            val selection = CourseSelectionRepository(service, session, memoryAcademicSnapshots())
+            val workspace = CourseSelectionWorkspace(preferences, session, DemoModeRepository(preferences), selection)
+            val screen = CourseSelectionViewModel(
+                selection, session, repository, workspace, ClassroomReplacementRepository(preferences),
+            )
+            try {
+                suspend fun settled() = screen.uiState.first {
+                    it is CourseSelectionUiState.Success && !it.isSearching && !screen.isRefreshing.value
+                } as CourseSelectionUiState.Success
+                val _ = screen.uiState.first { it is CourseSelectionUiState.Success && it.searchResults.isNotEmpty() }
+                val initial = settled()
+                screen.search("羽球")
+                val filtered = settled()
+                screen.continueSearch(initial)
+                screen.continueSearch(filtered)
+                screen.continueSearch(filtered)
+                val failed = settled()
+                assertTrue(failed.appendError)
+                assertEquals(listOf(0, 1, 2), requests)
+                assertEquals(filtered.searchResults, failed.searchResults)
+                screen.continueSearch(failed)
+                assertEquals(failed.searchVersion, settled().searchVersion)
+                screen.continueSearch(failed, retry = true)
+                val resumed = settled()
+                assertFalse(resumed.appendError)
+                assertTrue(resumed.hasMore)
+                assertEquals(listOf(0, 1, 2, 2, 3, 4), requests)
+                screen.continueSearch(filtered)
+                assertEquals(resumed.searchVersion, settled().searchVersion)
+                screen.continueSearch(resumed)
+                val end = settled()
+                assertFalse(end.hasMore)
+                assertEquals(listOf("id-0", "id-5"), end.searchResults.map { it.id })
+                screen.continueSearch(end)
+                assertEquals(end.searchVersion, settled().searchVersion)
+                assertEquals(listOf(0, 1, 2, 2, 3, 4, 5), requests)
+            } finally {
+                screen.viewModelScope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun courseLoginFailuresAllowRetryAndResumeAfterSigningIn() = runTest(dispatcher) {
         withFixture { preferences, demo, repository, _ ->
             val session = object : SessionManager by LoggedInTimetableSession() {
@@ -219,7 +338,7 @@ class TimetableViewModelTest {
             }
             val selection = CourseSelectionRepository(demo, session, memoryAcademicSnapshots())
             val workspace = CourseSelectionWorkspace(preferences, session, DemoModeRepository(preferences), selection)
-            val screen = CourseSelectionViewModel(selection, session, repository, workspace)
+            val screen = CourseSelectionViewModel(selection, session, repository, workspace, ClassroomReplacementRepository(preferences))
             try {
                 assertIs<CourseSelectionUiState.LoginFailed>(screen.uiState.first { it !is CourseSelectionUiState.Loading })
                 screen.refresh()
@@ -296,7 +415,7 @@ class TimetableViewModelTest {
             }
             val selection = CourseSelectionRepository(service, session, memoryAcademicSnapshots())
             val workspace = CourseSelectionWorkspace(preferences, session, DemoModeRepository(preferences), selection)
-            val screen = CourseSelectionViewModel(selection, session, repository, workspace)
+            val screen = CourseSelectionViewModel(selection, session, repository, workspace, ClassroomReplacementRepository(preferences))
             try {
                 val waiting = screen.uiState.first { it is CourseSelectionUiState.Waiting } as CourseSelectionUiState.Waiting
                 val start = currentTime
@@ -358,7 +477,7 @@ class TimetableViewModelTest {
                 }
                 val selection = CourseSelectionRepository(service, session, memoryAcademicSnapshots())
                 val workspace = CourseSelectionWorkspace(preferences, session, DemoModeRepository(preferences), selection)
-                val screen = CourseSelectionViewModel(selection, session, repository, workspace)
+                val screen = CourseSelectionViewModel(selection, session, repository, workspace, ClassroomReplacementRepository(preferences))
                 try {
                     val waiting = screen.uiState.first { it is CourseSelectionUiState.Waiting } as CourseSelectionUiState.Waiting
                     screen.checkOpening(waiting, early = true)
@@ -437,7 +556,7 @@ class TimetableViewModelTest {
                 }
                 val selection = CourseSelectionRepository(service, session, memoryAcademicSnapshots())
                 val workspace = CourseSelectionWorkspace(preferences, session, DemoModeRepository(preferences), selection)
-                val screen = CourseSelectionViewModel(selection, session, repository, workspace)
+                val screen = CourseSelectionViewModel(selection, session, repository, workspace, ClassroomReplacementRepository(preferences))
                 try {
                     val waiting = screen.uiState.first { it is CourseSelectionUiState.Waiting } as CourseSelectionUiState.Waiting
                     assertEquals(scheduled, waiting.nextRound != null)
@@ -523,7 +642,7 @@ class TimetableViewModelTest {
             }
             val selection = CourseSelectionRepository(service, session, memoryAcademicSnapshots())
             val workspace = CourseSelectionWorkspace(preferences, session, DemoModeRepository(preferences), selection)
-            val screen = CourseSelectionViewModel(selection, session, repository, workspace)
+            val screen = CourseSelectionViewModel(selection, session, repository, workspace, ClassroomReplacementRepository(preferences))
             fun state() = assertIs<CourseSelectionUiState.Success>(screen.uiState.value)
             try {
                 val _ = screen.uiState.first { it is CourseSelectionUiState.Success && it.selectedFailed && it.appendError }
@@ -561,7 +680,7 @@ class TimetableViewModelTest {
             val session = LoggedInTimetableSession()
             val selection = CourseSelectionRepository(service, session, memoryAcademicSnapshots())
             val workspace = CourseSelectionWorkspace(preferences, session, DemoModeRepository(preferences), selection)
-            val screen = CourseSelectionViewModel(selection, session, repository, workspace)
+            val screen = CourseSelectionViewModel(selection, session, repository, workspace, ClassroomReplacementRepository(preferences))
             try {
                 val owner = LocalAccount(MockAcademicAffairs.USER_ID)
                 assertEquals(false, timetable.autoGenerateTimetable.first { it != null })

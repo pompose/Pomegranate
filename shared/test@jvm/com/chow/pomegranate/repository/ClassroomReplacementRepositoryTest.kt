@@ -14,6 +14,26 @@ import kotlin.test.*
 
 class ClassroomReplacementRepositoryTest {
     @Test
+    fun upgradesHistoryAliasWithoutChangingTheEnabledFlag() = runBlocking {
+        withClassroomDatabase { db ->
+            val preferences = AppPreferenceRepository(db)
+            val old = commonCourseAliases.single { it.id == "builtin-course-shigang" }.copy(replacement = "史纲")
+            for (enabled in listOf(true, false)) {
+                preferences.set(
+                    "classroom_replacement_rules",
+                    kotlinx.serialization.json.Json.encodeToString(listOf(old.copy(enabled = enabled))),
+                )
+                val rules = ClassroomReplacementRepository(preferences).get()
+                val current = rules.single { it.id == old.id }
+                assertEquals("近现代史", current.replacement)
+                assertEquals(enabled, current.enabled)
+                val names = ClassroomReplacements(rules, NameReplacementTarget.Course)
+                assertEquals(if (enabled) old.source else "史纲", names.expandCourseName("史纲"))
+            }
+        }
+    }
+
+    @Test
     fun userRulesMayOverrideTheSameBuiltinSourceInEachTarget() = runBlocking {
         withClassroomDatabase { db ->
             val preferences = AppPreferenceRepository(db)

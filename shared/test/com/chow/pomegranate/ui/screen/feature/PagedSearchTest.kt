@@ -9,6 +9,7 @@ import com.chow.pomegranate.repository.CourseSelectionRepository
 import com.chow.pomegranate.repository.StudyCatalogRepository
 import com.chow.pomegranate.service.academic.affairs.demo.MockAcademicAffairs
 import com.chow.pomegranate.service.academic.affairs.model.CourseSelectCategory
+import com.chow.pomegranate.service.foundation.Campus
 import com.chow.pomegranate.service.extracurricular.demo.MockExtracurricularActivity
 import com.chow.pomegranate.service.extracurricular.model.EventState
 import com.chow.pomegranate.ui.component.StudyRecord
@@ -17,28 +18,56 @@ import kotlin.test.*
 
 class PagedSearchTest {
     @Test
-    fun switchingSearchTypeKeepsOnlyTheVisibleText() {
-        val teacherMode = CourseSearchTerms("丝路", "刘志宏").switchTo(byTeacher = true)
-        assertEquals(CourseSearchTerms("", "丝路"), teacherMode)
-        assertEquals(CourseSearchTerms("丝路", ""), teacherMode.switchTo(byTeacher = false))
-        val edited = teacherMode.copy(teacher = "张三", course = "数学")
-        assertEquals(CourseSearchTerms("张三", ""), edited.switchTo(byTeacher = false))
-        assertEquals(CourseSearchTerms("", ""), CourseSearchTerms("", "刘志宏").switchTo(byTeacher = true))
-        assertEquals(CourseSearchTerms("", ""), CourseSearchTerms("数学", "").switchTo(byTeacher = false))
+    fun quickSearchUsesTheServerOnlyUntilFiltersAreApplied() = runTest {
+        val repository = CourseSelectionRepository(MockAcademicAffairs(0, 0), TimetableTestSession(), memoryAcademicSnapshots())
+        val state = CourseSelectionUiState.Success(CourseSelectionOverview(repository.enterRound()))
+        for (category in CourseSelectCategory.entries) {
+            val empty = state.withFilters(category, CourseSearchFilters(expandAliases = false))
+            val requiresInput = category in listOf(
+                CourseSelectCategory.Professional, CourseSelectCategory.CrossGrade, CourseSelectCategory.Interprofessional,
+            )
+            assertEquals(requiresInput, empty.needsFilters)
+            val typed = empty.copy(query = " 毛概 ")
+            assertFalse(typed.needsFilters)
+            assertEquals(if (requiresInput) "毛概" else "", typed.serverFilters.courseName)
+            assertEquals(if (requiresInput) "" else " 毛概 ", typed.localQuery)
+            if (category.supportsCourseFilters) {
+                val filters = CourseSearchFilters(teacher = "张", courseName = "体育")
+                val filtered = typed.withFilters(category, filters).copy(query = "羽球")
+                assertEquals(filters, filtered.serverFilters)
+                assertEquals("羽球", filtered.localQuery)
+            }
+        }
     }
 
     @Test
-    fun switchingSearchTypeChangesOneQueryAndPreservesOtherFilters() = runTest {
+    fun limitedSearchResumesAfterAnEmptyBatchAndIsolatesServerQueries() = runTest {
         val repository = CourseSelectionRepository(MockAcademicAffairs(0, 0), TimetableTestSession(), memoryAcademicSnapshots())
-        val filters = CourseSearchFilters(teacher = "刘志宏", weekday = 4, filterConflicts = true)
-        val current = CourseSelectionUiState.Success(CourseSelectionOverview(repository.enterRound()), query = "丝路")
-            .withFilters(CourseSelectCategory.General, filters)
-        val next = CourseSearchTerms(current.query, current.filters.teacher).switchTo(byTeacher = true)
-        assertFalse(current.matchesInput(next.course, next.teacher))
-        val submitted = current.copy(query = next.course, isSearching = true)
-            .withFilters(current.category, current.filters.copy(teacher = next.teacher))
-        assertTrue(submitted.matchesInput(next.course, next.teacher))
-        assertEquals(filters.copy(teacher = "丝路"), submitted.filters)
+        val state = CourseSelectionUiState.Success(
+            CourseSelectionOverview(repository.enterRound()), category = CourseSelectCategory.CrossGrade, query = "体育",
+        )
+        val pages = CourseCategoryPages()
+        val page = repository.searchPage("").copy(filteredCount = 100)
+        val requests = mutableListOf<Int>()
+        val filtered = state.withFilters(state.category, CourseSearchFilters(courseName = "体育")).copy(query = "羽球")
+        suspend fun batch(start: Int) = loadCourseMatches("羽球", start, maxPages = 3) { index ->
+            pages.page(filtered, index) {
+                requests += index
+                val name = if (index == 3) "羽毛球" else "篮球"
+                page.copy(items = listOf(page.items.first().copy(name = name)))
+            }
+        }
+        val first = batch(0)
+        assertTrue(first.items.isEmpty())
+        assertTrue(first.hasMore)
+        assertEquals(listOf(0, 1, 2), requests)
+        assertEquals(CourseSearchProgress(3, 100), pages.progress(filtered.copy(query = "网球")))
+        assertEquals(CourseSearchProgress(), pages.progress(state.copy(query = "毛概")))
+        assertEquals(3, pages.nextPage(filtered.copy(query = "网球")))
+        assertEquals(0, pages.nextPage(state.copy(query = "毛概")))
+        assertEquals("羽毛球", batch(first.lastPage + 1).items.single().name)
+        assertEquals(CourseSearchProgress(4, 100), pages.progress(filtered))
+        assertEquals(listOf(0, 1, 2, 3), requests)
     }
 
     @Test
@@ -49,9 +78,6 @@ class PagedSearchTest {
         val tuesday = CourseSearchFilters(teacher = "王", weekday = 2, filterFull = true)
         val friday = CourseSearchFilters(weekday = 5, filterConflicts = true)
         val state = CourseSelectionUiState.Success(CourseSelectionOverview(repository.enterRound()), query = "音乐").withFilters(general, tuesday)
-        assertTrue(state.copy(isSearching = true).matchesInput("音乐", " 王 "))
-        assertFalse(state.matchesInput("音乐", "张"))
-        assertFalse(state.matchesInput("音乐史", "王"))
         assertEquals(CourseSearchFilters(), state.withFilters(cross).filters)
         val changed = state.withFilters(cross, friday).withFilters(general)
         assertEquals(tuesday, changed.filters)
@@ -63,6 +89,59 @@ class PagedSearchTest {
         assertFalse(reset.filters.filterConflicts)
         assertEquals(friday, reset.withFilters(cross).filters)
         assertEquals(CourseSearchFilters(), reset.withFilters(CourseSelectCategory.Basic, friday).filters)
+    }
+
+    @Test
+    fun localCampusFiltersReusePagesAndNeverTriggerAnEmptyServerQuery() = runTest {
+        val repository = CourseSelectionRepository(MockAcademicAffairs(0, 0), TimetableTestSession(), memoryAcademicSnapshots())
+        val start = CourseSelectionUiState.Success(CourseSelectionOverview(repository.enterRound()))
+        val campus = CourseSearchFilters(campus = Campus.Foshan)
+        assertEquals(Campus.Foshan, start.withFilters(CourseSelectCategory.General, campus).serverFilters.campus)
+        val page = repository.searchPage("")
+        for (category in CourseSelectCategory.entries.filter { it.requiresFilters }) {
+            val empty = start.withFilters(category, campus)
+            assertTrue(empty.needsFilters)
+            val quick = empty.copy(query = "体育")
+            assertEquals("体育", quick.serverFilters.courseName)
+            assertNull(quick.serverFilters.campus)
+            val pages = CourseCategoryPages()
+            val result = loadCourseMatches(quick.localQuery, 0, maxPages = 3, campus = quick.localCampus) { index ->
+                pages.page(quick, index) {
+                    val course = page.items.first().copy(id = "id-$index", campusId = if (index == 0) "1" else "2")
+                    page.copy(items = listOf(course), filteredCount = 40)
+                }
+            }
+            assertEquals(listOf("id-1"), result.items.map { it.id })
+            val other = quick.withFilters(category, campus.copy(campus = Campus.Canton))
+            assertEquals("体育", other.query)
+            assertEquals(2, pages.nextPage(other))
+            assertEquals("id-0", pages.localMatches(other)?.items?.single()?.id)
+            val reset = other.withFilters(category, CourseSearchFilters())
+            assertEquals(2, pages.localMatches(reset)?.items?.size)
+        }
+    }
+
+    @Test
+    fun categoryKeywordsStayLocalAndAreClearedWhenTheirMeaningChanges() = runTest {
+        val repository = CourseSelectionRepository(MockAcademicAffairs(0, 0), TimetableTestSession(), memoryAcademicSnapshots())
+        val general = CourseSelectCategory.General
+        val start = CourseSelectionUiState.Success(CourseSelectionOverview(repository.enterRound()), query = "王 一教")
+        for (category in CourseSelectCategory.entries.filter { it.requiresFilters }) {
+            val empty = start.withFilters(category)
+            assertTrue(empty.needsFilters)
+            val quick = empty.copy(query = "毛概")
+            assertEquals("王 一教", quick.withFilters(general).query)
+            assertEquals("毛概", quick.withFilters(general).withFilters(category).query)
+            val literal = quick.withFilters(category, CourseSearchFilters(expandAliases = false))
+            assertEquals("毛概", literal.serverFilters.courseName)
+            val filtered = literal.withFilters(category, CourseSearchFilters(teacher = "张"))
+            assertEquals("", filtered.localQuery)
+            val local = filtered.copy(query = "羽球")
+            assertEquals("羽球", local.withFilters(category, CourseSearchFilters(weekday = 2)).localQuery)
+            val reset = local.withFilters(category, CourseSearchFilters())
+            assertTrue(reset.needsFilters)
+            assertEquals("", reset.serverFilters.courseName)
+        }
     }
 
     @Test
@@ -184,6 +263,22 @@ class PagedSearchTest {
         assertFalse(result.hasMore)
         assertEquals(1, result.lastPage)
         assertEquals(first.items, pages.localMatches(state)?.items)
+    }
+
+    @Test
+    fun progressCountsEachPageOnceAndDoesNotUseTheUnfilteredTotalForAFilter() = runTest {
+        val repository = CourseSelectionRepository(MockAcademicAffairs(0, 0), TimetableTestSession(), memoryAcademicSnapshots())
+        val state = CourseSelectionUiState.Success(CourseSelectionOverview(repository.enterRound()))
+        val pages = CourseCategoryPages()
+        val page = repository.searchPage("").copy(filteredCount = -1, totalCount = 150)
+        pages.page(state, 0) { page }
+        pages.page(state.copy(query = "音乐"), 0) { error("cached") }
+        assertEquals(CourseSearchProgress(20, 150), pages.progress(state))
+        val filtered = state.withFilters(state.category, CourseSearchFilters(weekday = 2))
+        pages.page(filtered, 0) { page }
+        assertEquals(CourseSearchProgress(20), pages.progress(filtered))
+        pages.clear()
+        assertEquals(CourseSearchProgress(), pages.progress(filtered))
     }
 
     @Test

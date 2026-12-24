@@ -184,8 +184,10 @@ class CourseSelectionRepository(
         filters: CourseSearchFilters = CourseSearchFilters(
             filterFull = filterFull,
             filterConflicts = filterConflicts
-        )
+        ),
+        courseNames: ClassroomReplacements = ClassroomReplacements(commonCourseAliases, NameReplacementTarget.Course),
     ): CourseSearchResponse {
+        val course = filters.serverQuery(courseNames, query)
         val params = when (category) {
             CourseSelectCategory.Basic -> CourseSearchParam.Basic(pageIndex = page, pageSize = 20)
             CourseSelectCategory.Optional -> CourseSearchParam.Optional(
@@ -195,7 +197,7 @@ class CourseSelectionRepository(
 
             CourseSelectCategory.General -> CourseSearchParam.General(
                 campus = filters.campus,
-                query = query.trim(),
+                query = course,
                 teacher = filters.teacher.trim(),
                 dayOfWeek = filters.weekday?.let { DayOfWeek.entries.getOrNull(it - 1) },
                 section = filters.section,
@@ -206,7 +208,7 @@ class CourseSelectionRepository(
             )
 
             CourseSelectCategory.Professional -> CourseSearchParam.Professional(
-                query = query.trim(),
+                query = course,
                 teacher = filters.teacher.trim(),
                 dayOfWeek = filters.weekday?.let { DayOfWeek.entries.getOrNull(it - 1) },
                 section = filters.section,
@@ -217,7 +219,7 @@ class CourseSelectionRepository(
             )
 
             CourseSelectCategory.CrossGrade -> CourseSearchParam.CrossGrade(
-                query = query.trim(),
+                query = course,
                 teacher = filters.teacher.trim(),
                 dayOfWeek = filters.weekday?.let { DayOfWeek.entries.getOrNull(it - 1) },
                 section = filters.section,
@@ -228,7 +230,7 @@ class CourseSelectionRepository(
             )
 
             CourseSelectCategory.Interprofessional -> CourseSearchParam.Interprofessional(
-                query = query.trim(),
+                query = course,
                 teacher = filters.teacher.trim(),
                 dayOfWeek = filters.weekday?.let { DayOfWeek.entries.getOrNull(it - 1) },
                 section = filters.section,
@@ -312,11 +314,21 @@ data class CourseSearchFilters(
     val campus: Campus? = null,
     val filterFull: Boolean = false,
     val filterConflicts: Boolean = false,
+    val courseName: String = "",
+    val expandAliases: Boolean = true,
 ) {
+    val hasConditions: Boolean get() = campus != null || hasNonCampusConditions
+
+    internal val hasNonCampusConditions: Boolean
+        get() = courseName.isNotBlank() || teacher.isNotBlank() || weekday != null || section != null ||
+            filterFull || filterConflicts
+
+    internal fun serverQuery(names: ClassroomReplacements, input: String = courseName): String =
+        if (expandAliases) names.expandCourseName(input.trim()) else input.trim()
+
     fun forCategory(category: CourseSelectCategory): CourseSearchFilters = when (category) {
         CourseSelectCategory.Basic, CourseSelectCategory.Optional -> CourseSearchFilters()
-        CourseSelectCategory.General -> copy(teacher = teacher.trim())
-        else -> copy(teacher = teacher.trim(), campus = null)
+        else -> copy(courseName = courseName.trim(), teacher = teacher.trim())
     }
 }
 

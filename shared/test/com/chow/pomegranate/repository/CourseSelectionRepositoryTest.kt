@@ -57,8 +57,17 @@ class CourseSelectionRepositoryTest {
                 assertEquals(true, param.filterConflicts)
             }
             if (param is CourseSearchParam.General) assertEquals(Campus.Foshan, param.campus)
+            if (param is CourseSearchParam.CourseSearchExtraParam) {
+                val aliases = filters.copy(teacher = "毛概")
+                repository.searchPage("毛概", category, filters = aliases)
+                val expanded = received as CourseSearchParam.CourseSearchExtraParam
+                assertEquals("毛泽东思想和中国特色社会主义理论体系概论", expanded.query)
+                assertEquals("毛概", expanded.teacher)
+                repository.searchPage("毛概", category, filters = aliases.copy(expandAliases = false))
+                assertEquals("毛概", (received as CourseSearchParam.CourseSearchExtraParam).query)
+            }
         }
-        assertEquals(null, filters.forCategory(CourseSelectCategory.Professional).campus)
+        assertEquals(Campus.Foshan, filters.forCategory(CourseSelectCategory.Professional).campus)
         assertEquals(CourseSearchFilters(), filters.forCategory(CourseSelectCategory.Basic))
     }
 

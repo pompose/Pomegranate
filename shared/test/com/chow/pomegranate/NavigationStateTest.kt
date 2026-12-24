@@ -108,8 +108,7 @@ class NavigationStateTest {
             ),
             CourseFiltersRoute(
                 CourseSelectCategory.Professional,
-                CourseSearchFilters(teacher = "刘志宏"),
-                courseQuery = "丝路",
+                CourseSearchFilters(teacher = "刘志宏", courseName = "丝路", expandAliases = false),
             ),
             ThemeColorRoute(),
             ThemeColorRoute("80112233"),
