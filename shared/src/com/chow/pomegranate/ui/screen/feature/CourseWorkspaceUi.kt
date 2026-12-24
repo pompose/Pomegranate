@@ -279,7 +279,7 @@ internal fun CourseBasketSheet(route: CourseBasketRoute) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    courseNameText(item.name),
+                                    item.name,
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
@@ -466,7 +466,7 @@ internal fun ArchivedFavoriteCard(archived: ArchivedCourseFavorite) {
             Modifier.fillMaxWidth().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(courseNameText(course.name), style = MaterialTheme.typography.titleMedium)
+            Text(course.name, style = MaterialTheme.typography.titleMedium)
             Text(
                 "${course.teacher} · ${scope.semester}",
                 style = MaterialTheme.typography.bodyMedium,

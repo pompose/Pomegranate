@@ -35,14 +35,7 @@ internal fun courseNameText(value: String, custom: String? = null): String =
 
 @Composable
 internal fun studyTitleText(detail: StudyDetailRoute): String =
-    if (listOf(
-            "plan:",
-            "timetable:",
-            "select:",
-            "selected:",
-            "selected-table:"
-        ).any { detail.id.startsWith(it) }
-    ) courseNameText(detail.title)
+    if (detail.id.startsWith("plan:") || detail.id.startsWith("timetable:")) courseNameText(detail.title)
     else detail.title
 
 internal val classroomFieldLabels =

@@ -33,7 +33,6 @@ import com.chow.pomegranate.favorite_failed
 import com.chow.pomegranate.favorites
 import com.chow.pomegranate.i18n.LocalAppLanguage
 import com.chow.pomegranate.i18n.academicError
-import com.chow.pomegranate.original_classroom
 import com.chow.pomegranate.remove_named_item
 import com.chow.pomegranate.repository.CourseSelectionWorkspace
 import com.chow.pomegranate.service.academic.affairs.model.CourseSelectCategory
@@ -86,7 +85,7 @@ internal fun CourseSelectionDetail(route: AdaptiveStudyDetailRoute) {
                         FilterChip(
                             selected = index == position,
                             onClick = { index = position },
-                            label = { Text(courseNameText(course.title)) },
+                            label = { Text(course.title) },
                         )
                     }
                 }
@@ -101,7 +100,7 @@ internal fun CourseSelectionDetail(route: AdaptiveStudyDetailRoute) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                courseNameText(detail.title), Modifier.semantics { heading() },
+                                detail.title, Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.headlineSmall,
                             )
                             CourseSummary(detail)
@@ -269,17 +268,10 @@ private fun CourseLocation(room: String?, campusLabel: String?) {
         Text(campusText.orEmpty())
         return
     }
-    val display = classroomText(room)
     SelectionContainer {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            CampusMapLocationText(
-                text = listOfNotNull(campusText, display).joinToString(" · "),
-                location = room, campus = campus, style = MaterialTheme.typography.titleMedium,
-            )
-            if (display != room) Text(
-                stringResource(Res.string.original_classroom, room),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
+        CampusMapLocationText(
+            text = listOfNotNull(campusText, room).joinToString(" · "),
+            location = room, campus = campus, style = MaterialTheme.typography.titleMedium,
+        )
     }
 }

@@ -438,7 +438,8 @@ internal fun StudyFieldValue(field: StudyField, modifier: Modifier = Modifier) {
         modifier,
         field.originalValue ?: field.value,
         stringResource(Res.string.study_schedule_label),
-        schedule = true
+        schedule = true,
+        applyReplacements = field.applyReplacements
     )
     else if (field.isClassroomLocation) ClassroomDetailValue(
         field.value, modifier, field.originalValue ?: field.value, studyLabel(field.label),

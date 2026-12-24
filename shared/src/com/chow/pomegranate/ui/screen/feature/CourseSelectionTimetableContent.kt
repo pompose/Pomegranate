@@ -126,6 +126,8 @@ internal fun CourseSelectionTimetableContent(
                                         wide = wide,
                                         selected = selected == id,
                                         compactWeek = !wide,
+                                        nameOverride = first.title,
+                                        classroomOverride = first.supporting,
                                         count = entries.size,
                                         colorOverride = courseColors[first.title],
                                         onClick = {
@@ -180,6 +182,6 @@ internal fun SelectionTimetableEntry.selectionDetail(
 ): StudyDetailRoute {
     val detail = course?.record()?.detail
     if (detail != null) return detail.copy(action = ownerKey?.let { detail.action?.copy(ownerKey = it) })
-    val schedule = StudyField(scheduleLabel, text, classroomSchedule = true)
+    val schedule = StudyField(scheduleLabel, text, classroomSchedule = true, applyReplacements = false)
     return StudyDetailRoute(fallbackId, title, summary, sections = listOf(StudySection("", listOf(schedule))))
 }

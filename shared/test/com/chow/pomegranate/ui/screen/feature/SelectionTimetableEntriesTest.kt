@@ -73,6 +73,7 @@ class SelectionTimetableEntriesTest {
         val detail = entry.selectionDetail("selected-table:1", "星期一", "课程安排", "round")
         assertTrue(detail.isSelectionCourse)
         assertTrue(detail.sections.single().fields.single().classroomSchedule)
+        assertFalse(detail.sections.single().fields.single().applyReplacements)
         assertNull(detail.action)
         assertFalse(StudyDetailRoute("plan:1", "高数").isSelectionCourse)
         assertFalse(StudyDetailRoute("extracurricular:1", "活动").isSelectionCourse)

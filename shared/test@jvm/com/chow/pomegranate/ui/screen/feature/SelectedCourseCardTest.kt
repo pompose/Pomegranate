@@ -3,14 +3,22 @@ package com.chow.pomegranate.ui.screen.feature
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.use
 import com.chow.pomegranate.i18n.AppLanguage
 import com.chow.pomegranate.i18n.ProvideAppLanguage
+import com.chow.pomegranate.repository.ClassroomReplacementRule
+import com.chow.pomegranate.repository.ClassroomReplacements
+import com.chow.pomegranate.repository.NameReplacementTarget
 import com.chow.pomegranate.service.academic.affairs.model.SelectedCourse
 import com.chow.pomegranate.service.academic.affairs.model.SelectableCourse
+import com.chow.pomegranate.ui.component.LocalClassroomReplacements
+import com.chow.pomegranate.ui.component.LocalCourseNameReplacements
+import com.chow.pomegranate.ui.component.StudyDetailRoute
+import com.chow.pomegranate.ui.component.studyTitleText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -22,6 +30,29 @@ class SelectedCourseCardTest {
         "1-16双周 星期三 7-8节\n1-10周 星期三 3-4节\n11-16周 星期三 3-4节",
         "二教(SJ2)418\n同心楼405-计算机专业实验室",
     )
+
+    @Test
+    fun selectionKeepsOriginalNamesWhenTimetableReplacementsAreEnabled() {
+        val rules = listOf(
+            ClassroomReplacementRule("1", "二教", "B"),
+            ClassroomReplacementRule("2", course.name, "计量", target = NameReplacementTarget.Course),
+        )
+        var titles = emptyList<String>()
+        var lines = emptyList<String>()
+        ImageComposeScene(230, 500) {
+            CompositionLocalProvider(
+                LocalClassroomReplacements provides ClassroomReplacements(rules),
+                LocalCourseNameReplacements provides ClassroomReplacements(rules, NameReplacementTarget.Course),
+            ) {
+                titles = listOf("select", "selected", "selected-table", "timetable").map {
+                    studyTitleText(StudyDetailRoute("$it:1", course.name))
+                }
+                lines = courseCardLines("", "", "二教(SJ2)418")
+            }
+        }.use { it.render().close() }
+        assertEquals(listOf(course.name, course.name, course.name, "计量"), titles)
+        assertEquals(listOf("二教(SJ2)418"), lines)
+    }
 
     private fun measure(
         item: SelectedCourse, width: Int = 230, schedules: List<SelectableCourse.ClassSchedule>? = null,
@@ -51,11 +82,11 @@ class SelectedCourseCardTest {
             "1-16双周 星期三 7-8节",
             "1-10周 星期三 3-4节",
             "11-16周 星期三 3-4节",
-            "二教418、同心楼405",
+            "二教(SJ2)418、同心楼405-计算机专业实验室",
         ), lines)
         val single = course.copy(id = "班级", timeString = "1-16周 星期四 3-4节", classroom = "二教(SJ2)405")
         val (singleLines, singleHeight) = measure(single)
-        assertEquals(listOf("张老师,杨老师", "1-16周 星期四 3-4节 · 二教405"), singleLines)
+        assertEquals(listOf("张老师,杨老师", "1-16周 星期四 3-4节 · 二教(SJ2)405"), singleLines)
         assertTrue(height > singleHeight)
         assertEquals(course.timeString, lines.subList(1, 4).joinToString("\n"))
         assertEquals(lines, measure(course, 155).first)
@@ -85,7 +116,7 @@ class SelectedCourseCardTest {
         val rooms = "二教(SJ2)501<br/>二教(SJ2)503"
         val time = "1-16单周 星期二 3-4节<br>1-16周 星期一 5-6节"
         val item = course.copy(teacher = "李老师", timeString = time, classroom = rooms)
-        val expected = listOf("李老师", "1-16单周 星期二 3-4节 · 二教501", "1-16周 星期一 5-6节 · 二教503")
+        val expected = listOf("李老师", "1-16单周 星期二 3-4节 · 二教(SJ2)501", "1-16周 星期一 5-6节 · 二教(SJ2)503")
         assertEquals(expected, measure(item).first)
         assertEquals(expected, measure(item.copy(timeString = null, classroom = null), schedules = listOf(
             SelectableCourse.ClassSchedule(emptyList(), "1-16单周", 2, "3-4", "二教(SJ2)501"),

@@ -1133,7 +1133,7 @@ private fun SelectionCourseCard(
                 },
             )
         }
-        val title = courseNameText(record.title)
+        val title = record.title
         val titleStyle = MaterialTheme.typography.titleMedium
         val measurer = rememberTextMeasurer(cacheSize = 2)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -1245,8 +1245,6 @@ internal fun courseCardLines(
     schedules: List<SelectableCourse.ClassSchedule>? = null,
 ): List<String> {
     val separator = if (LocalAppLanguage.current == AppLanguage.English) ", " else "、"
-    val replacements = LocalClassroomReplacements.current
-    fun compact(room: String) = replacements.formatForTimetable(room, ::compactTimetableClassroom).replace("\n", "")
     val raw = remember(schedule) { schedule.courseLines().lines().map(String::trim).filter(String::isNotBlank) }
     val fallback = schedules.orEmpty().takeIf { raw.isEmpty() }.orEmpty()
     val times = if (fallback.isEmpty()) raw.map { courseTimeText(it) } else fallback.map { item ->
@@ -1264,8 +1262,8 @@ internal fun courseCardLines(
         raw.all { it.isSingleMeetingLine() }
     return buildList {
         if (teacher.isNotBlank()) add(teacher)
-        times.forEachIndexed { index, time -> add(if (paired) "$time · ${compact(rooms[index])}" else time) }
-        if (!paired && locations.isNotEmpty()) add(locations.joinToString(separator) { compact(it) })
+        times.forEachIndexed { index, time -> add(if (paired) "$time · ${rooms[index]}" else time) }
+        if (!paired && locations.isNotEmpty()) add(locations.joinToString(separator))
     }
 }
 
@@ -1530,10 +1528,10 @@ internal fun CourseOperationDialog(route: CourseOperationRoute) {
             val fields = item.detail.sections.flatMap { it.fields }
             val room = fields.firstOrNull { it.label == "教室" }?.value?.takeUnless { it == "&nbsp;" }
             CourseRemovalCard(
-                name = courseNameText(item.name),
+                name = item.name,
                 schedule = fields.firstOrNull { it.label == "上课时间" }?.value,
                 teacher = if (item.detail.action == null) item.detail.summary else item.teacher,
-                room = room?.let { classroomText(it) },
+                room = room,
                 credits = item.detail.action?.let { credit(item.credits) },
             )
         }

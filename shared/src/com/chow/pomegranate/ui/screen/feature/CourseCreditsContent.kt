@@ -225,7 +225,7 @@ private fun CourseDropRow(log: CourseDropLog, selected: Boolean, open: () -> Uni
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(courseNameText(log.courseName), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text(log.courseName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 log.dropTime.replace('T', ' ').substringAfter(' ', "").trim().take(5)
                     .takeIf(String::isNotBlank)?.let {
                         Text(it, style = MaterialTheme.typography.labelLarge, color = colors.primary)
