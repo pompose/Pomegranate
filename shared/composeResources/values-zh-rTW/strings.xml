@@ -519,7 +519,6 @@
     <string name="academic_alert_yellow">黃色預警</string>
     <string name="academic_and_second_classroom">教務系統 · 第二課堂</string>
     <string name="academic_calendar_unavailable">暫時無法讀取教學週曆，請重新整理重試。</string>
-    <string name="favorite_pending_match">待核對本輪課程</string>
     <string name="actual_value">實際值：%1$s</string>
     <string name="add_replacement_rule">新增替換規則</string>
     <string name="add_rule">新增規則</string>

@@ -45,7 +45,6 @@ import kotlin.time.Clock
 data class FavoriteCourse(
     val course: SelectableCourse,
     val category: String,
-    val needsMatch: Boolean = false,
 ) {
     val key get() = "$category:${course.id}"
     internal fun withoutSelection() = if (!course.isSelected) this else copy(course = course.copy(isSelected = false))
@@ -166,7 +165,6 @@ class CourseSelectionWorkspace(
             term, entrance.id, entrance.name, entrance.endTime.toString()
         )
         val (sameTerm, otherTerms) = readScopes(owner).partition { it.semester == term }
-        val previous = sameTerm.find { it.key == scope.key }
         val saved = readFavorites(scope.key)
         val oldRounds = sameTerm.filterNot { it.key == scope.key || it.key == key }
         val currentRound = readFavorites(key)
@@ -176,10 +174,11 @@ class CourseSelectionWorkspace(
         val favorites = buildList {
             // 旧版每轮一份，优先保留本轮记录。
             addAll(currentRound)
-            addAll(saved.map { if (previous?.roundId == entrance.id) it else it.copy(needsMatch = true) })
+            // 同学期直接沿用教学班 ID，已选状态由本轮数据提供。
+            addAll(saved)
             addAll(matching)
             for (old in oldRounds.asReversed()) {
-                addAll(readFavorites(old.key).map { it.copy(needsMatch = true) })
+                addAll(readFavorites(old.key))
             }
         }.distinctBy { it.key }
         if (saved != favorites) preferences.set(preferenceKey(scope.key), json.encodeToString(favorites))
@@ -283,45 +282,10 @@ class CourseSelectionWorkspace(
         state.update { if (it.key == current.key) it.copy(favorites = next) else it }
     }
 
-    /** 仅查询上轮遗留的收藏，单个分类不可用不影响其他分类或选课入口。 */
-    internal suspend fun reconcileFavorites() {
-        val snapshot = state.value
-        if (snapshot.expired) return
-        val groups = snapshot.favorites.filter { it.needsMatch }.groupBy {
-            val category = CourseSelectCategory.valueOf(it.category)
-            val local = category == CourseSelectCategory.Basic || category == CourseSelectCategory.Optional
-            category to if (local) "" else it.course.name
-        }
-        for ((group, targets) in groups) {
-            val (category, query) = group
-            runSuspendCatching {
-                val found = mutableMapOf<String, SelectableCourse>()
-                var page = 0
-                while (true) {
-                    if (state.value.key != snapshot.key || activeIdentity != identity()) return
-                    val result = courses.searchPage(query, category, page)
-                    val before = found.size
-                    result.items.forEach { found[it.id] = it }
-                    if (!result.hasNextPage(page)) {
-                        refreshFavorites(category, found.values, snapshot.key, targets)
-                        break
-                    }
-                    // 服务端重复返回同一页时，不能据此认定改号的教学班唯一。
-                    if (found.size == before || targets.all { it.course.id in found }) {
-                        refreshFavorites(category, found.values, snapshot.key)
-                        break
-                    }
-                    page++
-                }
-            }
-        }
-    }
-
     internal suspend fun refreshFavorites(
         category: CourseSelectCategory,
         items: Collection<SelectableCourse>,
         ownerKey: String,
-        completeTargets: List<FavoriteCourse> = emptyList(),
     ) = storage.withLock {
         val current = state.value
         if (current.key != ownerKey || activeIdentity != identity() || current.favorites.isEmpty()) return@withLock
@@ -330,10 +294,7 @@ class CourseSelectionWorkspace(
         val next = current.favorites.map { favorite ->
             if (favorite.category != category.name) return@map favorite
             val old = favorite.course
-            val exact = fresh[old.id]?.takeIf { it.courseId == old.courseId }
-            val match = exact ?: if (favorite in completeTargets) {
-                fresh.values.singleOrNull { it.sameTeachingClass(old) }
-            } else null
+            val match = fresh[old.id]?.takeIf { it.courseId == old.courseId }
             if (match == null) favorite else FavoriteCourse(match, favorite.category)
         }.distinctBy { it.key }
         saveFavorites(current, next)
@@ -522,13 +483,6 @@ private fun CourseWorkspaceState.recordResult(
         },
     )
 }
-
-// 教学班改号时，仅接受同一分类完整结果中唯一、且课程和授课安排都一致的班级。
-private fun SelectableCourse.sameTeachingClass(old: SelectableCourse): Boolean =
-    courseId.isNotBlank() && courseId == old.courseId && name == old.name &&
-        teacher.isNotBlank() && teacher == old.teacher && campusId == old.campusId &&
-        schedule.isNotBlank() && schedule == old.schedule && courseSequence == old.courseSequence &&
-        (old.teacherIds.isNullOrBlank() || teacherIds == old.teacherIds)
 
 internal fun validatePriorities(
     items: List<CourseCartItem>,

@@ -562,7 +562,6 @@
     <string name="academic_alert_yellow">黄色预警</string>
     <string name="academic_and_second_classroom">教务系统 · 第二课堂</string>
     <string name="academic_calendar_unavailable">暂时无法读取教学周历，请刷新重试。</string>
-    <string name="favorite_pending_match">待核对本轮课程</string>
     <string name="actual_value">实际值：%1$s</string>
     <string name="add_replacement_rule">添加替换规则</string>
     <string name="add_rule">添加规则</string>

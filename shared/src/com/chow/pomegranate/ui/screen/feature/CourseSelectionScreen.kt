@@ -78,7 +78,6 @@ import com.chow.pomegranate.selected_course_slot
 import com.chow.pomegranate.selected_course_weeks
 import com.chow.pomegranate.dropping_courses
 import com.chow.pomegranate.elective_courses
-import com.chow.pomegranate.favorite_pending_match
 import com.chow.pomegranate.favorite_register_all
 import com.chow.pomegranate.favorite_drop_all
 import com.chow.pomegranate.favorite_set_preferences
@@ -881,7 +880,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                                     }
                                                     val target = favorite?.takeUnless { work.expired }?.let {
                                                         CourseFavoriteTarget(
-                                                            work.key, it.course, CourseSelectCategory.valueOf(it.category), it.needsMatch
+                                                            work.key, it.course, CourseSelectCategory.valueOf(it.category)
                                                         )
                                                     }
                                                     backStack.openAdaptiveStudyDetail(record.detail, favoriteTarget = target)
@@ -1064,7 +1063,6 @@ internal fun CourseInstructionsSheet(route: CourseInstructionsRoute) {
 @Composable
 internal fun courseStatusText(status: String): String =
     if (status.startsWith("余 ")) stringResource(Res.string.quota_remaining, status.removePrefix("余 "))
-    else if (status == "待核对本轮课程") stringResource(Res.string.favorite_pending_match)
     else studyLabel(status)
 
 @Composable
@@ -1383,19 +1381,17 @@ internal fun FavoriteListHeader(
 internal fun FavoriteCourse.record(work: CourseWorkspaceState): StudyRecord {
     val selected = work.selectionOverrides[course.id]
         ?: (course.isSelected || course.id in work.selectedIds || "${course.courseId}:${course.id}" in work.submittedPreferences)
-    return course.copy(isSelected = !needsMatch && selected)
-        .record(CourseSelectCategory.valueOf(category), work.preferenceMode, needsMatch)
+    return course.copy(isSelected = selected)
+        .record(CourseSelectCategory.valueOf(category), work.preferenceMode)
         .inWorkspace(work)
 }
 
 internal fun SelectableCourse.record(
     category: CourseSelectCategory,
     preferenceMode: Boolean = false,
-    needsMatch: Boolean = false,
 ): StudyRecord {
     val key = "select:${category.name}:$id"
     val status = when {
-        needsMatch -> "待核对本轮课程"
         isSelected -> if (preferenceMode) "已提交志愿" else "已选"
         isDeleted -> "暂未开放"
         remaining <= 0 -> "名额已满"
@@ -1429,7 +1425,7 @@ internal fun SelectableCourse.record(
                 )
             ),
             // sfkfxk 的含义随轮次可能不同。它和余量都不作为提交条件，最终以教务系统响应为准。
-            action = if (!needsMatch && (isSelected || !isDeleted)) StudyAction(
+            action = if (isSelected || !isDeleted) StudyAction(
                 id,
                 name,
                 category.name,

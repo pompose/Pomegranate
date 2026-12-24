@@ -120,7 +120,6 @@ class CourseSelectionViewModel(
     fun consumeOperationNotice() = repository.consumeOperationNotice()
     private var entryRequest: Job? = null
     private var openingSignal: CompletableDeferred<Unit>? = null
-    private var favoritesRequest: Job? = null
     private var searchRequest: Job? = null
     private var creditsRequest: Job? = null
     private var selectedRequest: Job? = null
@@ -191,7 +190,6 @@ class CourseSelectionViewModel(
     }
 
     private fun cancelQueries() {
-        favoritesRequest?.cancel()
         searchRequest?.cancel()
         creditsRequest?.cancel()
         selectedRequest?.cancel()
@@ -316,7 +314,6 @@ class CourseSelectionViewModel(
                 search(effective.query)
                 loadSelected()
                 loadCredits()
-                favoritesRequest = viewModelScope.launch { workspace.reconcileFavorites() }
                 if (previous?.logs != null || previous?.loadingLogs == true || previous?.logError != null) loadLogs()
                 val account = session.localAccount.first()
                 if (previous?.loadingTimetable == true || previous?.timetable != null || previous?.timetableError != null ||

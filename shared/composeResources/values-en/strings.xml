@@ -519,7 +519,6 @@
     <string name="academic_alert_yellow">Yellow alert</string>
     <string name="academic_and_second_classroom">Academic Affairs · Second Classroom</string>
     <string name="academic_calendar_unavailable">Couldn’t load the academic calendar. Refresh to try again.</string>
-    <string name="favorite_pending_match">Pending verification</string>
     <string name="actual_value">Actual: %1$s</string>
     <string name="add_replacement_rule">Add replacement rule</string>
     <string name="add_rule">Add rule</string>

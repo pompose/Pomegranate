@@ -54,7 +54,6 @@ data class CourseFavoriteTarget(
     val ownerKey: String,
     val course: SelectableCourse,
     val category: CourseSelectCategory,
-    val needsMatch: Boolean = false,
 )
 
 internal val StudyDetailRoute.isSelectionCourse: Boolean
@@ -136,8 +135,7 @@ private fun CourseFavoriteButton(target: CourseFavoriteTarget) {
     val checked = work.favorites.any { it.course.id == target.course.id && it.category == target.category.name }
     IconToggleButton(
         checked = checked,
-        enabled = !work.running && !work.expired && work.key.isNotEmpty() && work.key == target.ownerKey &&
-            (!target.needsMatch || checked),
+        enabled = !work.running && !work.expired && work.key.isNotEmpty() && work.key == target.ownerKey,
         onCheckedChange = {
             scope.launch {
                 try {
