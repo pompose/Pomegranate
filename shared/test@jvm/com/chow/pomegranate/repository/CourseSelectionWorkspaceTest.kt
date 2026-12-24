@@ -27,6 +27,72 @@ import kotlin.test.*
 
 class CourseSelectionWorkspaceTest {
     @Test
+    fun demoAddsTwoSectionsOnceAndRespectsRemovalAndRealAccounts() = runBlocking {
+        workspaceFixture { f ->
+            val category = CourseSelectCategory.General
+            val w = f.workspace
+            val existing = f.available.first()
+            w.toggleFavorite(existing, category.name)
+            w.refreshFavorites(category, f.available, w.state.value.key)
+            val favorites = w.state.value.favorites
+            assertTrue(favorites.any { it.course.id == existing.id })
+            val pair = favorites.requestGroups().values.single()
+            assertEquals(2, pair.size)
+            assertEquals(2, pair.map { it.course.teacher }.distinct().size)
+            val conflicts = FavoriteConflicts(requireNotNull(f.overview.selectedCourses))
+            assertTrue(pair.all { conflicts.resolve(it.course).conflictDescription == null })
+            val removed = pair.first().course
+            w.toggleFavorite(removed, category.name)
+            val reopened = f.newWorkspace()
+            reopened.activate(f.overview)
+            reopened.refreshFavorites(category, f.available, reopened.state.value.key)
+            assertFalse(reopened.state.value.favorites.any { it.course.id == removed.id })
+            f.mode.setEnabled(false)
+            w.activate(f.overview)
+            w.refreshFavorites(category, f.available, w.state.value.key)
+            assertTrue(w.state.value.favorites.isEmpty())
+        }
+    }
+
+    @Test
+    fun requestOrderSurvivesRefreshAndRestartAndWaitsAfterSuccessAndFailure() = runBlocking {
+        workspaceFixture { f ->
+            val category = CourseSelectCategory.General
+            val courses = listOf("a", "b", "c", "d", "x", "y").map {
+                f.available.first().copy(id = it, courseId = if (it in listOf("x", "y")) "B" else "A", semesterId = null)
+            }
+            val w = f.workspace
+            courses.forEach { w.toggleFavorite(it, category.name) }
+            val order = listOf("d", "b", "a", "c")
+            w.saveRequestOrders(w.state.value.key, mapOf("A" to order))
+            w.refreshFavorites(category, courses.map { it.copy(remaining = 5) }, w.state.value.key)
+            val restored = f.newWorkspace()
+            restored.activate(f.overview)
+            val release = CompletableDeferred<Unit>()
+            val finished = mutableListOf<String>()
+            f.select = { id, _, _ ->
+                release.await()
+                yield()
+                finished.add(id)
+                CourseOperateResult(id != "b")
+            }
+            val batch = async { restored.submit(courses.map(f::item), false) }
+            withTimeout(5_000) {
+                while (f.selectCalls.size < 3) yield()
+                assertEquals(setOf("d", "x", "y"), f.selectCalls.map { it.first }.toSet())
+                release.complete(Unit)
+                val report = assertNotNull(batch.await())
+                assertEquals(5, report.successCount)
+                assertEquals(courses.map { it.id }, report.results.map { it.item.id })
+            }
+            assertEquals(order, finished.filter { it in order })
+            assertTrue(f.selectCalls.all { it.third == null })
+            restored.saveRequestOrders(restored.state.value.key, emptyMap())
+            assertTrue(restored.state.value.favorites.all { it.requestRank == null })
+        }
+    }
+
+    @Test
     fun favoriteConflictsFollowSelectedMeetingsAndSearchWithoutChangingSavedCourses() = runBlocking {
         workspaceFixture { f ->
             val w = f.workspace

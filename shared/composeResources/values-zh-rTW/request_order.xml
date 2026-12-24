@@ -1,0 +1,9 @@
+<resources>
+    <string name="request_order">選課順序</string>
+    <string name="request_order_hint">開啟後，長按拖動排序。按順序逐個提交，成功或失敗都會繼續。</string>
+    <string name="request_serial">按順序請求</string>
+    <string name="request_parallel">同時請求</string>
+    <string name="request_up">上移</string>
+    <string name="request_down">下移</string>
+    <string name="request_save_error">儲存失敗，請重試</string>
+</resources>

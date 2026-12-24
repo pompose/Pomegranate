@@ -1,0 +1,9 @@
+<resources>
+    <string name="request_order">Registration order</string>
+    <string name="request_order_hint">Turn on ordering, then hold and drag to reorder. Each request waits for the previous one to succeed or fail.</string>
+    <string name="request_serial">One at a time</string>
+    <string name="request_parallel">In parallel</string>
+    <string name="request_up">Move up</string>
+    <string name="request_down">Move down</string>
+    <string name="request_save_error">Could not save. Try again.</string>
+</resources>

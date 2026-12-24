@@ -142,6 +142,7 @@ import com.chow.pomegranate.ui.screen.feature.CampusCalendarRoute
 import com.chow.pomegranate.ui.screen.feature.CourseBasketRoute
 import com.chow.pomegranate.ui.screen.feature.CourseFiltersRoute
 import com.chow.pomegranate.ui.screen.feature.CourseInstructionsRoute
+import com.chow.pomegranate.ui.screen.feature.CourseRequestOrderRoute
 import com.chow.pomegranate.ui.screen.feature.CourseOperationRoute
 import com.chow.pomegranate.ui.screen.feature.CourseSelectionRoute
 import com.chow.pomegranate.ui.screen.feature.CourseTimetableRoute
@@ -312,6 +313,7 @@ internal val savedStateConfiguration = SavedStateConfiguration {
             subclass(CourseSelectionRoute::class)
             subclass(CourseOperationRoute::class)
             subclass(CourseBasketRoute::class)
+            subclass(CourseRequestOrderRoute::class)
             subclass(CourseInstructionsRoute::class)
             subclass(ExtracurricularRoute::class)
             subclass(TeachersRoute::class)
@@ -424,7 +426,7 @@ fun App(
             // 离线页面继续显示已保存记录，登录入口由页面在需要时提供。
             LaunchedEffect(sessionState, demoEnabled) {
                 val handlesLoginLocally = when (val destination = backStack.lastOrNull()) {
-                    CourseSelectionRoute -> true
+                    CourseSelectionRoute, is CourseRequestOrderRoute -> true
                     MainRoute, AcademicAlertRoute, ExamRoute, is ExamDetailRoute, is ExamOverlay, TranscriptRoute,
                     ElectricityRoute, MeterSubscriptionsRoute, is MeterSettingsRoute, is ElectricityOverlay,
                     is TranscriptDetailRoute, is AdaptiveStudyDetailRoute,

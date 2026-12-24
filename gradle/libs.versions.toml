@@ -32,6 +32,7 @@ adaptive = "1.4.0-alpha01"
 cloudy = "1.0.0-alpha01"
 coil3 = "3.7.0"
 compose-shimmer = "1.5.0"
+reorderable = "3.1.0"
 liquid = "1.1.1"
 material-icons = "1.7.3"
 materialKolor = "5.0.1"
@@ -102,6 +103,7 @@ adaptive-navigation3 = { module = "org.jetbrains.compose.material3.adaptive:adap
 cloudy = { module = "com.github.skydoves:cloudy", version.ref = "cloudy" }
 coil3-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil3" }
 coil3-network-ktor3 = { module = "io.coil-kt.coil3:coil-network-ktor3", version.ref = "coil3" }
+reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 compose-shimmer = { module = "com.valentinilk.shimmer:compose-shimmer", version.ref = "compose-shimmer" }
 liquid = { module = "io.github.fletchmckee.liquid:liquid", version.ref = "liquid" }
 material-icons-core = { module = "org.jetbrains.compose.material:material-icons-core", version.ref = "material-icons" }

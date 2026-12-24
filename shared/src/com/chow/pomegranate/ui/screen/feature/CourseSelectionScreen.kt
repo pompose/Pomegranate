@@ -161,6 +161,8 @@ data class CourseOperationRoute(
 @Serializable
 data class CourseInstructionsRoute(val section: StudySection) : NavKey
 
+private val CourseSearchTopPadding = 12.dp
+
 private enum class CourseSelectionTab(val label: StringResource) {
     Favorites(Res.string.favorites), Select(Res.string.select_course), Selected(Res.string.selected_courses),
     Timetable(Res.string.timetable), Credits(Res.string.credits), DropLogs(Res.string.course_drop_history)
@@ -418,7 +420,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
             stringResource(Res.string.course_search_hint),
         )
         if (!isSelecting) FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).selectableGroup(),
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
         ) {
             for (filter in FavoriteFilter.entries) {
@@ -493,11 +495,16 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                             )
                         }
                     } else if (!isSelecting) {
-                        if (tab == CourseSelectionTab.Favorites) IconButton(
-                            enabled = batchItems.isNotEmpty() && !work.running && !refreshing,
-                            onClick = { beginSelection() },
-                        ) {
-                            Icon(Icons.Rounded.Checklist, stringResource(Res.string.select_multiple_courses))
+                        if (tab == CourseSelectionTab.Favorites) {
+                            if (!work.expired && activeFilter != FavoriteFilter.Drop) {
+                                RequestOrderAction(work) { backStack.add(CourseRequestOrderRoute(work.key)) }
+                            }
+                            IconButton(
+                                enabled = batchItems.isNotEmpty() && !work.running && !refreshing,
+                                onClick = { beginSelection() },
+                            ) {
+                                Icon(Icons.Rounded.Checklist, stringResource(Res.string.select_multiple_courses))
+                            }
                         }
                         if (tab == CourseSelectionTab.Selected && !narrowAppBar) TextButton(
                             enabled = batchItems.isNotEmpty() && !work.running && !refreshing,
@@ -573,7 +580,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                         }
                         if (tab == CourseSelectionTab.Select) {
                             Column(
-                                Modifier.padding(top = 10.dp)
+                                Modifier.padding(top = CourseSearchTopPadding)
                             ) {
                                 Row(
                                     Modifier.padding(horizontal = 16.dp),
@@ -646,7 +653,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                 val columns = cardWidths(available, gap, minCardWidth.roundToPx())
                                 (columns.sum() + gap * (columns.size - 1)).toDp()
                             }
-                            Column(Modifier.align(Alignment.CenterHorizontally).width(width).padding(top = 12.dp)) {
+                            Column(Modifier.align(Alignment.CenterHorizontally).width(width).padding(top = CourseSearchTopPadding)) {
                                 favoriteControls()
                             }
                         }
@@ -654,7 +661,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                             selectedQuery,
                             { selectedQuery = it; selectedGridState.requestScrollToItem(0) },
                             stringResource(Res.string.course_search_hint),
-                            Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)
+                            Modifier.padding(start = 16.dp, end = 16.dp, top = CourseSearchTopPadding, bottom = 8.dp)
                         )
                         if (tab == CourseSelectionTab.DropLogs) StudySearch(
                             logQuery,
@@ -665,7 +672,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                 if (detail?.id?.startsWith("course-drop:") == true) backStack.removeLastOrNull()
                             },
                             stringResource(Res.string.course_search_hint),
-                            Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)
+                            Modifier.padding(start = 16.dp, end = 16.dp, top = CourseSearchTopPadding, bottom = 8.dp)
                         )
                     }
                 },
@@ -820,7 +827,12 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                         contentPadding = PaddingValues(
                                             start = 16.dp,
                                             end = 16.dp,
-                                            top = ToolbarContentSpacing,
+                                            top = when {
+                                                tab != CourseSelectionTab.Favorites -> ToolbarContentSpacing
+                                                scrollControls -> CourseSearchTopPadding
+                                                !isSelecting && records.isNotEmpty() -> 0.dp
+                                                else -> ToolbarContentSpacing
+                                            },
                                             bottom = 16.dp + padding.calculateBottomPadding()
                                         ),
                                         verticalItemSpacing = 8.dp,
@@ -1381,6 +1393,7 @@ internal fun FavoriteListHeader(
                 for (drop in listOf(false, true)) {
                     if (filter.drop != null && filter.drop != drop) continue
                     val items = rows.batchCourses(drop)
+                    if (items.isEmpty()) continue
                     val countLabel = stringResource(Res.string.course_count, items.size)
                     val label = when {
                         drop -> Res.string.favorite_drop_all
@@ -1388,7 +1401,7 @@ internal fun FavoriteListHeader(
                         else -> Res.string.favorite_register_all
                     }
                     TextButton(
-                        enabled = enabled && !work.running && items.isNotEmpty(),
+                        enabled = enabled && !work.running,
                         onClick = { onSubmit(items, drop, countLabel) },
                         contentPadding = PaddingValues(horizontal = 5.dp, vertical = 8.dp),
                         colors = ButtonDefaults.textButtonColors(

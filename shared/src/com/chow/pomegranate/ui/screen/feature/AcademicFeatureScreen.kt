@@ -142,6 +142,9 @@ fun EntryProviderScope<NavKey>.academicFeatureEntries() {
             it
         )
     }
+    entry<CourseRequestOrderRoute>(metadata = BottomSheetSceneStrategy.bottomSheet()) {
+        CourseRequestOrderSheet(it)
+    }
     entry<CourseFiltersRoute>(metadata = BottomSheetSceneStrategy.bottomSheet()) {
         CourseFiltersSheet(
             it

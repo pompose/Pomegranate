@@ -20,6 +20,7 @@ class MockAcademicAffairs(
 ) : AcademicAffairs by delayedMock(responseDelayMillis, courseTimetableDelayMillis) {
     companion object {
         const val USER_ID = "演示账号"
+        internal const val ORDER_SAMPLE_CODE = "DEMO-demo-select-3"
     }
 }
 
@@ -518,10 +519,19 @@ private class InMemoryAcademicAffairs : AcademicAffairs {
                 "音乐鉴赏",
                 "周明",
                 DayOfWeek.FRIDAY,
-                7,
+                3,
                 CourseSelectCategory.General,
                 classroom = "笃行楼217",
             ),
+            selectable(
+                "demo-select-4",
+                "音乐鉴赏",
+                "陈思雨",
+                DayOfWeek.WEDNESDAY,
+                7,
+                CourseSelectCategory.General,
+                classroom = "励学楼302",
+            ).copy(courseId = MockAcademicAffairs.ORDER_SAMPLE_CODE, courseMasterId = "demo-select-3"),
         ) + CourseSelectCategory.entries.flatMap { category ->
             demoCourseNames.take(48).mapIndexed { index, name ->
                 val campus = if (index % 3 == 0) Campus.Canton else Campus.Foshan

@@ -19,15 +19,13 @@ import com.chow.pomegranate.i18n.AcademicInputException
 import com.chow.pomegranate.i18n.AcademicStateException
 import com.chow.pomegranate.i18n.checkAcademicState
 import com.chow.pomegranate.i18n.loginMessageResource
+import com.chow.pomegranate.service.academic.affairs.demo.MockAcademicAffairs
 import com.chow.pomegranate.service.academic.affairs.model.*
 import com.chow.pomegranate.session.SessionManager
 import com.chow.pomegranate.ui.component.StudyDetailRoute
 import com.chow.pomegranate.utils.campusZone
 import com.chow.pomegranate.utils.runSuspendCatching
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -45,6 +43,7 @@ import kotlin.time.Clock
 data class FavoriteCourse(
     val course: SelectableCourse,
     val category: String,
+    val requestRank: Int? = null,
 ) {
     val key get() = "$category:${course.id}"
     internal fun withoutSelection() = if (!course.isSelected) this else copy(course = course.copy(isSelected = false))
@@ -277,6 +276,20 @@ class CourseSelectionWorkspace(
         saveFavorites(current, next)
     }
 
+    internal suspend fun saveRequestOrders(ownerKey: String, orders: Map<String, List<String>>) =
+        storage.withLock {
+            val current = state.value
+            checkAcademicState(
+                current.key == ownerKey && activeIdentity == identity() && !current.running,
+                Res.string.course_list_reload,
+            )
+            saveFavorites(current, current.favorites.map { favorite ->
+                val order = orders[favorite.course.courseId]
+                val rank = order?.indexOf(favorite.course.id)?.takeIf { it >= 0 }
+                favorite.copy(requestRank = rank)
+            })
+        }
+
     private suspend fun saveFavorites(current: CourseWorkspaceState, next: List<FavoriteCourse>) {
         if (next == current.favorites) return
         // 不把收藏时的已选状态带到下次登录。
@@ -290,16 +303,31 @@ class CourseSelectionWorkspace(
         ownerKey: String,
     ) = storage.withLock {
         val current = state.value
-        if (current.key != ownerKey || activeIdentity != identity() || current.favorites.isEmpty()) return@withLock
-        val fresh = items.filter { it.semesterId.isNullOrBlank() || it.semesterId == current.scope?.semester }
+        if (current.key != ownerKey || activeIdentity != identity()) return@withLock
+        val scope = current.scope ?: return@withLock
+        val demo = mode.enabled.value == true && category == CourseSelectCategory.General
+        if (current.favorites.isEmpty() && !demo) return@withLock
+        val fresh = items.filter { it.semesterId.isNullOrBlank() || it.semesterId == scope.semester }
             .associateBy { it.id }
+        // 复用演示课程目录的首屏结果，每个演示账号每学期仅补一次，取消收藏后不再添加。
+        val sampleKey = "demo_order_sample:${scope.key}"
+        val sample = if (demo) {
+            fresh.values.filter { it.courseId == MockAcademicAffairs.ORDER_SAMPLE_CODE }
+        } else emptyList()
+        val seed = sample.size >= 2 && preferences.get(sampleKey) == null
         val next = current.favorites.map { favorite ->
             if (favorite.category != category.name) return@map favorite
             val old = favorite.course
             val match = fresh[old.id]?.takeIf { it.courseId == old.courseId }
-            if (match == null) favorite else FavoriteCourse(match, favorite.category)
-        }.distinctBy { it.key }
-        saveFavorites(current, next)
+            if (match == null) favorite else favorite.copy(course = match)
+        }
+        if (seed) {
+            val additions = sample.filter { course -> next.none { it.course.id == course.id } }
+            saveFavorites(current, next + additions.map { FavoriteCourse(it, category.name) })
+            preferences.set(sampleKey, "true")
+        } else {
+            saveFavorites(current, next)
+        }
     }
 
     fun showError(message: String?) {
@@ -402,23 +430,20 @@ class CourseSelectionWorkspace(
                     report = null
                 )
             }
-            val results = coroutineScope {
-                unique.map { item ->
-                    async {
-                        val result = if (owner != identity() || state.value.key != snapshot.key ||
-                            snapshot.scope?.isExpired() == true
-                        ) {
-                            CourseItemResult(item, false, fallback = Res.string.course_submission_skipped)
-                        } else {
-                            submitItem(item, drop, preference)
-                        }
-                        state.update { current ->
-                            if (current.key != snapshot.key || owner != identity()) current
-                            else current.recordResult(result, drop, preference)
-                        }
-                        result
-                    }
-                }.awaitAll()
+            val orders = if (drop) emptyMap() else snapshot.favorites.requestGroups().savedOrders()
+            val results = unique.requestInOrder(orders) { item ->
+                val result = if (owner != identity() || state.value.key != snapshot.key ||
+                    snapshot.scope?.isExpired() == true
+                ) {
+                    CourseItemResult(item, false, fallback = Res.string.course_submission_skipped)
+                } else {
+                    submitItem(item, drop, preference)
+                }
+                state.update { current ->
+                    if (current.key != snapshot.key || owner != identity()) current
+                    else current.recordResult(result, drop, preference)
+                }
+                result
             }
             val report = CourseBatchReport(
                 if (drop) CourseBatchOperation.Drop else CourseBatchOperation.Select,

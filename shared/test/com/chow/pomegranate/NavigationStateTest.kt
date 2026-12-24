@@ -28,6 +28,7 @@ import com.chow.pomegranate.service.academic.affairs.model.CourseSelectCategory
 import com.chow.pomegranate.service.academic.affairs.model.Section
 import com.chow.pomegranate.service.foundation.Campus
 import com.chow.pomegranate.ui.screen.feature.CourseInstructionsRoute
+import com.chow.pomegranate.ui.screen.feature.CourseRequestOrderRoute
 import com.chow.pomegranate.ui.screen.login.SecondClassLoginRoute
 import com.chow.pomegranate.ui.screen.login.LoginErrorRoute
 import com.chow.pomegranate.ui.screen.main.me.ThemeColorRoute
@@ -102,6 +103,7 @@ class NavigationStateTest {
             WeekSettingRoute(6),
             TimetableNotesRoute("备注\n详情"),
             TeacherSearchRoute("陈思雨"),
+            CourseRequestOrderRoute("demo:2026-2027-1:round-1"),
             CourseFiltersRoute(
                 CourseSelectCategory.General,
                 CourseSearchFilters("老师", 3, Section.Second, Campus.Foshan)
