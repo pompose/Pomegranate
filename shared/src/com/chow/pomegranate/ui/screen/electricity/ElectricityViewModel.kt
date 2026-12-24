@@ -7,7 +7,9 @@ import com.chow.pomegranate.repository.ElectricityRepository
 import com.chow.pomegranate.repository.ElectricityRoomRepository
 import com.chow.pomegranate.repository.MeterAlertRepository
 import com.chow.pomegranate.service.electricity.*
+import com.chow.pomegranate.utils.campusZone
 import com.chow.pomegranate.utils.runSuspendCatching
+import com.chow.pomegranate.utils.toCampusInstant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -30,7 +32,6 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.atTime
 import kotlinx.datetime.minus
-import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import org.koin.core.annotation.KoinViewModel
 import kotlin.time.Clock
@@ -147,7 +148,7 @@ internal class ElectricityViewModel(
 
     init {
         // 快速返回时，等后台初始化和查询协程退出后再关闭当前页面的客户端。
-        viewModelScope.coroutineContext.job.invokeOnCompletion { queries.close() }
+        val _ = viewModelScope.coroutineContext.job.invokeOnCompletion { queries.close() }
         viewModelScope.launch {
             demoMode.isEnabled()
             demoMode.enabled.filterNotNull().collectLatest { demo -> loadSelection(demo) }
@@ -185,7 +186,7 @@ internal class ElectricityViewModel(
         val current = state.value
         val room = current.room ?: return
         val today = current.today
-        failureEvents.trySend(null)
+        failureEvents.trySend(null).getOrThrow()
         state.value = current.copy(latestLoading = true, latestError = null)
         checkJob = viewModelScope.launch {
             try {
@@ -225,13 +226,13 @@ internal class ElectricityViewModel(
             updatedAtMillis = null,
             yesterday = if (notFound) null else state.value.yesterday,
         )
-        if (!state.value.refreshing) failureEvents.trySend(failure)
+        if (!state.value.refreshing) failureEvents.trySend(failure).getOrThrow()
     }
 
     fun selectTab(tab: ElectricityTab) {
         if (tab == state.value.tab) return
         state.value = state.value.copy(tab = tab)
-        failureEvents.trySend(null)
+        failureEvents.trySend(null).getOrThrow()
         loadUsage()
     }
 
@@ -251,7 +252,7 @@ internal class ElectricityViewModel(
         val page = current.pages[tab]
         if (!force && page != null) return
         usageJobs[tab]?.cancel()
-        failureEvents.trySend(null)
+        failureEvents.trySend(null).getOrThrow()
         state.value = current.withPage(tab, UsagePage(usage = page?.usage, loading = true))
         usageJobs[tab] = viewModelScope.launch {
             val result = runSuspendCatching { queries.usage(room, start, end) }
@@ -260,7 +261,7 @@ internal class ElectricityViewModel(
                 (it as? ElectricityException)?.failure ?: ElectricityFailure.Response
             }
             state.value = state.value.withPage(tab, UsagePage(result.getOrNull() ?: page?.usage, error = error))
-            if (error != null && state.value.tab == tab && !state.value.refreshing) failureEvents.trySend(error)
+            if (error != null && state.value.tab == tab && !state.value.refreshing) failureEvents.trySend(error).getOrThrow()
         }
     }
 
@@ -270,7 +271,7 @@ internal class ElectricityViewModel(
             val next = nextMeterRefresh(now, refreshTime, missingReading = true)
             delay(next - now)
             val today = electricityToday()
-            val firstCheck = next == today.atTime(refreshTime).toInstant(campusZone)
+            val firstCheck = next == today.atTime(refreshTime).toCampusInstant()
             if ((firstCheck || state.value.latest?.date != today) && !alerts.paused(today)) refresh()
         }
     }
@@ -293,7 +294,7 @@ internal class ElectricityViewModel(
                 refreshing = false,
                 updatedAtMillis = if (updated.failure == null) Clock.System.now().toEpochMilliseconds() else null,
             )
-            state.value.failure?.let { failureEvents.trySend(it) }
+            state.value.failure?.let { failureEvents.trySend(it).getOrThrow() }
         }
     }
 }

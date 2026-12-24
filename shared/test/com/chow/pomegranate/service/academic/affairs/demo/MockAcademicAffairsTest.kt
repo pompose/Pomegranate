@@ -4,6 +4,7 @@ import com.chow.pomegranate.service.academic.affairs.model.*
 import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.ui.component.ReaderTableFitLabels
 import com.chow.pomegranate.ui.component.readerHtml
+import com.chow.pomegranate.utils.campusZone
 import com.fleeksoft.ksoup.Ksoup
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -14,7 +15,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.*
 import kotlin.time.Clock
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.DayOfWeek
 import com.chow.pomegranate.ui.screen.main.timetable.TimetableDisplay
@@ -23,7 +23,7 @@ import com.chow.pomegranate.ui.screen.main.timetable.TimetableDisplay
 class MockAcademicAffairsTest {
     @Test
     fun includesACompletedExamForTheEndedFilter() = runTest {
-        val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        val now = Clock.System.now().toLocalDateTime(campusZone)
         val exams = MockAcademicAffairs(0, 0).enrollment.getExamSchedule(Semester.now()).exams
         val completed = exams.single { it.courseId == "DEMO-FINISHED" }
         assertTrue(completed.endTime < now)

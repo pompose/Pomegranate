@@ -28,13 +28,12 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.nonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import kotlin.time.Clock
 import org.jetbrains.compose.resources.StringResource
@@ -547,7 +546,7 @@ class WebVpnSession(
         )
     }
 
-    private suspend fun abandonCancelled() = withContext(NonCancellable) {
+    private suspend fun abandonCancelled() = nonCancellable {
         cookies.clear()
         clearChallenge()
         state.value = state.value.copy(

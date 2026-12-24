@@ -46,7 +46,7 @@ private fun examListPadding() = PaddingValues(bottom = 16.dp + examBottomInset()
 
 @Composable
 internal fun ExamSheet(
-    modifier: Modifier = Modifier.imePadding(),
+    modifier: Modifier = Modifier,
     spacing: Dp = 12.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -344,7 +344,7 @@ internal fun ExamChoiceSheet(
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val list = rememberLazyListState()
-    ExamSheet(spacing = 0.dp) {
+    ExamSheet(Modifier.imePadding(), spacing = 0.dp) {
         Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(local.term.toString(), Modifier.weight(1f), style = type.titleLarge)
             if (draft != table) TextButton(enabled = !busy, onClick = {

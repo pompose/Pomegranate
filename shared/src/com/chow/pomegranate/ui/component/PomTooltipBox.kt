@@ -1,5 +1,6 @@
 package com.chow.pomegranate.ui.component
 
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
@@ -19,6 +20,7 @@ import com.chow.pomegranate.app_name
 /**
  * 工具提示。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PomTooltipBox(
     tooltip: @Composable TooltipScope.() -> Unit,
@@ -48,6 +50,7 @@ fun PomTooltipBox(
 }
 
 @Preview
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PomTooltipBoxPreview() {
     PomegranateExpressiveTheme {

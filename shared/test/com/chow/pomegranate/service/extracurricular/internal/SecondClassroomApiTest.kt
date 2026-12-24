@@ -312,7 +312,7 @@ class SecondClassroomApiTest {
             requested.await()
             api.auth.restore("", "")
             respondToLogin.complete(Unit)
-            pending.await()
+            val _ = pending.await()
             assertFailsWith<SessionExpiredException> { api.achievement.getTranscript() }
         }
     }

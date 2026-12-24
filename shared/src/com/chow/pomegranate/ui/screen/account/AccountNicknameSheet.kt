@@ -2,6 +2,8 @@ package com.chow.pomegranate.ui.screen.account
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.maxLengthReject
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -87,8 +89,9 @@ internal fun AccountNicknameSheet(
             )
             PomTextField(
                 name,
-                { if (it.length <= 24) name = it },
+                { name = it },
                 Modifier.fillMaxWidth(),
+                inputTransformation = InputTransformation.maxLengthReject(24),
                 label = stringResource(Res.string.nickname),
                 placeholder = stringResource(Res.string.nickname_hint),
                 supportingText = stringResource(Res.string.nickname_default_hint, name.length),

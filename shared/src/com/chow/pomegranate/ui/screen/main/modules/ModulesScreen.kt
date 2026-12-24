@@ -166,11 +166,13 @@ fun ModulesScreen() {
 }
 
 // 只动画位置，切换卡片分组时不让新旧内容交叉淡入淡出。
-private fun LazyGridItemScope.modulePlacement() = Modifier.animateItem(
-    fadeInSpec = null,
-    placementSpec = tween(150),
-    fadeOutSpec = null,
-)
+private fun Modifier.modulePlacement(scope: LazyGridItemScope) = with(scope) {
+    this@modulePlacement.animateItem(
+        fadeInSpec = null,
+        placementSpec = tween(150),
+        fadeOutSpec = null,
+    )
+}
 
 /** 按业务关系连接入口，连接组内各功能依旧独立导航。 */
 @Composable
@@ -227,7 +229,7 @@ private fun ModulesContent(onModuleOpened: (Module) -> Unit = {}) {
                         Text(
                             stringResource(section.title),
                             style = MaterialTheme.typography.titleMedium,
-                            modifier = modulePlacement().padding(
+                            modifier = Modifier.modulePlacement(this).padding(
                                 start = 4.dp,
                                 top = if (index == 0) 0.dp else 16.dp,
                                 bottom = 4.dp,
@@ -240,7 +242,7 @@ private fun ModulesContent(onModuleOpened: (Module) -> Unit = {}) {
                             ModuleItem(
                                 module,
                                 onClick = { open(module) },
-                                modifier = modulePlacement(),
+                                modifier = Modifier.modulePlacement(this),
                                 compact = true,
                                 wide = singleColumn,
                                 compactCardHeight = cardHeight,
@@ -261,11 +263,11 @@ private fun ModulesContent(onModuleOpened: (Module) -> Unit = {}) {
                                 ModuleItem(
                                     module,
                                     onClick = { open(module) },
-                                    modifier = modulePlacement(),
+                                    modifier = Modifier.modulePlacement(this),
                                     wide = module == Module.CourseSelection,
                                 )
                             } else {
-                                ConnectedModules(group, minTileWidth, open, modulePlacement())
+                                ConnectedModules(group, minTileWidth, open, Modifier.modulePlacement(this))
                             }
                         }
                     }

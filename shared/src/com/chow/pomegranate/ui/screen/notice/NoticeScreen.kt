@@ -227,7 +227,7 @@ private fun NoticeContent(
                     notices = uiState.filteredNotices,
                     uiState = uiState,
                     gridState = gridState,
-                    skyModifier = Modifier.sky(sky = sky),
+                    modifier = Modifier.sky(sky = sky),
                     contentPadding = innerPadding,
                     onRetryLoadMore = onRetryLoadMore,
                     onContinueSearch = onContinueSearch,
@@ -329,7 +329,7 @@ private fun NoticeList(
     notices: List<BasicNotice>,
     uiState: NoticeUiState,
     gridState: LazyStaggeredGridState,
-    skyModifier: Modifier,
+    modifier: Modifier,
     contentPadding: PaddingValues,
     onRetryLoadMore: () -> Unit,
     onContinueSearch: () -> Unit,
@@ -338,7 +338,7 @@ private fun NoticeList(
 ) {
     AnimatedStaggeredCardGrid(
         minWidth = 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f),
-        modifier = skyModifier.fillMaxSize(), state = gridState,
+        modifier = modifier.fillMaxSize(), state = gridState,
         contentPadding = PaddingValues(
             start = 16.dp,
             top = contentPadding.calculateTopPadding() + 16.dp,

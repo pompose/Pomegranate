@@ -73,7 +73,10 @@ internal class NumberedPager<T : Any>(private val scope: CoroutineScope) {
                 var previous = -1
                 next.flow.asItemSnapshotListFlow { states ->
                     val error = states.refresh as? LoadState.Error ?: states.append as? LoadState.Error
-                    if (error != null) output.trySend(Result.failure(error.error))
+                    if (error != null) {
+                        // 重置会取消旧通道，未消费的重复错误不应终止后续重试。
+                        val _ = output.trySend(Result.failure(error.error))
+                    }
                 }.collect { snapshot ->
                     val page = snapshot.items.lastOrNull() ?: return@collect
                     if (previous != page.index) {
@@ -81,7 +84,9 @@ internal class NumberedPager<T : Any>(private val scope: CoroutineScope) {
                         output.send(Result.success(page))
                     }
                 }
-            }.also { job -> job.invokeOnCompletion { output.close(it) } }
+            }.also { job ->
+                val _ = job.invokeOnCompletion { output.close(it) }
+            }
         } else if (retry) current.retry() else current.append()
 
         val channel = results

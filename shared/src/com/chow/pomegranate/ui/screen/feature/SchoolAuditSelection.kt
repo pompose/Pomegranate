@@ -116,6 +116,7 @@ internal class SchoolAuditSelection(val account: LocalAccount, val source: Cours
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SchoolAuditToolbar(selection: SchoolAuditSelection, auditedOnly: Boolean, onFinish: () -> Unit) {
     val stack = LocalBackStack.current
@@ -275,7 +276,7 @@ internal fun KeepCoursePosition(
         val index = records.indexOfFirst { it.id == anchor.id }
         if (index >= 0) {
             // 已选栏进退场时列表底边不动。按卡片的新高度反推顶部位置，不累加每帧的误差。
-            snapshotFlow {
+            val _ = snapshotFlow {
                 val settled = (!selection.active || selection.ready) && selection.summaryVisibility.isIdle
                 Triple(grid.layoutInfo, grid.isScrollInProgress, settled)
             }.first { (layout, scrolling, settled) ->

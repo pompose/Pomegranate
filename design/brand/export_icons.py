@@ -15,7 +15,6 @@ ROOT = Path(__file__).resolve().parents[2]
 BRAND = Path(__file__).resolve().parent
 WHITE = (255, 255, 255, 255)
 LANCZOS = Image.Resampling.LANCZOS
-DENSITIES = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
 IOS_FILL = 0.74
 DESKTOP_FILL = 0.70
 INLINE_FILL = 0.78
@@ -108,16 +107,8 @@ def export():
 
     resources = ROOT / "androidApp/res"
     save_png(adaptive_foreground(art), resources / "drawable-nodpi/ic_launcher_foreground_art.png")
-    round_icon = flat.convert("RGBA")
-    round_mask = Image.new("L", (1024, 1024))
-    ImageDraw.Draw(round_mask).ellipse((0, 0, 1023, 1023), fill=255)
-    round_icon.putalpha(round_mask)
-    for density, size in DENSITIES.items():
-        folder = resources / f"mipmap-{density}"
-        save_png(desktop.resize((size, size), LANCZOS), folder / "ic_launcher.png")
-        save_png(round_icon.resize((size, size), LANCZOS), folder / "ic_launcher_round.png")
 
-    print("Exported 16 platform resources; Android artwork uses 54dp inside the 66dp safe circle.")
+    print("Exported 6 platform resources; Android artwork uses 54dp inside the 66dp safe circle.")
 
 
 if __name__ == "__main__":

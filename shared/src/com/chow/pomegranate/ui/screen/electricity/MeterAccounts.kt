@@ -3,6 +3,10 @@ package com.chow.pomegranate.ui.screen.electricity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.byValue
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -10,7 +14,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import com.chow.pomegranate.Res
@@ -153,10 +156,13 @@ internal fun MeterAccountEditor(route: MeterAccountRoute, model: MeterSettingsVi
     val used = initial != null && config.roomsUsing(initial.id).isNotEmpty()
     val disabled = model.busy
     // 授权码仅在当前编辑过程中驻留内存，禁止写入导航参数或可恢复状态。
-    var draft by remember(route) { mutableStateOf(initial ?: MeterAccount()) }
-    var invalid by remember { mutableStateOf(false) }
+    var settings by remember(route) { mutableStateOf((initial ?: MeterAccount()).copy(secret = "")) }
+    val secret = remember(route) { TextFieldState(initial?.secret.orEmpty()) }
+    val draft = settings.copy(secret = secret.text.toString())
+    var invalid by remember(draft.secret.isBlank()) { mutableStateOf(false) }
     fun update(account: MeterAccount) {
-        draft = account
+        if (settings.sender != account.sender) secret.clearText()
+        settings = account.copy(secret = "")
         invalid = false
     }
     val title = if (initial == null) Res.string.meter_account_add else Res.string.meter_account_edit
@@ -164,16 +170,17 @@ internal fun MeterAccountEditor(route: MeterAccountRoute, model: MeterSettingsVi
         if (used) SettingsNote(stringResource(Res.string.meter_account_in_use))
         PomTextField(
             draft.sender, { update(draft.changeSender(it)) }, Modifier.fillMaxWidth(),
+            inputTransformation = InputTransformation.byValue { _, text -> text.trim() },
             label = stringResource(Res.string.meter_sender), enabled = !disabled && !used,
             isError = invalid && !isElectricityEmailValid(draft.sender),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
         )
-        PomTextField(
-            draft.secret, { update(draft.copy(secret = it)) }, Modifier.fillMaxWidth(),
+        PomStateTextField(
+            secret, Modifier.fillMaxWidth(),
             label = stringResource(Res.string.meter_secret), enabled = !disabled,
             isError = invalid && !model.demo && draft.secret.isBlank(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            visualTransformation = PasswordVisualTransformation(),
+            secure = true,
         )
         MailServerSettings(draft, disabled, invalid, allowEmptyHost = model.demo, update = ::update)
         val error = if (invalid) Res.string.meter_account_invalid else model.feedback
@@ -216,13 +223,16 @@ private fun MailServerSettings(
     }
     if (needsServer || expanded) {
         PomTextField(
-            options.host, { update(options.copy(host = it.trim())) }, Modifier.fillMaxWidth(),
+            options.host, { update(options.copy(host = it)) }, Modifier.fillMaxWidth(),
+            inputTransformation = InputTransformation.byValue { _, text -> text.trim() },
             label = stringResource(Res.string.meter_host), placeholder = "smtp.example.com", enabled = !disabled,
             isError = invalid && !options.validHost(allowEmptyHost),
         )
         PomTextField(
-            options.port, { update(options.copy(port = it.filter(Char::isDigit).take(5))) },
-            Modifier.fillMaxWidth(), label = stringResource(Res.string.meter_port), enabled = !disabled,
+            options.port, { update(options.copy(port = it)) },
+            Modifier.fillMaxWidth(),
+            inputTransformation = InputTransformation.byValue { _, text -> text.filter(Char::isDigit).take(5) },
+            label = stringResource(Res.string.meter_port), enabled = !disabled,
             isError = invalid && options.port.toIntOrNull() !in 1..65535,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )

@@ -6,12 +6,12 @@ import androidx.lifecycle.viewModelScope
 import com.chow.pomegranate.repository.NoticeRepository
 import com.chow.pomegranate.service.academic.notice.model.BasicNotice
 import com.chow.pomegranate.service.academic.notice.model.NoticePage
+import com.chow.pomegranate.utils.campusZone
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import kotlinx.datetime.number
@@ -70,7 +70,7 @@ data class NoticeUiState(
  * 单独抽出来既是给状态一个默认值，也方便测试里替换成固定日期。
  */
 internal fun currentLocalDate(): LocalDate =
-    Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+    Clock.System.now().toLocalDateTime(campusZone).date
 
 /**
  * 按关键词和 [filter] 指定的时间范围匹配。

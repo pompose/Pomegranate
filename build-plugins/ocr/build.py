@@ -9,7 +9,7 @@ import tempfile
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent
-ANDROID_TASK = Path('build/tasks/_androidApp_buildAndroidRelease')
+ANDROID_TASK = Path('androidApp/build/outputs')
 OUTPUT = Path('build/ocr').resolve()
 LIBS = ('jpeg', 'pngx', 'leptonica', 'tesseract')
 
@@ -39,7 +39,7 @@ def build(work, platform, *options):
 def unused_blur_library(apk):
     # Cloudy's Java fallback can be removed by R8 while its JNI library stays in the APK.
     library = 'lib/arm64-v8a/librenderscript-toolkit.so'
-    usage = ANDROID_TASK / 'gradle-project/build/_androidApp/outputs/mapping/release/usage.txt'
+    usage = ANDROID_TASK / 'mapping/release/usage.txt'
     if library not in apk.namelist() or not usage.is_file():
         return None
     with usage.open(encoding='utf-8') as lines:
@@ -55,9 +55,9 @@ def unused_blur_library(apk):
 
 
 def android(work, archives):
-    if 'tesseract4android:4.9.0@aar' not in Path('shared/module.yaml').read_text():
+    if 'module = "cz.adaptech.tesseract4android:tesseract4android", version = "4.9.0"' not in Path('gradle/libs.versions.toml').read_text():
         raise ValueError('Review Tesseract4Android JNI and update the pinned sources')
-    apk, = ANDROID_TASK.glob('*-unsigned.apk')
+    apk, = ANDROID_TASK.glob('apk/release/*-unsigned.apk')
     sdk = Path(os.environ['ANDROID_HOME'])
     ndk = sdk / 'ndk/28.2.13676358'
     tools, = (ndk / 'toolchains/llvm/prebuilt').glob('*/bin')
@@ -105,18 +105,18 @@ def android(work, archives):
     if unused_blur:
         run('zip', '-q', '-d', raw, unused_blur)
     run('zip', '-q', '-0', raw, *libraries.values(), cwd=work)
-    run(sdk / 'build-tools/36.0.0/zipalign', '-f', '-P', '16', '4', raw, OUTPUT / 'release-unsigned.apk')
+    run(sdk / 'build-tools/37.0.0/zipalign', '-f', '-P', '16', '4', raw, OUTPUT / 'release-unsigned.apk')
 
 
 def windows(work, archives):
-    unpack(work, archives, 'windows', 'tesseract-ocr/tesseract', '5.5.4',
-           'a8dbf8b8c8ee427ff6ad1d99116502feaf59440af1adb893caf60a6576826cf4')
+    unpack(work, archives, 'windows', 'tesseract-ocr/tesseract', '5.5.5',
+           'b02cf6f37cfc95be5bf7e4b2d39e51997b1ac41f7beb4e2bd16777bb67561c79')
     unpack(work, archives, 'lept', 'DanBloomberg/leptonica', '1.87.0',
            'fa2b40c5caea96d1bb93a97486262aed8731b69ce25a84a6bf5d25323e33f631')
     out = build(work, 'windows', '-DCMAKE_SYSTEM_NAME=Windows',
                 '-DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc',
                 '-DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++')
-    shutil.copyfile(out / 'libtesseract554.dll', OUTPUT / 'libtesseract554.dll')
+    shutil.copyfile(out / 'libtesseract555.dll', OUTPUT / 'libtesseract555.dll')
 
 
 if __name__ == '__main__':

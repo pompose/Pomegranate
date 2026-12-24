@@ -25,7 +25,7 @@ import com.chow.pomegranate.numeric_full_date
 import com.chow.pomegranate.updating
 import com.chow.pomegranate.utils.timeFormat
 import kotlinx.coroutines.delay
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.StringResource
@@ -83,7 +83,7 @@ internal fun CachedAcademicTimestamp(
 
 @Composable
 private fun CachedAcademicTimestampText(syncedAtMillis: Long, updating: Boolean, timestampLabel: StringResource) {
-    val zone = TimeZone.currentSystemDefault()
+    val zone = TimeZoneContext.System.currentTimeZone()
     val date = remember(syncedAtMillis, zone) {
         Instant.fromEpochMilliseconds(syncedAtMillis).toLocalDateTime(zone)
     }

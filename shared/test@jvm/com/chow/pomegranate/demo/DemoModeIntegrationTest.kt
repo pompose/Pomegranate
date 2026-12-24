@@ -251,8 +251,8 @@ class DemoModeIntegrationTest {
                 val previous = semester.previous()
                 val demoAccount = assertNotNull(session.localAccount.first())
                 assertTrue(demoAccount.isDemo)
-                session.userId.first { it == demoAccount.userId }
-                session.state.first { it == SessionState.Active }
+                val _ = session.userId.first { it == demoAccount.userId }
+                val _ = session.state.first { it == SessionState.Active }
                 val timetables = koin.get<TimetableRepository>()
                 val demoTimetable = timetables.getTimetable(previous)
                 val realAccount = demoAccount.copy(isDemo = false)

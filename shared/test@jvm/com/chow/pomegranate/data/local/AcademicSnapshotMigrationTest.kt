@@ -21,6 +21,16 @@ import kotlin.test.assertNull
 
 class AcademicSnapshotMigrationTest {
     @Test
+    fun migrationConcurrentWritesAndRemovalRollbackSurviveReopening() = runBlocking {
+        val directory = Files.createTempDirectory("room-reopen-").toFile()
+        try {
+            verifyDatabaseReopens("$directory/pomegranate.db", platformSQLiteDriver())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun upgradesExistingDataAndKeepsSavedSemestersIsolatedAfterReopening() = runBlocking {
         val file = Files.createTempFile("academic-snapshots-", ".db")
         val driver = BundledSQLiteDriver()

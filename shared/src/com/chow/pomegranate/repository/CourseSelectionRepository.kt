@@ -23,6 +23,7 @@ import com.chow.pomegranate.service.foundation.Campus
 import com.chow.pomegranate.session.LocalAccount
 import com.chow.pomegranate.session.SessionExpiredException
 import com.chow.pomegranate.session.SessionManager
+import com.chow.pomegranate.utils.campusZone
 import com.chow.pomegranate.utils.runSuspendCatching
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -35,7 +36,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -296,7 +296,7 @@ data class CourseSelectionOverview(
     val selectedCourses: List<SelectedCourse>? = null,
 )
 
-private fun schoolTime() = Clock.System.now().toLocalDateTime(TimeZone.of("Asia/Shanghai"))
+private fun schoolTime() = Clock.System.now().toLocalDateTime(campusZone)
 
 /** 同时开放时优先选择结束时间最晚的一轮。 */
 internal fun List<CourseSystemEntrance>.latestCourseSystemEntrance(

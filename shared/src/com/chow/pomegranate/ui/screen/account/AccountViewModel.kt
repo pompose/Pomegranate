@@ -3,6 +3,7 @@ package com.chow.pomegranate.ui.screen.account
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chow.pomegranate.session.SessionManager
+import com.chow.pomegranate.utils.runSuspendCatching
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,7 +32,7 @@ class AccountViewModel(
      */
     fun logout(onResult: (Throwable?) -> Unit = {}) {
         viewModelScope.launch {
-            val failure = runCatching { sessionManager.logout() }.exceptionOrNull()
+            val failure = runSuspendCatching { sessionManager.logout() }.exceptionOrNull()
 
             onResult(failure)
         }
@@ -51,7 +52,7 @@ class AccountViewModel(
         switchError.value = null
         viewModelScope.launch {
             try {
-                val failure = runCatching { sessionManager.switchAccount(userId) }.exceptionOrNull()
+                val failure = runSuspendCatching { sessionManager.switchAccount(userId) }.exceptionOrNull()
                 switchError.value = failure
                 onResult(failure)
             } finally {
@@ -70,7 +71,7 @@ class AccountViewModel(
         onResult: (Throwable?) -> Unit = {},
     ) {
         viewModelScope.launch {
-            val failure = runCatching { sessionManager.deleteAccount(userId) }.exceptionOrNull()
+            val failure = runSuspendCatching { sessionManager.deleteAccount(userId) }.exceptionOrNull()
 
             onResult(failure)
         }

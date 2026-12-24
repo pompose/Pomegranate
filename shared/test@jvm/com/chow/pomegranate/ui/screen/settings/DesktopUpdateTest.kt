@@ -114,11 +114,11 @@ class DesktopUpdateTest {
             download(model)
             requestStarted.await()
             model.pauseDownload(this)
-            model.state.filterIsInstance<AppUpdateState.Paused>().first()
+            val _ = model.state.filterIsInstance<AppUpdateState.Paused>().first()
             val restored = start()
             assertIs<AppUpdateState.Paused>(restored.state.value)
             restored.cancelDownload(this)
-            restored.state.filterIsInstance<AppUpdateState.Available>().first()
+            val _ = restored.state.filterIsInstance<AppUpdateState.Available>().first()
             assertIs<AppUpdateState.Available>(start().state.value)
             assertEquals(1, requests.size)
         }
@@ -132,7 +132,7 @@ class DesktopUpdateTest {
             val ready = model.state.filterIsInstance<AppUpdateState.Ready>().first()
             java.io.File(ready.path.toString()).writeText("wrong")
             model.openInstaller(this, restart = true)
-            model.state.filterIsInstance<AppUpdateState.Available>().first()
+            val _ = model.state.filterIsInstance<AppUpdateState.Available>().first()
             assertFalse(restarted)
         }
     }
@@ -196,7 +196,7 @@ class DesktopUpdateTest {
             val model = AppUpdateViewModel(preferences, updates)
             models += model
             model.checkAtStartup(this)
-            model.latestResolved.first { it }
+            val _ = model.latestResolved.first { it }
             return model
         }
 

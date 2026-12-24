@@ -21,6 +21,7 @@ import com.chow.pomegranate.service.extracurricular.api.ExtracurricularActivity
 import com.chow.pomegranate.tool.ocr.OcrEngine
 import com.chow.pomegranate.tool.ocr.OcrUnavailableException
 import com.chow.pomegranate.username_required
+import com.chow.pomegranate.utils.runSuspendCatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.nonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.koin.core.annotation.Single
@@ -269,8 +271,12 @@ class SessionManagerImpl(
         if (!wasActive) return@withLock
 
         // 当前账号被删除，回退到其他账号
-        userDao.users().firstOrNull()?.let { next ->
-            runCatching { switchAccountInternal(next) }
+        try {
+            userDao.users().firstOrNull()?.let { switchAccountInternal(it) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            throw AccountFallbackFailed(error)
         }
     }
 
@@ -303,8 +309,18 @@ class SessionManagerImpl(
         val loggedOutUserId = userId.value
 
         // 服务端登出失败不应阻塞本地登出
-        if (state.value == SessionState.Active) runCatching { auth.logout() }
+        try {
+            if (state.value == SessionState.Active) {
+                runSuspendCatching { auth.logout() }.onFailure {
+                    println("Remote logout failed. Continuing local sign-out.")
+                }
+            }
+        } finally {
+            nonCancellable { clearLocalSession(loggedOutUserId, requireCookieRemoval) }
+        }
+    }
 
+    private suspend fun clearLocalSession(loggedOutUserId: String?, requireCookieRemoval: Boolean) {
         cookieStorage.clear()
         captchaSession.clear()
         if (requireCookieRemoval) allowSavedAccount.value = false
@@ -665,3 +681,5 @@ class SessionManagerImpl(
         fun secondClassroomPasswordKey(userId: String) = "second-classroom-password:$userId"
     }
 }
+
+internal class AccountFallbackFailed(cause: Exception) : Exception("Failed to activate a remaining account", cause)

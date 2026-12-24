@@ -85,7 +85,7 @@ import com.mikepenz.markdown.model.markdownPadding
 import kotlin.math.roundToInt
 import kotlin.time.Instant
 import kotlinx.coroutines.launch
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.stringResource
@@ -476,7 +476,7 @@ internal fun UpdateDownloadIndicator(
 
 internal fun AppRelease.publishedDate(): String? = publishedAt?.let { timestamp ->
     runCatching {
-        Instant.parse(timestamp).toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
+        Instant.parse(timestamp).toLocalDateTime(TimeZoneContext.System.currentTimeZone()).date.toString()
     }.getOrNull()
 }
 

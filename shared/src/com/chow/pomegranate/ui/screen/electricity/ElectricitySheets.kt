@@ -2,8 +2,9 @@ package com.chow.pomegranate.ui.screen.electricity
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.byValue
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -109,10 +110,11 @@ internal fun ElectricityAddRoomSheet(onConfirm: (ElectricityRoom) -> Unit) {
             PomTextField(
                 number,
                 {
-                    number = it.filter(Char::isDigit).take(2)
+                    number = it
                     if (input.length == 5) input = input.takeLast(3)
                 },
                 Modifier.fillMaxWidth(),
+                inputTransformation = InputTransformation.byValue { _, text -> text.filter(Char::isDigit).take(2) },
                 label = stringResource(Res.string.electricity_building_number),
                 placeholder = stringResource(Res.string.electricity_building_example),
                 isError = number.isNotEmpty() && building == null,
@@ -122,13 +124,14 @@ internal fun ElectricityAddRoomSheet(onConfirm: (ElectricityRoom) -> Unit) {
         PomTextField(
             value = input,
             onValueChange = {
-                input = it.filter(Char::isDigit).take(5)
+                input = it
                 if (input.length == 5) {
                     number = input.take(2)
                     custom = electricityBuildingFor(number)?.id.isNullOrBlank()
                 }
             },
             modifier = Modifier.fillMaxWidth(),
+            inputTransformation = InputTransformation.byValue { _, text -> text.filter(Char::isDigit).take(5) },
             label = stringResource(Res.string.electricity_room),
             placeholder = stringResource(Res.string.electricity_room_placeholder),
             supportingText = when {
@@ -141,7 +144,7 @@ internal fun ElectricityAddRoomSheet(onConfirm: (ElectricityRoom) -> Unit) {
             },
             isError = invalid,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { confirm() }),
+            onKeyboardAction = { confirm() },
         )
         Button(onClick = ::confirm, modifier = Modifier.fillMaxWidth(), enabled = room != null) {
             Text(stringResource(Res.string.save))

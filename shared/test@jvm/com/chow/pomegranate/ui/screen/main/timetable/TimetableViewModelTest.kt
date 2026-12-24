@@ -20,6 +20,7 @@ import com.chow.pomegranate.ui.component.CourseBadge
 import com.chow.pomegranate.ui.screen.feature.CourseSelectionUiState
 import com.chow.pomegranate.ui.screen.feature.CourseSelectionViewModel
 import com.chow.pomegranate.ui.screen.feature.awaitCourseOpening
+import com.chow.pomegranate.utils.campusZone
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.*
@@ -53,15 +54,15 @@ class TimetableViewModelTest {
             val owner = service.enrollment.getTimetable(Semester.now()).ownerKey()
             preferences.set("timetable_last_week:$owner", "9")
             val first = model()
-            first.uiState.first { it is TimetableUiState.Success }
+            val _ = first.uiState.first { it is TimetableUiState.Success }
             advanceUntilIdle()
-            val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+            val today = Clock.System.now().toLocalDateTime(campusZone).date
             assertEquals(8, first.week.value)
             assertEquals(today, first.focusedDate.value)
             first.setWeek(9)
             first.selectDate(today.plus(DatePeriod(days = 7)))
             val reopened = model()
-            reopened.uiState.first { it is TimetableUiState.Success }
+            val _ = reopened.uiState.first { it is TimetableUiState.Success }
             advanceUntilIdle()
             assertEquals(8, reopened.week.value)
             assertEquals(today, reopened.focusedDate.value)
@@ -105,12 +106,12 @@ class TimetableViewModelTest {
             assertNull(first.dayView.value)
 
             first.setDayView(true)
-            preferences.observe(PreferenceKeys.TIMETABLE_DAY_VIEW).first { it == "true" }
+            val _ = preferences.observe(PreferenceKeys.TIMETABLE_DAY_VIEW).first { it == "true" }
             val reopened = model()
             assertEquals(true, reopened.dayView.first { it != null })
 
             reopened.setDayView(false)
-            preferences.observe(PreferenceKeys.TIMETABLE_DAY_VIEW).first { it == "false" }
+            val _ = preferences.observe(PreferenceKeys.TIMETABLE_DAY_VIEW).first { it == "false" }
             assertEquals(false, model().dayView.first { it != null })
         }
     }
@@ -123,7 +124,7 @@ class TimetableViewModelTest {
             val timestamp = assertNotNull(screen.cachedAtMillis.first { it != null })
             assertTrue(screen.consumeTimestamp(timestamp))
             repeat(3) {
-                screen.updateDate(Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date)
+                screen.updateDate(Clock.System.now().toLocalDateTime(campusZone).date)
                 advanceUntilIdle()
                 assertEquals(timestamp, screen.cachedAtMillis.value)
                 assertFalse(screen.consumeTimestamp(timestamp))
@@ -145,10 +146,10 @@ class TimetableViewModelTest {
             val screen = model()
             val semester = Semester.now()
             val account = LocalAccount(MockAcademicAffairs.USER_ID)
-            screen.cachedAtMillis.first { it != null }
+            val _ = screen.cachedAtMillis.first { it != null }
             screen.refresh()
-            screen.isRefreshing.first { it }
-            screen.isRefreshing.first { !it }
+            val _ = screen.isRefreshing.first { it }
+            val _ = screen.isRefreshing.first { !it }
             val saved = assertNotNull(repository.cachedTimetable(account, semester))
             assertEquals(saved.syncedAtMillis, screen.cachedAtMillis.value)
             val reopened = model()
@@ -165,9 +166,9 @@ class TimetableViewModelTest {
         withFixture { preferences, _, _, model ->
             preferences.set(PreferenceKeys.WEEK, "8")
             val viewModel = model()
-            viewModel.uiState.first { it is TimetableUiState.Success }
+            val _ = viewModel.uiState.first { it is TimetableUiState.Success }
             advanceUntilIdle()
-            val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+            val today = Clock.System.now().toLocalDateTime(campusZone).date
             val nextWeek = today.plus(DatePeriod(days = 7))
             viewModel.setWeek(9)
             viewModel.selectDate(nextWeek)
@@ -190,7 +191,7 @@ class TimetableViewModelTest {
                 AcademicWeekRepository(preferences).set(8, today)
                 val viewModel = model()
                 viewModel.updateDate(today)
-                viewModel.uiState.first { it is TimetableUiState.Success }
+                val _ = viewModel.uiState.first { it is TimetableUiState.Success }
                 advanceUntilIdle()
                 viewModel.setWeek(12)
                 val nextWeek = today.plus(DatePeriod(days = 7))
@@ -222,7 +223,7 @@ class TimetableViewModelTest {
             try {
                 assertIs<CourseSelectionUiState.LoginFailed>(screen.uiState.first { it !is CourseSelectionUiState.Loading })
                 screen.refresh()
-                screen.uiState.first { it is CourseSelectionUiState.Success }
+                val _ = screen.uiState.first { it is CourseSelectionUiState.Success }
                 assertEquals(2, session.attempts)
                 session.state.value = SessionState.Expired
                 assertEquals(
@@ -230,7 +231,7 @@ class TimetableViewModelTest {
                     screen.uiState.first { it is CourseSelectionUiState.LoginFailed },
                 )
                 session.state.value = SessionState.Active
-                screen.uiState.first { it is CourseSelectionUiState.Success }
+                val _ = screen.uiState.first { it is CourseSelectionUiState.Success }
                 assertEquals(2, session.attempts)
             } finally {
                 screen.viewModelScope.cancel()
@@ -270,7 +271,7 @@ class TimetableViewModelTest {
             val active = demo.courseSystem.getEntrances().single()
             val scheduled = active.copy(
                 id = "",
-                startTime = (Clock.System.now() + 5000.milliseconds).toLocalDateTime(TimeZone.of("Asia/Shanghai")),
+                startTime = (Clock.System.now() + 5000.milliseconds).toLocalDateTime(campusZone),
             )
             var lists = 0
             var selectedLoads = 0
@@ -330,7 +331,7 @@ class TimetableViewModelTest {
                 val gate = CompletableDeferred<Unit>()
                 var dueCancelled = false
                 val round = demo.courseSystem.getEntrances().single().copy(
-                    startTime = (Clock.System.now() + 1.minutes).toLocalDateTime(TimeZone.of("Asia/Shanghai")),
+                    startTime = (Clock.System.now() + 1.minutes).toLocalDateTime(campusZone),
                 )
                 var attempts = 0
                 var lists = 0
@@ -361,7 +362,7 @@ class TimetableViewModelTest {
                 try {
                     val waiting = screen.uiState.first { it is CourseSelectionUiState.Waiting } as CourseSelectionUiState.Waiting
                     screen.checkOpening(waiting, early = true)
-                    screen.isRefreshing.first { !it }
+                    val _ = screen.isRefreshing.first { !it }
                     assertSame(waiting, screen.uiState.value)
                     assertEquals(1, attempts)
                     screen.checkOpening(waiting, early = true)
@@ -421,7 +422,7 @@ class TimetableViewModelTest {
                                 !scheduled -> emptyList()
                                 else -> listOf(rounds.single().copy(
                                     id = "",
-                                    startTime = (Clock.System.now() + 1.minutes).toLocalDateTime(TimeZone.of("Asia/Shanghai")),
+                                    startTime = (Clock.System.now() + 1.minutes).toLocalDateTime(campusZone),
                                 ))
                             }
                         }
@@ -444,7 +445,7 @@ class TimetableViewModelTest {
                     assertEquals(listOf(true), loginModes)
                     if (!scheduled) {
                         screen.checkOpening(waiting)
-                        screen.uiState.first { it !== waiting }
+                        val _ = screen.uiState.first { it !== waiting }
                         assertEquals(listOf(true, false), loginModes)
                     }
                     loginModes.clear()
@@ -525,23 +526,23 @@ class TimetableViewModelTest {
             val screen = CourseSelectionViewModel(selection, session, repository, workspace)
             fun state() = assertIs<CourseSelectionUiState.Success>(screen.uiState.value)
             try {
-                screen.uiState.first { it is CourseSelectionUiState.Success && it.selectedFailed && it.appendError }
+                val _ = screen.uiState.first { it is CourseSelectionUiState.Success && it.selectedFailed && it.appendError }
                 assertNull(state().overview.selectedCourses)
                 assertNull(state().overview.credits)
                 screen.search("")
                 screen.loadTimetable()
-                screen.uiState.first { it is CourseSelectionUiState.Success && it.searchResults.isNotEmpty() && it.timetable != null }
+                val _ = screen.uiState.first { it is CourseSelectionUiState.Success && it.searchResults.isNotEmpty() && it.timetable != null }
                 assertTrue(state().selectedFailed)
                 val results = state().searchResults
                 creditGate.complete(Unit)
-                screen.uiState.first { it is CourseSelectionUiState.Success && it.creditsFailed }
+                val _ = screen.uiState.first { it is CourseSelectionUiState.Success && it.creditsFailed }
                 screen.loadSelected()
-                screen.uiState.first { it is CourseSelectionUiState.Success && it.overview.selectedCourses != null }
+                val _ = screen.uiState.first { it is CourseSelectionUiState.Success && it.overview.selectedCourses != null }
                 assertTrue(state().creditsFailed)
                 assertEquals(1, credits)
                 assertTrue(workspace.state.value.selectedIds.isNotEmpty())
                 screen.loadCredits()
-                screen.uiState.first { it is CourseSelectionUiState.Success && it.overview.credits != null }
+                val _ = screen.uiState.first { it is CourseSelectionUiState.Success && it.overview.credits != null }
                 assertFalse(state().creditsFailed || state().selectedFailed)
                 assertEquals(results, state().searchResults)
                 assertNotNull(state().timetable)
@@ -564,16 +565,16 @@ class TimetableViewModelTest {
             try {
                 val owner = LocalAccount(MockAcademicAffairs.USER_ID)
                 assertEquals(false, timetable.autoGenerateTimetable.first { it != null })
-                screen.uiState.first { it is CourseSelectionUiState.Success && !it.isSearching }
+                val _ = screen.uiState.first { it is CourseSelectionUiState.Success && !it.isSearching }
                 assertNull(assertIs<CourseSelectionUiState.Success>(screen.uiState.value).timetable)
                 screen.loadTimetable()
-                screen.uiState.first { it is CourseSelectionUiState.Success && it.timetable != null }
+                val _ = screen.uiState.first { it is CourseSelectionUiState.Success && it.timetable != null }
                 advanceUntilIdle()
                 assertTrue(repository.observeSelectionSemesters(owner).first().isEmpty())
                 assertEquals(initial.timetable, repository.readSaved(owner, initial.timetable.semester))
 
                 timetable.setAutoGenerateTimetable(true)
-                timetable.autoGenerateTimetable.first { it == true }
+                val _ = timetable.autoGenerateTimetable.first { it == true }
                 assertEquals(true, model().autoGenerateTimetable.first { it != null })
                 advanceUntilIdle()
                 assertTrue(repository.observeSelectionSemesters(owner).first().isEmpty())
@@ -585,19 +586,19 @@ class TimetableViewModelTest {
                 assertEquals(initial.timetable.courses, updated.timetable.courses.filterNot { it.isFromSelection })
                 assertEquals(initial.timetable, repository.readSaved(owner, initial.timetable.semester))
                 timetable.setAutoGenerateTimetable(false)
-                timetable.uiState.first { it is TimetableUiState.Success && it.timetable == initial.timetable }
+                val _ = timetable.uiState.first { it is TimetableUiState.Success && it.timetable == initial.timetable }
                 val reopened = model().uiState.first { it is TimetableUiState.Success } as TimetableUiState.Success
                 assertEquals(initial.timetable, reopened.timetable)
                 timetable.setAutoGenerateTimetable(true)
-                timetable.uiState.first { it is TimetableUiState.Success && it.timetable == updated.timetable }
+                val _ = timetable.uiState.first { it is TimetableUiState.Success && it.timetable == updated.timetable }
 
                 val selected = service.courseSystem.getSelectedCourses()
                 for (course in selected) assertTrue(selection.drop(course.id).isSuccess)
                 screen.refresh()
-                timetable.uiState.first { it is TimetableUiState.Success && it.timetable == initial.timetable }
+                val _ = timetable.uiState.first { it is TimetableUiState.Success && it.timetable == initial.timetable }
                 assertTrue(repository.observeSelectionSemesters(owner).first().isEmpty())
                 timetable.setAutoGenerateTimetable(false)
-                timetable.autoGenerateTimetable.first { it == false }
+                val _ = timetable.autoGenerateTimetable.first { it == false }
                 assertEquals(false, model().autoGenerateTimetable.first { it != null })
             } finally {
                 screen.viewModelScope.cancel()

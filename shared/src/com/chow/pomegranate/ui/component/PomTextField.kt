@@ -4,18 +4,37 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+
+/** 区分外部回填和用户编辑，避免回填触发搜索，或连续输入后撤销被旧值吞掉。 */
+internal class TextFieldBinding {
+    private var syncing = false
+
+    fun changed(text: CharSequence, onChange: (String) -> Unit) {
+        if (!syncing) onChange(text.toString())
+    }
+
+    fun sync(state: TextFieldState, value: String) {
+        if (state.text.contentEquals(value)) return
+        syncing = true
+        try {
+            state.setTextAndPlaceCursorAtEnd(value)
+        } finally {
+            syncing = false
+        }
+    }
+}
 
 /** 外置标签、主题填充与聚焦描边，保留 Material 的选择、辅助功能与键盘行为。 */
 @Composable
@@ -32,51 +51,27 @@ fun PomTextField(
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
+    onKeyboardAction: KeyboardActionHandler? = null,
+    inputTransformation: InputTransformation? = null,
 ) {
-    val interactions = remember { MutableInteractionSource() }
-    val focused by interactions.collectIsFocusedAsState()
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (label != null) Text(
-            label, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelLarge,
-            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(
-                if (focused || isError) 1.5.dp else 0.5.dp,
-                when {
-                    isError -> MaterialTheme.colorScheme.error; focused -> MaterialTheme.colorScheme.primary; else -> MaterialTheme.colorScheme.outlineVariant
-                }
-            )
-        ) {
-            TextField(
-                value,
-                onValueChange,
-                Modifier.fillMaxWidth().semantics { if (label != null) contentDescription = label },
-                enabled = enabled,
-                placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                textStyle = MaterialTheme.typography.bodyLarge,
-                singleLine = singleLine,
-                isError = isError,
-                leadingIcon = leadingIcon,
-                trailingIcon = trailingIcon,
-                keyboardOptions = keyboardOptions,
-                keyboardActions = keyboardActions,
-                visualTransformation = visualTransformation,
-                interactionSource = interactions,
-                colors = pomFieldColors()
-            )
-        }
-        if (supportingText != null) Text(
-            supportingText,
-            Modifier.padding(start = 4.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
+    val binding = remember { TextFieldBinding() }
+    val state = rememberTextFieldState(initialText = value) { binding.changed(it, onValueChange) }
+    SideEffect { binding.sync(state, value) }
+    PomStateTextField(
+        state = state,
+        modifier = modifier,
+        label = label,
+        placeholder = placeholder,
+        enabled = enabled,
+        inputTransformation = inputTransformation,
+        keyboardOptions = keyboardOptions,
+        onKeyboardAction = onKeyboardAction,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        isError = isError,
+        supportingText = supportingText,
+        lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(),
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,20 +91,28 @@ fun PomStateTextField(
     secure: Boolean = false,
     visible: Boolean = false,
     leadingContent: (@Composable () -> Unit)? = null,
+    autofill: ContentType? = null,
+    isError: Boolean = false,
+    supportingText: String? = null,
+    lineLimits: TextFieldLineLimits = TextFieldLineLimits.SingleLine,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (label != null) Text(
             label, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
         )
         Surface(
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(
-                if (focused) 1.5.dp else .5.dp,
-                if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                if (focused || isError) 1.5.dp else .5.dp,
+                when {
+                    isError -> MaterialTheme.colorScheme.error
+                    focused -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.outlineVariant
+                }
             )
         ) {
             // 验证码等宽内容单独布局，不叠加 Material 图标槽位的内边距。
@@ -126,7 +129,11 @@ fun PomStateTextField(
                 leadingContent?.invoke()
                 if (secure) SecureTextField(
                     state,
-                    inputModifier.semantics { if (label != null) contentDescription = label },
+                    inputModifier.semantics {
+                        if (label != null) contentDescription = label
+                        if (autofill != null) contentType = autofill
+                    },
+                    isError = isError,
                     enabled = enabled,
                     placeholder = {
                         Text(
@@ -148,7 +155,11 @@ fun PomStateTextField(
                 )
                 else TextField(
                     state,
-                    inputModifier.semantics { if (label != null) contentDescription = label },
+                    inputModifier.semantics {
+                        if (label != null) contentDescription = label
+                        if (autofill != null) contentType = autofill
+                    },
+                    isError = isError,
                     enabled = enabled,
                     placeholder = {
                         Text(
@@ -160,7 +171,7 @@ fun PomStateTextField(
                     textStyle = MaterialTheme.typography.bodyLarge,
                     inputTransformation = inputTransformation,
                     outputTransformation = outputTransformation,
-                    lineLimits = TextFieldLineLimits.SingleLine,
+                    lineLimits = lineLimits,
                     keyboardOptions = keyboardOptions,
                     onKeyboardAction = onKeyboardAction,
                     leadingIcon = leadingIcon,
@@ -171,6 +182,12 @@ fun PomStateTextField(
                 )
             }
         }
+        if (supportingText != null) Text(
+            supportingText,
+            Modifier.padding(start = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

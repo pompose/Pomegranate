@@ -20,6 +20,7 @@ import com.chow.pomegranate.session.SessionState
 import com.chow.pomegranate.session.isLoggedInWithWait
 import com.chow.pomegranate.session_expired
 import com.chow.pomegranate.utils.runSuspendCatching
+import com.chow.pomegranate.utils.toCampusInstant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -32,8 +33,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toInstant
 import org.jetbrains.compose.resources.StringResource
 import org.koin.core.annotation.KoinViewModel
 import kotlin.time.Clock
@@ -224,7 +223,7 @@ class CourseSelectionViewModel(
         if (early && retryable && automatic != null) return automatic
         val next = (error as? CourseRoundUnavailable)?.nextRound
         if (next != null) {
-            return CourseSelectionUiState.Waiting(next, next.startTime.toInstant(TimeZone.of("Asia/Shanghai")))
+            return CourseSelectionUiState.Waiting(next, next.startTime.toCampusInstant())
         }
         // 只在到点后快速重试。登录、连接切换和账号状态错误需要用户处理。
         if (automatic != null && (automatic.nextRound != null || automatic.retryNumber > 0) &&

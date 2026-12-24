@@ -4,6 +4,7 @@ import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.data.local.AppDatabase
+import com.chow.pomegranate.data.local.UserDao
 import com.chow.pomegranate.data.local.UserEntity
 import com.chow.pomegranate.login_captcha_manual_entry_required
 import com.chow.pomegranate.network.ConnectionMode
@@ -29,6 +30,7 @@ import com.chow.pomegranate.tool.ocr.OcrEngine
 import com.chow.pomegranate.tool.ocr.OcrUnavailableException
 import io.ktor.http.Cookie
 import io.ktor.http.Url
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -74,11 +76,11 @@ class SessionManagerTest {
             assertEquals(1, auth.loginCount)
             assertEquals(0, second.loginCount)
             val revision = manager.academicRevision
-            List(5) { async { manager.refreshIfCurrent("student", revision) } }.awaitAll()
+            val _ = List(5) { async { manager.refreshIfCurrent("student", revision) } }.awaitAll()
             assertEquals(2, auth.loginCount)
             assertEquals(0, second.loginCount)
 
-            List(5) { async { manager.awaitSecondClassroomLogin() } }.awaitAll()
+            val _ = List(5) { async { manager.awaitSecondClassroomLogin() } }.awaitAll()
             assertEquals(1, second.loginCount)
             manager.refresh()
             assertEquals(1, second.loginCount)
@@ -808,6 +810,50 @@ class SessionManagerTest {
     }
 
     /** 创建内存数据库。 */
+    @Test
+    fun cancelledRemoteLogoutStillClearsLocalCredentials() = runBlocking {
+        val db = createDatabase()
+        try {
+            val auth = object : AcademicAffairs.Auth by FakeAuth() {
+                override suspend fun logout(): Unit = throw CancellationException("cancelled")
+            }
+            val store = FakeSecureStore()
+            val manager = createManager(db, auth, store)
+            db.userDao().save(UserEntity("student", isActive = true))
+            store.put("student", "password")
+            manager.autoLogin()
+            manager.awaitLogin()
+            store.put("cookies:student", "fixture")
+            assertFailsWith<CancellationException> { manager.logout() }
+            assertNull(manager.userId.value)
+            assertNull(store.get("cookies:student"))
+            assertEquals(SessionState.Inactive, manager.state.value)
+        } finally {
+            closeManager()
+            db.close()
+        }
+    }
+
+    @Test
+    fun removedAccountIsNotRestoredWhenFallbackFails() = runBlocking {
+        val db = createDatabase()
+        try {
+            val dao = object : UserDao by db.userDao() {
+                override suspend fun setActive(userId: String) = throw IOException("forced failure")
+            }
+            db.userDao().save(UserEntity("other"))
+            db.userDao().save(UserEntity("student", isActive = true))
+            val manager = createManager(db, FakeAuth(), userDao = dao)
+            assertFailsWith<AccountFallbackFailed> { manager.deleteAccount("student") }
+            assertNull(db.userDao().user("student"))
+            assertEquals("other", db.userDao().users().single().userId)
+            assertNull(manager.userId.value)
+        } finally {
+            closeManager()
+            db.close()
+        }
+    }
+
     private fun createDatabase(): AppDatabase = Room.inMemoryDatabaseBuilder<AppDatabase>()
         .setDriver(BundledSQLiteDriver())
         .setQueryCoroutineContext(Dispatchers.IO)
@@ -823,12 +869,13 @@ class SessionManagerTest {
         cookieStorage: CookieStorage = CookieStorage(),
         captchaSession: AcademicCaptchaSession = AcademicCaptchaSession(CookieStorage(), auth::getCaptcha),
         ocrEngine: OcrEngine = FakeOcrEngine(),
+        userDao: UserDao = database.userDao(),
     ): SessionManager = SessionManagerImpl(
         auth = auth,
         extracurricularActivity = extra,
         cookieStorage = cookieStorage,
         captchaSession = captchaSession,
-        userDao = database.userDao(),
+        userDao = userDao,
         extracurricularSessionDao = database.extracurricularSessionDao(),
         ocrEngine = ocrEngine,
         secureStore = secureStore,

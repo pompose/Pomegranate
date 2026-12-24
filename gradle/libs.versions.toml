@@ -1,51 +1,57 @@
 [versions]
-android-compileSdk = "37"
+agp = "9.5.3"
+android-minSdk = "30"
+android-targetSdk = "37"
+android-versionCode = "22"
+ksp = "2.3.16"
+composeHotReload = "1.4.0-alpha01"
+android-compileSdk = "37.2"
 versionName = "1.3.9"
-androidx-activity = "1.13.0"
-camera = "1.7.0"
-zxing = "3.5.4"
+androidx-activity = "1.14.0-alpha03"
+camera = "1.8.0-alpha01"
+zxing = "3.6.0"
 androidx-appcompat = "1.8.0"
-androidx-core = "1.19.1"
-androidx-espresso = "3.7.0"
+androidx-core = "1.20.0"
+androidx-espresso = "3.8.0-alpha04"
 androidx-lifecycle = "2.11.0"
-androidx-paging = "3.5.3"
-androidx-testExt = "1.3.0"
-composeMultiplatform = "1.12.2"
+androidx-paging = "3.6.0-alpha01"
+androidx-testExt = "1.4.0-alpha04"
+composeMultiplatform = "1.14.0-alpha01"
 junit = "4.13.2"
-kotlin = "2.4.21"
-kotlinx-coroutines = "1.11.0"
-material3 = "1.12.0-alpha03"
+kotlin = "2.5.0"
+kotlinx-coroutines = "1.12.0-rc01"
+material3 = "1.14.0-alpha01"
 
 # DateTime
-kotlinx-datetime = "0.8.0-0.6.x-compat"
+kotlinx-datetime = "0.9.1-0.6.x-compat"
 # Network
-ktor = "3.6.2"
+ktor = "3.6.3"
 cryptography = "0.6.0"
 # UI
-adaptive = "1.3.0"
-cloudy = "0.7.1"
-coil3 = "3.6.3"
+adaptive = "1.4.0-alpha01"
+cloudy = "1.0.0-alpha01"
+coil3 = "3.7.0"
 compose-shimmer = "1.5.0"
 liquid = "1.1.1"
 material-icons = "1.7.3"
 materialKolor = "5.0.1"
 colorpicker = "1.3.0"
-navigation3 = "1.2.0"
-room = "3.0.3"
-sqlite = "2.7.1"
-pdfkmp = "1.3.1"
+navigation3 = "1.3.0-alpha01"
+room = "3.1.0-rc01"
+sqlite = "2.8.0-rc01"
+pdfkmp = "1.3.2"
 calendar = "2.10.1"
-vico = "3.3.1"
-markdown-renderer = "0.46.0"
+vico = "3.4.0"
+markdown-renderer = "0.47.0-rc01"
 # Utils
-koin = "4.2.2"
-koinCompiler = "1.2.3"
+koin = "4.3.0-Beta1"
+koinCompiler = "1.3.0-Beta1"
 koltinx-io = "0.9.3"
 ksoup = "0.2.6"
 webview = "2.0.3"
-swingWebview = "1.14.1"
+swingWebview = "1.16.0"
 htmlText = "3.0.0-beta02"
-tess4j = "5.21.0"
+tess4j = "5.22.0"
 
 
 [libraries]
@@ -78,6 +84,7 @@ compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMul
 compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "composeMultiplatform" }
 compose-uiToolingPreview = { module = "org.jetbrains.compose.ui:ui-tooling-preview", version.ref = "composeMultiplatform" }
 kotlinx-coroutinesSwing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "kotlinx-coroutines" }
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
 
 # DateTime
@@ -128,7 +135,20 @@ swingWebview = { module = "ca.weblite:webview", version.ref = "swingWebview" }
 html-text = { module = "de.charlex.compose:html-text-material3", version.ref = "htmlText" }
 tess4j = { module = "net.sourceforge.tess4j:tess4j", version.ref = "tess4j" }
 java-keyring = { module = "com.github.javakeyring:java-keyring", version = "1.0.4" }
-
-
-koin-compiler-plugin = { module = "io.insert-koin:koin-compiler-plugin", version.ref = "koinCompiler" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version = "1.13.0" }
+tess4Android = { module = "cz.adaptech.tesseract4android:tesseract4android", version = "4.9.0" }
 proguard-base = { module = "com.guardsquare:proguard-base", version = "7.10.0" }
+
+[plugins]
+androidApplication = { id = "com.android.application", version.ref = "agp" }
+androidMultiplatformLibrary = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
+composeHotReload = { id = "org.jetbrains.compose.hot-reload", version.ref = "composeHotReload" }
+composeMultiplatform = { id = "org.jetbrains.compose", version.ref = "composeMultiplatform" }
+composeCompiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+kotlinJvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+
+koinCompiler = { id = "io.insert-koin.compiler.plugin", version.ref = "koinCompiler" }
+kotlinSerialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+room = { id = "androidx.room3", version.ref = "room" }

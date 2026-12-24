@@ -110,7 +110,7 @@ internal fun ExamTable.match(
         val name = names.getOrPut(key) { lesson?.name ?: record.name }
         val exam = CourseExam(record.id, name, record.start, record.end, null, "", imported = true)
         if (record.department.isNotBlank()) departments.getOrPut(exam) { mutableSetOf() }.add(record.department)
-        firstRow.getOrPut(exam) { index }
+        if (exam !in firstRow) firstRow[exam] = index
         // Some cells list multiple classes. Keep the original cell in ExamRecord.
         val groups = times.getOrPut(exam) { mutableMapOf() }.getOrPut(record.teacher) { mutableSetOf() }
         val namesInCell = record.group.split(',', '，', ';', '；', '\n').map { it.trim() }.filter { it.isNotEmpty() }

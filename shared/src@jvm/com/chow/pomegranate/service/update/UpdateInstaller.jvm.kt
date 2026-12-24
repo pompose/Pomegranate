@@ -64,7 +64,10 @@ private class DesktopUpdateInstaller(
             desktop.open(file)
             UpdateFeedback(Res.string.installer_opened)
         } catch (_: IOException) {
-            runCatching { desktop.open(file.parentFile) }
+            runCatching { desktop.open(file.parentFile) }.onFailure {
+                // The user can still open the installer via the saved path.
+                println("Could not open the installer directory.")
+            }
             message
         }
     }

@@ -30,9 +30,10 @@ actual fun rememberAvatarPicker(onResult: (AvatarPickResult) -> Unit): () -> Uni
 
 @OptIn(ExperimentalForeignApi::class)
 actual suspend fun deleteLocalAvatar(uri: String) {
-    runCatching {
-        val path = uri.removePrefix("file://")
-        NSFileManager.defaultManager.removeItemAtPath(path, error = null)
+    val path = uri.removePrefix("file://")
+    val files = NSFileManager.defaultManager
+    if (files.fileExistsAtPath(path) && !files.removeItemAtPath(path, error = null)) {
+        println("Could not delete the local avatar.")
     }
 }
 

@@ -195,14 +195,12 @@ internal data class TimetableDateSelection(val date: LocalDate)
 internal fun TimetableWeekSheet(route: TimetableWeekRoute) {
     val backStack = LocalBackStack.current
     val results = LocalResultEventBus.current
-    var draft by rememberSaveable {
-        mutableIntStateOf(
-            route.week.coerceIn(
-                0,
-                TIMETABLE_MAX_WEEK - 1
-            )
-        )
-    }
+    val slider = rememberSliderState(
+        value = route.week.coerceIn(0, TIMETABLE_MAX_WEEK - 1).toFloat(),
+        steps = TIMETABLE_MAX_WEEK - 2,
+        trackRange = 0f..(TIMETABLE_MAX_WEEK - 1).toFloat(),
+    )
+    val draft = slider.value.roundToInt()
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)
             .padding(bottom = 24.dp),
@@ -218,7 +216,7 @@ internal fun TimetableWeekSheet(route: TimetableWeekRoute) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             FilledTonalIconButton(
-                onClick = { draft-- },
+                onClick = { slider.value -= 1f },
                 enabled = draft > 0
             ) { Icon(Icons.Rounded.Remove, stringResource(Res.string.previous_week)) }
             Text(
@@ -229,17 +227,16 @@ internal fun TimetableWeekSheet(route: TimetableWeekRoute) {
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
             FilledTonalIconButton(
-                onClick = { draft++ },
+                onClick = { slider.value += 1f },
                 enabled = draft < TIMETABLE_MAX_WEEK - 1
             ) { Icon(Icons.Rounded.Add, stringResource(Res.string.next_week)) }
         }
         val displayWeek = stringResource(Res.string.week_to_view)
         Column {
             Slider(
-                draft.toFloat(),
-                onValueChange = { draft = it.roundToInt() },
-                valueRange = 0f..(TIMETABLE_MAX_WEEK - 1).toFloat(),
-                steps = TIMETABLE_MAX_WEEK - 2,
+                state = slider,
+                onValueChange = { slider.value = it },
+                onValueChangeFinished = null,
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = displayWeek })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(

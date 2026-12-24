@@ -28,16 +28,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.chow.pomegranate.BuildConfig
 import com.chow.pomegranate.Res
-import com.chow.pomegranate.browser_open_failed
 import com.chow.pomegranate.can_update
 import com.chow.pomegranate.currently_installed
 import com.chow.pomegranate.download_installer_in_browser
@@ -55,8 +52,8 @@ import com.chow.pomegranate.service.update.RELEASES_URL
 import com.chow.pomegranate.service.update.UpdateTarget
 import com.chow.pomegranate.ui.component.AnimatedLazyColumn
 import com.chow.pomegranate.ui.component.BackIconButton
-import com.chow.pomegranate.ui.component.LocalSnackbarHostState
 import com.chow.pomegranate.ui.component.PomTopAppBar
+import com.chow.pomegranate.ui.component.rememberExternalLinkOpener
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.version_details
 import com.chow.pomegranate.version_history
@@ -64,7 +61,6 @@ import com.chow.pomegranate.view_download
 import com.chow.pomegranate.view_github_releases
 import com.chow.pomegranate.view_release_page
 import com.chow.pomegranate.view_update
-import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.stringResource
 
@@ -197,19 +193,7 @@ internal fun VersionDetailsScreen(tag: String, target: UpdateTarget?) {
 
 @Composable
 private fun VersionDetails(release: AppRelease, updateLabel: String?, onUpdate: () -> Unit) {
-    val uriHandler = LocalUriHandler.current
-    val snackbar = LocalSnackbarHostState.current
-    val scope = rememberCoroutineScope()
-    val browserError = stringResource(Res.string.browser_open_failed)
-    val openRelease: (String) -> Unit = { url ->
-        runCatching { uriHandler.openUri(url) }.onFailure {
-            scope.launch {
-                snackbar.showSnackbar(
-                    browserError
-                )
-            }
-        }
-    }
+    val openRelease = rememberExternalLinkOpener()
     Column(
         modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()
             .verticalScroll(rememberScrollState()).padding(20.dp),
@@ -283,12 +267,12 @@ private fun HistoryLoading() {
 
 @Composable
 private fun HistoryError(message: String, retry: () -> Unit) {
-    val uriHandler = LocalUriHandler.current
+    val openRelease = rememberExternalLinkOpener()
     Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(message)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = retry) { Text(stringResource(Res.string.retry)) }
-            TextButton(onClick = { runCatching { uriHandler.openUri(RELEASES_URL) } }) {
+            TextButton(onClick = { openRelease(RELEASES_URL) }) {
                 Text(
                     stringResource(Res.string.view_github_releases)
                 )

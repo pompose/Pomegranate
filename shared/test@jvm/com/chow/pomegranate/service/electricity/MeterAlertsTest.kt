@@ -12,6 +12,7 @@ import com.chow.pomegranate.session.LocalAccount
 import com.chow.pomegranate.data.local.openDatabase
 import com.chow.pomegranate.repository.AppPreferenceRepository
 import com.chow.pomegranate.repository.MeterAlertRepository
+import com.chow.pomegranate.utils.toCampusInstant
 import kotlinx.coroutines.flow.first
 import com.chow.pomegranate.session.SecureStore
 import com.chow.pomegranate.ui.theme.ThemeMode
@@ -28,7 +29,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.atTime
-import kotlinx.datetime.toInstant
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.datetime.DateTimeUnit
@@ -43,7 +43,7 @@ class MeterAlertsTest {
     )
 
     private val day = LocalDate(2026, 5, 13)
-    private fun at(hour: Int, minute: Int = 0) = day.atTime(hour, minute).toInstant(campusZone)
+    private fun at(hour: Int, minute: Int = 0) = day.atTime(hour, minute).toCampusInstant()
 
     private fun records(end: LocalDate = LocalDate(2026, 5, 12)) = List(65) { offset ->
         ElectricityRecord(end.minus(offset, DateTimeUnit.DAY), "16.32", (400.0 - offset * 2.60).toString(), "500", "10:00")
@@ -575,7 +575,7 @@ class MeterAlertsTest {
             fake.database.userDao().save(UserEntity("one", isActive = true))
             fake.saveCalendar(autumn, LocalDate(2026, 9, 1), LocalDate(2027, 1, 15))
             fake.saveCalendar(autumn.next(), LocalDate(2027, 2, 22), LocalDate(2027, 7, 11))
-            val now = winterBreak.atTime(12, 0).toInstant(campusZone)
+            val now = winterBreak.atTime(12, 0).toCampusInstant()
             assertTrue(repository.holidayUpdates(demo = false).first())
             assertFalse(fake.calendar.paused(winterBreak))
             alerts.save(options.copy(email = false))

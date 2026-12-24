@@ -2,6 +2,7 @@ package com.chow.pomegranate.service.academic.affairs.demo
 
 import com.chow.pomegranate.service.academic.affairs.api.AcademicAffairs
 import com.chow.pomegranate.service.academic.affairs.internal.RoutedAcademicAffairs
+import com.chow.pomegranate.utils.campusZone
 import kotlinx.coroutines.delay
 import com.chow.pomegranate.service.academic.affairs.model.*
 import com.chow.pomegranate.service.foundation.Campus
@@ -225,7 +226,7 @@ private class InMemoryAcademicAffairs : AcademicAffairs {
             val year = semester.year + 1
             val month = if (semester.term == Semester.Term.First) 1 else 6
             val past =
-                Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.minus(
+                Clock.System.now().toLocalDateTime(campusZone).date.minus(
                     7,
                     DateTimeUnit.DAY
                 )
@@ -569,7 +570,7 @@ private class InMemoryAcademicAffairs : AcademicAffairs {
                 Clock.System.now().minus(
                     kotlin.time.Duration.parse("${index / 3 + 1}d") + kotlin.time.Duration.parse("${index % 3}h")
                 )
-                    .toLocalDateTime(TimeZone.currentSystemDefault()).toString().replace('T', ' '),
+                    .toLocalDateTime(campusZone).toString().replace('T', ' '),
                 USER_ID,
                 listOf("调整课程安排", "更换上课时段", "调整学习计划")[index % 3]
             )
@@ -758,7 +759,7 @@ private class InMemoryAcademicAffairs : AcademicAffairs {
                     listOf(course.schedule),
                     "演示课程",
                     "学生退课",
-                    Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).toString()
+                    Clock.System.now().toLocalDateTime(campusZone).toString()
                         .replace('T', ' '),
                     USER_ID,
                     "演示操作"

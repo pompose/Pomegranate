@@ -26,7 +26,8 @@ internal enum class DesktopTarget(val sqlite: String, val webview: String, val j
 
     // Transitive dependencies can bring in a second platform's Skiko runtime.
     fun acceptsJar(name: String) =
-        !name.startsWith("skiko-awt-runtime-") || name.startsWith("skiko-awt-runtime-$skiko-")
+        !name.startsWith("skiko-awt-runtime-") || name.startsWith("skiko-awt-runtime-all-") ||
+            name.startsWith("skiko-awt-runtime-$skiko-")
 
     fun exclusions(jar: String, zip: ZipFile, bundledOcr: Boolean = false): List<String> {
         val unwanted: (String) -> Boolean = when {
@@ -39,8 +40,14 @@ internal enum class DesktopTarget(val sqlite: String, val webview: String, val j
             jar.startsWith("jna-") -> { name ->
                 name.startsWith("com/sun/jna/") && "jnidispatch." in name && name != "com/sun/jna/$jna"
             }
-            jar.startsWith("skiko-awt-runtime-macos-") && this == MAC_ARM64 ->
-                { name -> name.startsWith("libskiko-macos-x64.dylib") }
+            jar.startsWith("skiko-awt-runtime-") -> { name ->
+                // Compose 1.13 bundles every platform and its checksums in a single runtime.
+                when {
+                    name == "icudtl.dat" -> this != WINDOWS_X64
+                    name.startsWith("libskiko-") || name.startsWith("skiko-") -> "skiko-$skiko." !in name
+                    else -> false
+                }
+            }
             jar.startsWith("jkeychain-") && this != MAC_ARM64 -> { name -> name == "osxkeychain.so" }
             jar.startsWith("tess4j-") || jar.startsWith("lept4j-") -> { name ->
                 // Captchas use single-line English recognition, never orientation/script detection.

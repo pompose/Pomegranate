@@ -39,13 +39,13 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.future.await
+import kotlinx.coroutines.future.consume
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.nonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.stringResource
@@ -76,7 +76,7 @@ internal actual fun PlatformDocumentWebView(
                     // A navigation may discard a script queued against the initial blank page.
                     rendered = withTimeoutOrNull(250) {
                         val ready = runCatching {
-                            view.evalAsync("return document.querySelector('main') !== null;").await() == "true"
+                            view.evalAsync("return document.querySelector('main') !== null;").consume() == "true"
                         }.getOrDefault(false)
                         currentCoroutineContext().ensureActive()
                         ready
@@ -120,8 +120,10 @@ internal actual fun PlatformDocumentWebView(
             } catch (failure: LinkageError) {
                 value = Result.failure(failure)
             } finally {
-                withContext(NonCancellable + Dispatchers.IO) {
-                    createdFile?.let { runCatching { Files.deleteIfExists(it) } }
+                nonCancellable {
+                    withContext(Dispatchers.IO) {
+                        createdFile?.let { runCatching { Files.deleteIfExists(it) } }
+                    }
                 }
             }
         }

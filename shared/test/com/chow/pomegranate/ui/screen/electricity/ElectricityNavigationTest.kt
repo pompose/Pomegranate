@@ -3,6 +3,7 @@ package com.chow.pomegranate.ui.screen.electricity
 import androidx.navigation3.runtime.NavKey
 import com.chow.pomegranate.savedStateConfiguration
 import com.chow.pomegranate.service.electricity.demo.MockElectricity
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.datetime.atTime
 import com.chow.pomegranate.service.electricity.ElectricityDay
 import com.chow.pomegranate.service.electricity.ElectricityFailure
@@ -19,6 +20,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ElectricityNavigationTest {
     private val today = LocalDate(2026, 1, 2)
     private val yesterday = LocalDate(2026, 1, 1)

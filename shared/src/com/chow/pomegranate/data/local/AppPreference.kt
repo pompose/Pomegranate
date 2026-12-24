@@ -18,6 +18,9 @@ data class AppPreferenceEntity(
 /** 应用偏好 DAO。 */
 @Dao
 interface AppPreferenceDao {
+    @Query("SELECT 1")
+    suspend fun checkReady(): Int
+
     /** 观察 [key] 对应的值。 */
     @Query("SELECT value FROM app_preferences WHERE `key` = :key LIMIT 1")
     fun observeValue(key: String): Flow<String?>

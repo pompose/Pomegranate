@@ -97,6 +97,7 @@ import com.chow.pomegranate.ui.navigation.BottomSheetSceneStrategy
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.ui.screen.campusmap.CampusMapLocationText
 import com.chow.pomegranate.ui.screen.login.LoginRoute
+import com.chow.pomegranate.utils.campusZone
 import com.chow.pomegranate.utils.timeFormat
 import com.chow.pomegranate.view_details
 import kotlin.time.Clock
@@ -145,11 +146,11 @@ fun EntryProviderScope<NavKey>.examEntry(stores: ViewModelStoreProvider) {
 @Composable
 private fun examTimeNow(): LocalDateTime {
     val owner = LocalLifecycleOwner.current
-    return produceState(Clock.System.now().toLocalDateTime(examZone), owner) {
+    return produceState(Clock.System.now().toLocalDateTime(campusZone), owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 val instant = Clock.System.now()
-                value = instant.toLocalDateTime(examZone)
+                value = instant.toLocalDateTime(campusZone)
                 delay(60_000L - instant.toEpochMilliseconds() % 60_000L)
             }
         }

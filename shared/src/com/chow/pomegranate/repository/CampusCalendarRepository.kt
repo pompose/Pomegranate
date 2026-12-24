@@ -87,7 +87,7 @@ class CampusCalendarRepository(
                 emit(readSaved(account, semester))
                 coroutineScope {
                     launch {
-                        combine(session.userId, session.state) { id, state ->
+                        val _ = combine(session.userId, session.state) { id, state ->
                             id == account.userId && state == SessionState.Active
                         }.first { it }
                         runSuspendCatching { if (session.canSync(account)) get(semester, account) }

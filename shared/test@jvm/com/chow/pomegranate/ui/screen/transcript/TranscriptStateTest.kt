@@ -150,13 +150,13 @@ class TranscriptStateTest {
             val first = open()
             assertEquals(false, first.compactCourseGrades.first { it != null })
             first.toggleCourseGradeLayout()
-            first.compactCourseGrades.first { it == true }
+            val _ = first.compactCourseGrades.first { it == true }
             first.viewModelScope.cancel()
 
             val reopened = open()
             assertEquals(true, reopened.compactCourseGrades.first { it != null })
             reopened.toggleCourseGradeLayout()
-            reopened.compactCourseGrades.first { it == false }
+            val _ = reopened.compactCourseGrades.first { it == false }
             reopened.viewModelScope.cancel()
 
             assertEquals(false, open().compactCourseGrades.first { it != null })

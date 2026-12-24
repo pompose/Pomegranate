@@ -9,6 +9,7 @@ import com.chow.pomegranate.session.SessionManager
 import com.chow.pomegranate.session.SessionState
 import com.chow.pomegranate.session.isLoggedInWithWait
 import com.chow.pomegranate.session.isSecondClassroomLoggedInWithWait
+import com.chow.pomegranate.utils.campusZone
 import com.chow.pomegranate.utils.runSuspendCatching
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +17,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
@@ -37,7 +37,7 @@ internal enum class SyncPolicy {
         return when (this) {
             OnEntry -> false
             Daily -> {
-                val zone = TimeZone.currentSystemDefault()
+                val zone = campusZone
                 saved.toLocalDateTime(zone).date == now.toLocalDateTime(zone).date
             }
             Weekly -> now - saved < 7.days

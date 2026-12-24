@@ -15,6 +15,17 @@ import kotlin.test.assertNull
 @OptIn(ExperimentalForeignApi::class)
 class NativeDatabaseTest {
     @Test
+    fun migrationConcurrentWritesAndRemovalRollbackSurviveReopening() = runBlocking {
+        val directory = NSTemporaryDirectory() + "/" + NSUUID().UUIDString
+        check(NSFileManager.defaultManager.createDirectoryAtPath(directory, true, null, null))
+        try {
+            verifyDatabaseReopens("$directory/pomegranate.db", platformSQLiteDriver())
+        } finally {
+            NSFileManager.defaultManager.removeItemAtPath(directory, null)
+        }
+    }
+
+    @Test
     fun systemSQLiteKeepsExistingRowsAndPersistsRoomWrites() = runBlocking {
         val directory = NSTemporaryDirectory() + "/" + NSUUID().UUIDString
         val files = NSFileManager.defaultManager

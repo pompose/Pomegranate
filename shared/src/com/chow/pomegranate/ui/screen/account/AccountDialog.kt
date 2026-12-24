@@ -49,6 +49,7 @@ import com.chow.pomegranate.repository.AccountNicknameRepository
 import com.chow.pomegranate.repository.accountNicknameKey
 import com.chow.pomegranate.saved_account_count
 import com.chow.pomegranate.session.Account
+import com.chow.pomegranate.session.AccountFallbackFailed
 import com.chow.pomegranate.session.LoginTarget
 import com.chow.pomegranate.session.SessionManager
 import com.chow.pomegranate.ui.component.*
@@ -328,6 +329,10 @@ private fun AccountConfirmDialog(
                     operating = false
                     backStack.removeLastOrNull()
                     if (failure != null) scope.launch {
+                        if (failure is AccountFallbackFailed) {
+                            snackbar.showSnackbar(language.text(Res.string.account_removed_switch_failed))
+                            return@launch
+                        }
                         val action =
                             if (route.userId == null) language.text(Res.string.logout_failed) else language.text(
                                 Res.string.delete_failed

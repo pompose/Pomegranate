@@ -13,7 +13,7 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.nonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
@@ -76,9 +76,11 @@ private class ImageExporter {
             }
         } finally {
             activeDelegate = null
-            withContext(NonCancellable + Dispatchers.IO) {
-                SystemFileSystem.delete(file, mustExist = false)
-                SystemFileSystem.delete(directory, mustExist = false)
+            nonCancellable {
+                withContext(Dispatchers.IO) {
+                    SystemFileSystem.delete(file, mustExist = false)
+                    SystemFileSystem.delete(directory, mustExist = false)
+                }
             }
         }
     }

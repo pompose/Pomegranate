@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.core.content.edit
 import org.koin.mp.KoinPlatform
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -51,9 +52,9 @@ internal class AndroidSecureStore(context: Context) : SecureStore {
         val cipherText = cipher.doFinal(value.encodeToByteArray())
 
         // 初始化向量与密文一并保存，以冒号分隔
-        preferences.edit()
-            .putString(key, "${cipher.iv.toBase64()}:${cipherText.toBase64()}")
-            .apply()
+        preferences.edit {
+            putString(key, "${cipher.iv.toBase64()}:${cipherText.toBase64()}")
+        }
     }
 
     override fun get(key: String): String? {
@@ -61,7 +62,7 @@ internal class AndroidSecureStore(context: Context) : SecureStore {
 
         val separatorIndex = stored.indexOf(':')
         if (separatorIndex <= 0) {
-            preferences.edit().remove(key).apply()
+            preferences.edit { remove(key) }
             return null
         }
 
@@ -75,13 +76,13 @@ internal class AndroidSecureStore(context: Context) : SecureStore {
             cipher.doFinal(cipherText).decodeToString()
         }.getOrElse {
             // 密钥失效或数据损坏时清理，避免反复失败
-            preferences.edit().remove(key).apply()
+            preferences.edit { remove(key) }
             null
         }
     }
 
     override fun remove(key: String) {
-        preferences.edit().remove(key).apply()
+        preferences.edit { remove(key) }
     }
 
     /** 返回密钥库中的密钥，不存在时创建。 */

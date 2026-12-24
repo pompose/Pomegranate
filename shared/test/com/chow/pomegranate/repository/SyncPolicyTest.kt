@@ -2,11 +2,11 @@ package com.chow.pomegranate.repository
 
 import com.chow.pomegranate.session.LocalAccount
 import com.chow.pomegranate.session.SessionManager
+import com.chow.pomegranate.utils.toCampusInstant
+import kotlin.time.Instant
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toInstant
 import kotlinx.serialization.builtins.serializer
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -17,8 +17,15 @@ import kotlin.time.Duration.Companion.minutes
 
 class SyncPolicyTest {
     @Test
-    fun dailyUsesLocalCalendarDaysAndWeeklyUsesSevenElapsedDays() {
-        val now = LocalDateTime(2026, 12, 12, 0, 1).toInstant(TimeZone.currentSystemDefault())
+    fun midnightInShanghaiStartsANewDayEvenWhenUtcDateIsUnchanged() {
+        val midnight = Instant.parse("2026-12-11T16:00:00Z")
+        assertEquals(midnight, LocalDateTime(2026, 12, 12, 0, 0).toCampusInstant())
+        assertFalse(SyncPolicy.Daily.reuse((midnight - 1.minutes).toEpochMilliseconds(), midnight))
+    }
+
+    @Test
+    fun dailyUsesCampusCalendarDaysAndWeeklyUsesSevenElapsedDays() {
+        val now = LocalDateTime(2026, 12, 12, 0, 1).toCampusInstant()
         assertTrue(SyncPolicy.Daily.reuse((now - 1.minutes).toEpochMilliseconds(), now))
         assertFalse(SyncPolicy.Daily.reuse((now - 2.minutes).toEpochMilliseconds(), now))
         assertTrue(SyncPolicy.Weekly.reuse((now - 6.days).toEpochMilliseconds(), now))

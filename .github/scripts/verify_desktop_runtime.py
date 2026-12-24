@@ -6,8 +6,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-desktop = Path('desktopApp/build/release/desktop')
-jdk = Path(os.environ['JAVA_HOME'])
+desktop = Path('desktopApp/build/compose/binaries/main-release')
 windows = sys.platform == 'win32'
 java = 'java.exe' if windows else 'java'
 
@@ -19,17 +18,23 @@ with TemporaryDirectory() as tmp:
         image = work / 'opt/com.chow.pomegranate/lib'
         if not any(image.glob('*.desktop')):
             raise RuntimeError('Missing Linux desktop entry')
-        runtime = image / 'runtime'
+        app = image.parent / 'bin/com.chow.pomegranate'
     else:
-        image = desktop / ('app/com.chow.pomegranate' if windows else 'app/com.chow.pomegranate.app/Contents')
-        source = image / ('runtime' if windows else 'runtime/Contents/Home')
-        runtime = work / 'runtime'
-        shutil.copytree(source, runtime, symlinks=True)
+        folder = 'com.chow.pomegranate' if windows else 'com.chow.pomegranate.app'
+        # Move to an installation-like path to catch archives tied to the build directory.
+        installed = work / 'Application Files' / folder
+        shutil.copytree(desktop / 'app' / folder, installed, symlinks=True)
+        image = installed if windows else installed / 'Contents'
+        app = image / ('com.chow.pomegranate.exe' if windows else 'MacOS/com.chow.pomegranate')
 
-    # jpackage strips the command-line launcher. Add it only to our temporary copy.
-    (runtime / 'bin').mkdir(exist_ok=True)
+    if not (image / 'app/app.aot').is_file():
+        raise RuntimeError('Missing prebuilt AOT cache')
+    # Require a usable cache here. Normal launches may fall back to ordinary class loading.
+    env = dict(os.environ, JAVA_TOOL_OPTIONS='-XX:AOTMode=on -Dcompose.aot.training-run=true')
+    subprocess.run([app], env=env, check=True, timeout=60)
+
+    runtime = image / ('runtime/Contents/Home' if sys.platform == 'darwin' else 'runtime')
     launcher = runtime / 'bin' / java
-    shutil.copy2(jdk / 'bin' / java, launcher)
     jar = image / 'app/pomegranate.jar'
     tests = [Path('build-plugins/desktop-package/smoke/RuntimeSmoke.java')]
     if windows or sys.platform == 'linux':
@@ -37,4 +42,4 @@ with TemporaryDirectory() as tmp:
     subprocess.run(['javac', '-proc:none', '-encoding', 'UTF-8', '-d', work, '-cp', jar, *tests], check=True)
     for test in tests:
         subprocess.run([launcher, '-Djava.awt.headless=true', '-cp', os.pathsep.join(map(str, (work, jar))),
-                        test.stem, runtime], check=True, timeout=60)
+                        test.stem, runtime, jar.parent], check=True, timeout=60)

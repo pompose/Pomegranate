@@ -69,6 +69,7 @@ fun EntryProviderScope<NavKey>.transcriptEntry() {
     transcriptDetailEntries()
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TranscriptScreen(viewModel: TranscriptViewModel = koinViewModel()) {
     val state by viewModel.uiState.collectAsState()

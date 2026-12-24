@@ -2,6 +2,7 @@ package com.chow.pomegranate.repository
 
 import com.chow.pomegranate.data.local.PreferenceKeys
 import com.chow.pomegranate.service.foundation.Semester
+import com.chow.pomegranate.utils.campusZone
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -15,7 +16,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
@@ -27,7 +27,7 @@ import kotlin.time.Clock
 
 internal const val MAX_ACADEMIC_WEEK = 20
 internal fun currentLocalDate(): LocalDate =
-    Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+    Clock.System.now().toLocalDateTime(campusZone).date
 
 private fun LocalDate.monday(): LocalDate = minus(DatePeriod(days = dayOfWeek.ordinal))
 

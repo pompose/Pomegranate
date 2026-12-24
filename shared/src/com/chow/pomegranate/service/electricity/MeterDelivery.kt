@@ -131,7 +131,13 @@ private fun smtpSession(
         write(".")
         expectReply("250")
     } finally {
-        runCatching { write("QUIT") }
-        connection.close()
+        try {
+            // 邮件已由服务器确认。关闭连接时的失败不应触发重复投递。
+            connection.writeLine("QUIT")
+        } catch (_: Exception) {
+            // The server may already have closed the connection.
+        } finally {
+            connection.close()
+        }
     }
 }

@@ -64,6 +64,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
@@ -389,6 +390,7 @@ private fun CampusCardCredentials(
             PomStateTextField(
                 user,
                 fieldModifier,
+                autofill = ContentType.Username,
                 label = stringResource(Res.string.username),
                 enabled = !busy && !lockAccount,
                 leadingIcon = { Icon(Icons.Rounded.PersonOutline, null) },
@@ -398,6 +400,7 @@ private fun CampusCardCredentials(
             PomStateTextField(
                 password,
                 fieldModifier,
+                autofill = ContentType.Password,
                 label = stringResource(Res.string.sso_password),
                 secure = true,
                 visible = passwordVisible,
@@ -553,7 +556,7 @@ private fun DormPicker(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     ListItem(
-                        headlineContent = { Text(building.name) },
+                        content = { Text(building.name) },
                         overlineContent = { Text(stringResource(Res.string.campus_card_building)) },
                         trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
                         colors = ListItemDefaults.colors(

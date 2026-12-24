@@ -6,7 +6,9 @@ import com.chow.pomegranate.repository.METER_HOLIDAY_UPDATES
 import com.chow.pomegranate.repository.MeterCalendarRepository
 import com.chow.pomegranate.session.SecureStore
 import com.chow.pomegranate.ui.theme.ThemeMode
+import com.chow.pomegranate.utils.campusZone
 import com.chow.pomegranate.utils.runSuspendCatching
+import com.chow.pomegranate.utils.toCampusInstant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -18,10 +20,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atTime
 import kotlinx.datetime.plus
-import kotlinx.datetime.toInstant
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
@@ -49,7 +49,6 @@ private const val DELIVERED = "electricity_alerts_sent"
 private const val RUN = "electricity_alerts_run"
 internal val defaultMeterRefreshTime = LocalTime(10, 5)
 private val retryOffsets = listOf(10.minutes, 25.minutes, 1.hours)
-internal val campusZone = TimeZone.of("Asia/Shanghai")
 private val alertLock = Mutex()
 private val refreshLock = Mutex()
 
@@ -69,7 +68,7 @@ internal fun nextMeterRefresh(
     missingReading: Boolean = false,
 ): Instant {
     val today = now.toLocalDateTime(campusZone).date
-    val start = today.atTime(refreshTime).toInstant(campusZone)
+    val start = today.atTime(refreshTime).toCampusInstant()
     if (now < start) return start
     if (missingReading) {
         for (offset in retryOffsets) {
@@ -77,7 +76,7 @@ internal fun nextMeterRefresh(
             if (retry > now && retry.toLocalDateTime(campusZone).date == today) return retry
         }
     }
-    return today.plus(1, DateTimeUnit.DAY).atTime(refreshTime).toInstant(campusZone)
+    return today.plus(1, DateTimeUnit.DAY).atTime(refreshTime).toCampusInstant()
 }
 
 private fun Instant.delayFrom(now: Instant) = (this - now).inWholeMilliseconds.coerceAtLeast(1_000L)
@@ -247,7 +246,7 @@ internal class MeterAlerts(
         val today = now.toLocalDateTime(campusZone).date
         val next = config.subscriptions.values.minOfOrNull { options ->
             lastRun(options.room)?.takeIf { it.day == today }?.next
-                ?: today.atTime(options.refreshTime).toInstant(campusZone)
+                ?: today.atTime(options.refreshTime).toCampusInstant()
         }
         if (next != null || preferences.get(METER_ACTIVE) != null) device.schedule(next?.delayFrom(now))
         if (config.accounts.isEmpty() && config.subscriptions.isEmpty()) {
@@ -308,7 +307,7 @@ internal class MeterAlerts(
                     reportTime = clean.reportTime, recipients = clean.recipients, accountId = clean.accountId,
                 ) == clean ->
                     lastRun(room)?.takeIf { it.records.isNotEmpty() }?.let {
-                        it.copy(next = it.day.atTime(clean.refreshTime).toInstant(campusZone))
+                        it.copy(next = it.day.atTime(clean.refreshTime).toCampusInstant())
                     }
                 else -> null
             }
@@ -365,7 +364,7 @@ internal class MeterAlerts(
                     val paused = calendar.paused(today)
                     config.subscriptions.values.minOfOrNull { options ->
                         if (paused) return@minOfOrNull today.plus(1, DateTimeUnit.DAY)
-                            .atTime(options.refreshTime).toInstant(campusZone)
+                            .atTime(options.refreshTime).toCampusInstant()
                         runSuspendCatching {
                             checkToday(revision, at, options, config.account(options.accountId))
                         }.getOrDefault(at + 1.hours)
@@ -389,7 +388,7 @@ internal class MeterAlerts(
         check(options.active && options.valid())
         val now = at.toLocalDateTime(campusZone)
         val today = now.date
-        val start = today.atTime(options.refreshTime).toInstant(campusZone)
+        val start = today.atTime(options.refreshTime).toCampusInstant()
         if (at < start) return start
         val previous = lastRun(options.room)?.takeIf { it.day == today }
         if (previous != null && previous.next > at) return previous.next
@@ -404,7 +403,7 @@ internal class MeterAlerts(
 
         val nextReport = channels.filter { channel ->
             channel.reportTime > now.time && periods.any { sent["${channel.id}.${it.id}"] != it.end.toString() }
-        }.minOfOrNull { today.atTime(it.reportTime).toInstant(campusZone) }
+        }.minOfOrNull { today.atTime(it.reportTime).toCampusInstant() }
         val rows = previous?.records.orEmpty().ifEmpty {
             val recent = today.minus(7, DateTimeUnit.DAY)
             val from = periods.minOfOrNull { it.start.minus(1, DateTimeUnit.DAY) }?.let { minOf(it, recent) } ?: recent

@@ -60,6 +60,13 @@ class LoginViewModel(
     private val errorEvents = Channel<LoginError>(Channel.BUFFERED)
     val errors = errorEvents.receiveAsFlow()
 
+    private fun reportError(error: LoginError) {
+        val result = errorEvents.trySend(error)
+        if (result.isFailure && !result.isClosed) {
+            viewModelScope.launch { errorEvents.send(error) }
+        }
+    }
+
     /** 验证码图片，为空表示未获取。 */
     val captcha: StateFlow<ByteArray?>
         field = MutableStateFlow<ByteArray?>(null)
@@ -116,7 +123,7 @@ class LoginViewModel(
                         if (version == captchaVersion &&
                             failure !is WebVpnLoginRequiredException && failure !is WebVpnAccountMismatchException
                         ) {
-                            errorEvents.trySend(failure.toLoginError(Res.string.captcha))
+                            reportError(failure.toLoginError(Res.string.captcha))
                         }
                     }
             } finally {
@@ -142,14 +149,14 @@ class LoginViewModel(
         val account = retry?.userId ?: userId.trim()
         when {
             account.isBlank() -> {
-                errorEvents.trySend(LoginError(Res.string.username_required))
+                reportError(LoginError(Res.string.username_required))
                 return
             }
 
             loginTarget.academic && password.isBlank() && accounts.value.none {
                 it.userId == account && it.target.academic
             } -> {
-                errorEvents.trySend(LoginError(Res.string.password_required))
+                reportError(LoginError(Res.string.password_required))
                 return
             }
         }
@@ -188,7 +195,7 @@ class LoginViewModel(
 
     private suspend fun beginWebVpn(request: LoginRequest, password: String): SignInResult? {
         if (!sessionManager.beginWebVpnForLogin(request.userId, password, request.saveAccount, gatewayOnly)) {
-            errorEvents.trySend(LoginError(Res.string.webvpn_credentials_required))
+            reportError(LoginError(Res.string.webvpn_credentials_required))
             return null
         }
         // 切换网关后，原教务会话的验证码已失效。
@@ -201,7 +208,7 @@ class LoginViewModel(
             val state = webVpn.state.value
             if (state.revision != pending.revision || state.account != pending.request.userId) {
                 discardPendingWebVpnLogin()
-                errorEvents.trySend(LoginError(Res.string.webvpn_auth_failed))
+                reportError(LoginError(Res.string.webvpn_auth_failed))
                 return@runLogin null
             }
 
@@ -210,7 +217,7 @@ class LoginViewModel(
                 WebVpnStage.Captcha -> webVpn.submitCaptcha(code)
                 else -> {
                     discardPendingWebVpnLogin()
-                    errorEvents.trySend(LoginError(Res.string.webvpn_auth_failed))
+                    reportError(LoginError(Res.string.webvpn_auth_failed))
                     return@runLogin null
                 }
             }
@@ -251,7 +258,7 @@ class LoginViewModel(
                 WebVpnStage.Captcha, WebVpnStage.Verification -> {
                     pendingLogin = PendingWebVpnLogin(request, state.revision)
                     isVerifyingWebVpn.value = true
-                    state.message?.let { errorEvents.trySend(it.toLoginError()) }
+                    state.message?.let { reportError(it.toLoginError()) }
                     return null
                 }
 
@@ -259,7 +266,7 @@ class LoginViewModel(
             }
         }
         discardPendingWebVpnLogin()
-        errorEvents.trySend(state.message?.toLoginError() ?: LoginError(Res.string.webvpn_auth_failed))
+        reportError(state.message?.toLoginError() ?: LoginError(Res.string.webvpn_auth_failed))
         return null
     }
 
@@ -272,7 +279,6 @@ class LoginViewModel(
     // 窗口变化和旋转会重建组合，只有导航条目真正移除时才结束这次认证。
     override fun onCleared() {
         discardPendingWebVpnLogin()?.let(webVpn::releaseChallenge)
-        super.onCleared()
     }
 
     private fun discardPendingWebVpnLogin(): Long? {
@@ -294,14 +300,14 @@ class LoginViewModel(
                         secondClassroomRetry.value = null
                         onSuccess(result == SignInResult.CompleteWithoutSaving)
                     } else if (result is SignInResult.SecondClassroomFailed && result.saveFailed) {
-                        errorEvents.trySend(LoginError(Res.string.login_account_not_saved))
+                        reportError(LoginError(Res.string.login_account_not_saved))
                     }
                 }.onFailure { failure ->
                     val revision = discardPendingWebVpnLogin()
                     if (revision != null) webVpn.cancelChallenge(revision)
                     val retry = secondClassroomRetry.value
                     if (retry == null) {
-                        errorEvents.trySend(failure.toLoginError(Res.string.login_failed))
+                        reportError(failure.toLoginError(Res.string.login_failed))
                         refreshAfterFailure = true
                     } else {
                         secondClassroomRetry.value = retry.copy(

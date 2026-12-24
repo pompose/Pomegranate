@@ -1357,4 +1357,12 @@
     <string name="meter_status_mail_failed">%1$s · 郵件傳送失敗，請檢查信箱設定</string>
     <string name="meter_status_system_failed">%1$s · 系統通知傳送失敗，請檢查通知權限</string>
     <string name="meter_status_both_failed">%1$s · 郵件和系統通知傳送失敗，請檢查信箱設定和通知權限</string>
+    <string name="database_unavailable">無法開啟本機資料庫</string>
+    <string name="database_storage">請檢查可用空間和儲存權限後重試。</string>
+    <string name="database_busy">資料庫使用中，請稍後重試。</string>
+    <string name="database_migration">資料庫版本或結構不相容。請保留應用程式資料並檢查更新。</string>
+    <string name="database_corrupt">資料庫檔案可能損壞。請先保留原始檔案，切勿清除應用程式資料。</string>
+    <string name="database_unknown">初始化失敗，請重試。請勿清除應用程式資料。</string>
+    <string name="account_removed_switch_failed">已刪除帳號，切換失敗，請手動選擇其他帳號。</string>
+    <string name="qr_camera_unavailable">相機無法使用，請從相簿選取 QR Code。</string>
 </resources>

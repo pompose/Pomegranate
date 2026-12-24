@@ -125,7 +125,7 @@ private fun UsageChart(days: List<UsagePoint>) {
         chart = rememberCartesianChart(
             rememberColumnCartesianLayer(
                 columnProvider = ColumnCartesianLayer.ColumnProvider.series(column),
-                columnCollectionSpacing = if (compact) 3.dp else 14.dp,
+                groupSpacing = if (compact) 3.dp else 14.dp,
                 rangeProvider = ranges,
             ),
             getXStep = { _, _, _ -> 1.0 },

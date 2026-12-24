@@ -468,7 +468,7 @@ class ExamLocalFirstTest {
         val session = object : SessionManager by loggedIn {
             override val localAccount = MutableStateFlow(account)
             override suspend fun awaitLogin(): Boolean {
-                state.first { it == SessionState.Active }
+                val _ = state.first { it == SessionState.Active }
                 return true
             }
         }

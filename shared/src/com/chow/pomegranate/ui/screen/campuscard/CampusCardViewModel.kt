@@ -390,7 +390,7 @@ internal class CampusCardViewModel(
                         if (failure == CampusCardFailure.ConnectionChanged) card.reset()
                         state.value = CampusCardState(fee = state.value.fee, busy = true, error = message)
                     } else if (refreshing && state.value.balance != null) {
-                        refreshFailureEvents.trySend(Unit)
+                        refreshFailureEvents.trySend(Unit).getOrThrow()
                     } else {
                         state.value = state.value.copy(error = message)
                         if (authenticating && state.value.login != null &&
@@ -408,7 +408,6 @@ internal class CampusCardViewModel(
 
     override fun onCleared() {
         if (liveCard.isInitialized()) card.close()
-        super.onCleared()
     }
 }
 

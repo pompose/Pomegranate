@@ -36,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
@@ -62,6 +61,7 @@ import com.chow.pomegranate.ui.component.PomPullToRefreshBox
 import com.chow.pomegranate.ui.component.PomTopAppBar
 import com.chow.pomegranate.ui.component.StudyTabs
 import com.chow.pomegranate.ui.component.ToolbarShadowElevation
+import com.chow.pomegranate.ui.component.rememberExternalLinkOpener
 import com.chow.pomegranate.ui.component.withoutBottom
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.ui.screen.login.LoginRoute
@@ -141,7 +141,7 @@ private fun AcademicProgramScreen(
             else -> ownPending
         }
         val refreshingVisiblePlan = when {
-            comparing -> refreshing || searchResult?.refreshing == true
+            comparing -> refreshing || searchResult.refreshing
             otherSelected -> searchResult?.refreshing == true
             else -> refreshing
         }
@@ -267,14 +267,14 @@ internal fun AcademicProgramDocument(
     subtitle: String = "",
     onScroll: ((Int) -> Unit)? = null,
 ) {
-    val uriHandler = LocalUriHandler.current
+    val openLink = rememberExternalLinkOpener()
     Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.TopCenter) {
         if (html.isBlank()) {
             EmptyContent(message = stringResource(Res.string.no_degree_plan), contentPadding = contentPadding)
         } else {
             DocumentWebView(
                 html = html,
-                onOpenLink = { runCatching { uriHandler.openUri(it) } },
+                onOpenLink = openLink,
                 modifier = Modifier.widthIn(max = 840.dp).fillMaxSize(),
                 title = title,
                 subtitle = subtitle,

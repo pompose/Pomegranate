@@ -122,7 +122,7 @@ class DemoSessionManager(
         // 等待镜像状态发布，避免首次按需登录成功后立即被 canSync 判为未登录。
         val owner = real.userId.value ?: return null
         val service = if (secondClassroom) secondClassroomState else state
-        combine(userId, service) { id, status -> id == owner && status == SessionState.Active }.first { it }
+        val _ = combine(userId, service) { id, status -> id == owner && status == SessionState.Active }.first { it }
         return result
     }
 

@@ -1,9 +1,8 @@
 package com.chow.pomegranate.service.extracurricular.model
 
+import com.chow.pomegranate.utils.toCampusInstant
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.parseOrNull
-import kotlinx.datetime.toInstant
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.descriptors.PrimitiveKind
@@ -14,7 +13,6 @@ import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.time.Instant
 
-internal val secondClassroomTimeZone = TimeZone.of("Asia/Shanghai")
 
 /** 优先解析接口的日期时间字符串，兼容旧版毫秒时间戳。 */
 internal object SecondClassroomTimestampSerializer : KSerializer<Long> {
@@ -28,7 +26,7 @@ internal object SecondClassroomTimestampSerializer : KSerializer<Long> {
 
         val dateTime = value.trim().replace(' ', 'T')
         val instant = Instant.parseOrNull(dateTime)
-            ?: LocalDateTime.parseOrNull(dateTime)?.toInstant(secondClassroomTimeZone)
+            ?: LocalDateTime.parseOrNull(dateTime)?.toCampusInstant()
         return instant?.toEpochMilliseconds()
             ?: value.toLongOrNull()
             ?: throw SerializationException("Invalid Second Classroom timestamp: $value")

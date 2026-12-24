@@ -54,7 +54,11 @@ internal actual fun rememberImageSaver(chooseLocation: Boolean): suspend (ImageF
                     check(resolver.update(uri, visible, null, null) == 1)
                     published = true
                 } finally {
-                    if (!published) runCatching { resolver.delete(uri, null, null) }
+                    if (!published) {
+                        runCatching { resolver.delete(uri, null, null) }.onFailure {
+                            println("Could not remove an unfinished image.")
+                        }
+                    }
                 }
                 true
             }

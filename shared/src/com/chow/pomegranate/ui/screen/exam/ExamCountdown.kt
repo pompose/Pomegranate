@@ -8,14 +8,12 @@ import com.chow.pomegranate.exam_hours
 import com.chow.pomegranate.exam_hours_minutes
 import com.chow.pomegranate.exam_minutes
 import com.chow.pomegranate.exam_starts_in
+import com.chow.pomegranate.utils.toCampusInstant
 import org.jetbrains.compose.resources.StringResource
 import com.chow.pomegranate.service.academic.affairs.model.CourseExam
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toInstant
 
-internal val examZone = TimeZone.of("Asia/Shanghai")
 
 internal class ExamCountdownText(
     val label: StringResource,
@@ -28,7 +26,7 @@ internal fun CourseExam.countdownAt(now: LocalDateTime): ExamCountdownText? {
     if (now >= endTime) return null
     val upcoming = now < startTime
     val target = if (upcoming) startTime else endTime
-    val remaining = target.toInstant(examZone) - now.toInstant(examZone)
+    val remaining = target.toCampusInstant() - now.toCampusInstant()
     val minutes = remaining.inWholeMinutes
     val rounded = if (remaining > minutes.minutes) minutes + 1 else minutes
     val days = (rounded / 1440).toInt()

@@ -100,6 +100,7 @@ import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.ui.screen.campusmap.campusInLocation
 import com.chow.pomegranate.ui.screen.login.LoginRoute
 import com.chow.pomegranate.ui.screen.main.modules.Module
+import com.chow.pomegranate.utils.campusZone
 import com.chow.pomegranate.week_number
 import kotlin.math.roundToInt
 import kotlin.time.Clock
@@ -1271,7 +1272,7 @@ private fun TimetableDayMetadata(icon: ImageVector, description: String, value: 
 /** 第 0 周以本周为基准，每加一周顺延七天。 */
 internal fun weekDates(
     week: Int,
-    today: LocalDate = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date,
+    today: LocalDate = Clock.System.now().toLocalDateTime(campusZone).date,
     currentWeek: Int = 0
 ): List<LocalDate> {
     val monday = today.minus(DatePeriod(days = today.dayOfWeek.isoDayNumber - 1))

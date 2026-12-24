@@ -52,15 +52,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -637,15 +636,16 @@ private fun ThemeModeSetting(
                         customItem(
                             buttonGroupContent = {
                                 val interaction = remember { MutableInteractionSource() }
+                                val horizontalPadding = 4.dp
                                 val padding = PaddingValues(
-                                    horizontal = 4.dp,
+                                    horizontal = horizontalPadding,
                                     vertical = standardPadding.calculateTopPadding()
                                 )
                                 ToggleButton(
                                     checked = themeMode == mode,
                                     onCheckedChange = { onThemeModeChange(mode) },
                                     modifier = Modifier.weight(1f)
-                                        .animateWidth(interaction, compressionLimit = padding),
+                                        .animateWidth(interaction, compressionLimit = horizontalPadding * 2),
                                     interactionSource = interaction,
                                     contentPadding = padding,
                                 ) {
@@ -676,7 +676,12 @@ private fun ThemeModeSetting(
 /** 周次独立选择目的地，设置页只展示当前值。 */
 @Composable
 private fun WeekSettingSheet(route: WeekSettingRoute) {
-    var draft by rememberSaveable { mutableIntStateOf(route.week.coerceIn(0, 20)) }
+    val slider = rememberSliderState(
+        value = route.week.coerceIn(0, 20).toFloat(),
+        steps = 19,
+        trackRange = 0f..20f,
+    )
+    val draft = slider.value.roundToInt()
     val backStack = LocalBackStack.current
     val results = LocalResultEventBus.current
     Column(
@@ -694,7 +699,7 @@ private fun WeekSettingSheet(route: WeekSettingRoute) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             FilledTonalIconButton(
-                onClick = { draft-- },
+                onClick = { slider.value -= 1f },
                 enabled = draft > 0
             ) { Icon(Icons.Rounded.Remove, stringResource(Res.string.previous_week)) }
             Text(
@@ -705,17 +710,16 @@ private fun WeekSettingSheet(route: WeekSettingRoute) {
                 textAlign = TextAlign.Center
             )
             FilledTonalIconButton(
-                onClick = { draft++ },
+                onClick = { slider.value += 1f },
                 enabled = draft < 20
             ) { Icon(Icons.Rounded.Add, stringResource(Res.string.next_week)) }
         }
         val weekLabel = stringResource(Res.string.week)
         Column {
             Slider(
-                value = draft.toFloat(),
-                onValueChange = { draft = it.roundToInt() },
-                valueRange = 0f..20f,
-                steps = 19,
+                state = slider,
+                onValueChange = { slider.value = it },
+                onValueChangeFinished = null,
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = weekLabel })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(

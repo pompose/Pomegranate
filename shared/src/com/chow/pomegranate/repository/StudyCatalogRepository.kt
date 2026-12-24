@@ -6,9 +6,9 @@ import com.chow.pomegranate.service.extracurricular.api.EVENT_PAGE_SIZE
 import com.chow.pomegranate.service.extracurricular.api.ExtracurricularActivity
 import com.chow.pomegranate.service.extracurricular.model.EventState
 import com.chow.pomegranate.service.extracurricular.model.IBasicEvent
-import com.chow.pomegranate.service.extracurricular.model.secondClassroomTimeZone
 import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.ui.component.*
+import com.chow.pomegranate.utils.campusZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 import org.koin.core.annotation.Single
@@ -338,7 +338,7 @@ internal fun AcademicProgressModule.record(key: String): StudyRecord {
 }
 
 private fun dateTime(epoch: Long) =
-    Instant.fromEpochMilliseconds(epoch).toLocalDateTime(secondClassroomTimeZone).let {
+    Instant.fromEpochMilliseconds(epoch).toLocalDateTime(campusZone).let {
         "${it.date} ${it.hour.toString().padStart(2, '0')}:${it.minute.toString().padStart(2, '0')}"
     }
 

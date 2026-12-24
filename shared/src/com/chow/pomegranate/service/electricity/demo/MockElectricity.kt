@@ -1,6 +1,7 @@
 package com.chow.pomegranate.service.electricity.demo
 
 import com.chow.pomegranate.service.electricity.*
+import com.chow.pomegranate.utils.campusZone
 import kotlinx.coroutines.delay
 import kotlinx.datetime.*
 import kotlin.time.Clock

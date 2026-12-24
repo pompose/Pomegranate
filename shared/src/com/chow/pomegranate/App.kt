@@ -635,12 +635,14 @@ private fun LocalizedAppTheme(
     onTitleResolved: ((String) -> Unit)?,
     content: @Composable () -> Unit,
 ) {
-    val language by koinInject<AppLanguageSettings>().language.collectAsState(AppLanguage.SimplifiedChinese)
-    ProvideAppLanguage(language) {
-        if (onTitleResolved != null) {
-            val title = stringResource(Res.string.app_name)
-            SideEffect { onTitleResolved(title) }
+    DatabaseStartup {
+        val language by koinInject<AppLanguageSettings>().language.collectAsState(AppLanguage.SimplifiedChinese)
+        ProvideAppLanguage(language) {
+            if (onTitleResolved != null) {
+                val title = stringResource(Res.string.app_name)
+                SideEffect { onTitleResolved(title) }
+            }
+            PomegranateExpressiveTheme(onThemeResolved = onThemeResolved, content = content)
         }
-        PomegranateExpressiveTheme(onThemeResolved = onThemeResolved, content = content)
     }
 }

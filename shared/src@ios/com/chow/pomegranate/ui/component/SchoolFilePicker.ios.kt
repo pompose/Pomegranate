@@ -7,7 +7,7 @@ import kotlin.coroutines.suspendCoroutine
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.nonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
@@ -71,9 +71,11 @@ private class SchoolDocuments(private val exams: Boolean) {
             val url = NSURL.fileURLWithPath(file.toString())
             return action(url)
         } finally {
-            withContext(NonCancellable + Dispatchers.IO) {
-                SystemFileSystem.delete(file, mustExist = false)
-                SystemFileSystem.delete(directory, mustExist = false)
+            nonCancellable {
+                withContext(Dispatchers.IO) {
+                    SystemFileSystem.delete(file, mustExist = false)
+                    SystemFileSystem.delete(directory, mustExist = false)
+                }
             }
         }
     }

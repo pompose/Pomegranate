@@ -315,7 +315,7 @@ private fun decodeQrFromImage(image: UIImage): String? {
 
     val handler = VNImageRequestHandler(data = data, options = emptyMap<Any?, Any>())
 
-    runCatching { handler.performRequests(listOf(request), error = null) }
+    if (!runCatching { handler.performRequests(listOf(request), error = null) }.getOrDefault(false)) return null
 
     return request.results.orEmpty()
         .filterIsInstance<VNBarcodeObservation>()

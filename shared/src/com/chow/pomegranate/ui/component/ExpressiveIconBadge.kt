@@ -34,7 +34,7 @@ fun ExpressiveIconBadge(
     icon: ImageVector,
     variant: Int,
     pressed: Boolean,
-    modifier: Modifier = Modifier.size(40.dp),
+    modifier: Modifier = Modifier,
     iconSize: Dp = 22.dp,
     containerColor: Color? = null,
     contentColor: Color? = null,
@@ -56,7 +56,7 @@ fun ExpressiveIconBadge(
         1 -> colors.secondaryContainer to colors.onSecondaryContainer
         else -> colors.tertiaryContainer to colors.onTertiaryContainer
     }
-    Surface(modifier, shape = shape, color = containerColor ?: container, contentColor = contentColor ?: content) {
+    Surface(modifier.size(40.dp), shape = shape, color = containerColor ?: container, contentColor = contentColor ?: content) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(iconSize)) }
     }
 }

@@ -2,7 +2,6 @@ package com.chow.pomegranate.ui.screen.electricity
 
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -16,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chow.pomegranate.Res
@@ -66,7 +66,7 @@ internal actual fun ElectricityAccess(content: @Composable () -> Unit) {
         ErrorContent(stringResource(Res.string.electricity_network_access), contentPadding = padding) {
             Button(onClick = {
                 if (denied) {
-                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
                 } else request.launch(LOCAL_NETWORK)
             }) {
                 Text(stringResource(if (denied) Res.string.settings else Res.string.electricity_query))

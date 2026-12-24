@@ -50,6 +50,11 @@ fun createAppDatabase(): AppDatabase = platformDatabaseBuilder().openDatabase()
 
 internal fun RoomDatabase.Builder<AppDatabase>.openDatabase(): AppDatabase = this
     .setDriver(platformSQLiteDriver())
+    .setOpenFailureHandler { error ->
+        // 正常返回会让 Room 自动重试。保留原异常和数据库，由用户决定何时重试。
+        println("Room open failed: ${DatabaseFailure.classify(error)}")
+        throw error
+    }
     .setQueryCoroutineContext(Dispatchers.IO)
     .build()
 

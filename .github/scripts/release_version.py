@@ -27,11 +27,6 @@ def main():
         if count != 1:
             raise ValueError('Expected exactly one versionName in version catalog')
         path.write_text(text)
-        path = Path('androidApp/module.yaml')
-        text, count = re.subn(r'^(\s+)versionName:.*$', lambda m: f'{m[1]}versionName: "{version}"', path.read_text(), flags=re.M)
-        if count != 1:
-            raise ValueError('Expected exactly one Android versionName')
-        path.write_text(text)
     elif os.environ.get('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
             output.write(f'version={version}\npackage_version={package_version}\nprerelease={str(prerelease).lower()}\n')

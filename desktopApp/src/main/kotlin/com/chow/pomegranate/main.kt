@@ -9,7 +9,15 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import com.chow.pomegranate.service.update.LocalExitForUpdate
 
-fun main() = application {
+fun main() {
+    if (java.lang.Boolean.getBoolean("compose.aot.training-run")) {
+        trainDesktopStartup()
+        return
+    }
+    launchDesktop()
+}
+
+private fun launchDesktop() = application {
     var appTitle by remember { mutableStateOf("") }
     Window(onCloseRequest = ::exitApplication, title = appTitle) {
         CompositionLocalProvider(LocalExitForUpdate provides ::exitApplication) {

@@ -16,9 +16,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.byValue
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.twotone.ContentPaste
 import androidx.compose.material.icons.twotone.QrCodeScanner
@@ -27,10 +30,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import com.chow.pomegranate.ui.component.PomStateTextField
 import com.chow.pomegranate.ui.component.PomTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,14 +54,13 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.result.ResultEffect
 import com.chow.pomegranate.tool.clipboard.readPlainText
 import com.chow.pomegranate.clipboard_read_failed
 import com.chow.pomegranate.Res
-import com.chow.pomegranate.close
 import com.chow.pomegranate.data.local.OtpAccountEntity
 import com.chow.pomegranate.otp_account
 import com.chow.pomegranate.otp_account_missing
@@ -72,7 +74,6 @@ import com.chow.pomegranate.otp_editor_hint
 import com.chow.pomegranate.otp_import_algorithm
 import com.chow.pomegranate.otp_import_empty
 import com.chow.pomegranate.otp_issuer
-import com.chow.pomegranate.otp_loading
 import com.chow.pomegranate.otp_paste
 import com.chow.pomegranate.otp_period
 import com.chow.pomegranate.otp_period_invalid
@@ -96,6 +97,12 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 
+/** 密钥只跟随编辑页保存在内存中，跳转扫码或旋转屏幕时仍可继续编辑。 */
+private class OtpSecretDraft(isNew: Boolean) : ViewModel() {
+    val field = TextFieldState()
+    var loaded by mutableStateOf(isNew)
+}
+
 /** Navigation3 的底部弹层内容；导入、表单滚动、固定保存操作各自占位。 */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -106,10 +113,11 @@ internal fun OtpEditorSheet(accountId: Long?, repository: OtpAccountRepository =
     val keyboard = LocalSoftwareKeyboardController.current
     var issuer by rememberSaveable(accountId) { mutableStateOf("") }
     var accountName by rememberSaveable(accountId) { mutableStateOf("") }
-    var secret by rememberSaveable(accountId) { mutableStateOf("") }
+    val draft = viewModel(key = "otp-secret:$accountId") { OtpSecretDraft(accountId == null) }
+    val secretState = draft.field
+    val secret = secretState.text.toString()
     var digits by rememberSaveable(accountId) { mutableStateOf("6") }
     var period by rememberSaveable(accountId) { mutableStateOf("30") }
-    var loaded by rememberSaveable(accountId) { mutableStateOf(accountId == null) }
     var advanced by rememberSaveable(accountId) { mutableStateOf(false) }
     var submitted by rememberSaveable(accountId) { mutableStateOf(false) }
     var secretVisible by remember { mutableStateOf(false) }
@@ -144,9 +152,10 @@ internal fun OtpEditorSheet(accountId: Long?, repository: OtpAccountRepository =
     }
 
     fun applyImportedAccount(account: OtpAuthAccount) {
+        draft.loaded = true
         issuer = account.issuer
         accountName = account.accountName
-        secret = account.secret
+        secretState.setTextAndPlaceCursorAtEnd(account.secret)
         digits = account.digits.toString()
         period = account.periodSeconds.toString()
         submitted = false
@@ -164,15 +173,16 @@ internal fun OtpEditorSheet(accountId: Long?, repository: OtpAccountRepository =
     }
     ResultEffect<OtpAuthAccount> { applyImportedAccount(it) }
     LaunchedEffect(accountId) {
-        if (accountId != null && !loaded) {
+        if (accountId != null && !draft.loaded) {
             runCatching { repository.get(accountId) }.onSuccess { account ->
+                if (draft.loaded) return@onSuccess
                 if (account == null) message = missingMessage else {
                     issuer = account.issuer
                     accountName = account.accountName
-                    secret = account.secret
+                    secretState.setTextAndPlaceCursorAtEnd(account.secret)
                     digits = account.digits.toString()
                     period = account.periodSeconds.toString()
-                    loaded = true
+                    draft.loaded = true
                 }
             }.onFailure { message = it.message ?: saveFailedMessage }
         }
@@ -199,7 +209,7 @@ internal fun OtpEditorSheet(accountId: Long?, repository: OtpAccountRepository =
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (!loaded) {
+            if (!draft.loaded) {
                 Box(
                     Modifier.fillMaxWidth().heightIn(min = 120.dp),
                     contentAlignment = Alignment.Center
@@ -244,20 +254,23 @@ internal fun OtpEditorSheet(accountId: Long?, repository: OtpAccountRepository =
                     enabled = !saving,
                     error = if (submitted && accountName.isBlank()) requiredMessage else null
                 )
-                EditorField(
-                    secret,
-                    { secret = it },
-                    stringResource(Res.string.otp_secret),
+                PomStateTextField(
+                    secretState,
+                    Modifier.fillMaxWidth(),
+                    label = stringResource(Res.string.otp_secret),
                     enabled = !saving,
-                    error = if (submitted && !secretValid) stringResource(Res.string.otp_secret_invalid) else null,
-                    hint = stringResource(Res.string.otp_secret_hint),
+                    isError = submitted && !secretValid,
+                    supportingText = stringResource(
+                        if (submitted && !secretValid) Res.string.otp_secret_invalid else Res.string.otp_secret_hint
+                    ),
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Characters,
                         autoCorrectEnabled = false,
                         keyboardType = KeyboardType.Password,
                         imeAction = ImeAction.Done
                     ),
-                    visualTransformation = if (secretVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    secure = true,
+                    visible = secretVisible,
                     trailingIcon = { VisibilityIconButton(secretVisible, { secretVisible = it }) },
                 )
                 Column(Modifier.fillMaxWidth()) {
@@ -294,7 +307,7 @@ internal fun OtpEditorSheet(accountId: Long?, repository: OtpAccountRepository =
                                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     EditorField(
                                         digits,
-                                        { digits = it.filter(Char::isDigit) },
+                                        { digits = it },
                                         stringResource(Res.string.otp_digits),
                                         enabled = !saving,
                                         error = if (submitted && !digitsValid) stringResource(Res.string.otp_digits_invalid) else null,
@@ -302,7 +315,7 @@ internal fun OtpEditorSheet(accountId: Long?, repository: OtpAccountRepository =
                                     )
                                     EditorField(
                                         period,
-                                        { period = it.filter(Char::isDigit) },
+                                        { period = it },
                                         stringResource(Res.string.otp_period),
                                         enabled = !saving,
                                         error = if (submitted && !periodValid) stringResource(Res.string.otp_period_invalid) else null,
@@ -313,7 +326,7 @@ internal fun OtpEditorSheet(accountId: Long?, repository: OtpAccountRepository =
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     EditorField(
                                         digits,
-                                        { digits = it.filter(Char::isDigit) },
+                                        { digits = it },
                                         stringResource(Res.string.otp_digits),
                                         Modifier.weight(1f),
                                         enabled = !saving,
@@ -322,7 +335,7 @@ internal fun OtpEditorSheet(accountId: Long?, repository: OtpAccountRepository =
                                     )
                                     EditorField(
                                         period,
-                                        { period = it.filter(Char::isDigit) },
+                                        { period = it },
                                         stringResource(Res.string.otp_period),
                                         Modifier.weight(1f),
                                         enabled = !saving,
@@ -347,7 +360,7 @@ internal fun OtpEditorSheet(accountId: Long?, repository: OtpAccountRepository =
             AppSnackbarHost(importSnackbar, Modifier.align(Alignment.CenterHorizontally))
             Button(
                 shapes = ButtonDefaults.shapes(),
-                enabled = loaded && !saving,
+                enabled = draft.loaded && !saving,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 onClick = {
                     submitted = true
@@ -438,22 +451,19 @@ private fun EditorField(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     error: String? = null,
-    hint: String? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-    visualTransformation: VisualTransformation = VisualTransformation.None,
-    trailingIcon: @Composable (() -> Unit)? = null,
 ) {
     PomTextField(
         value = value,
         onValueChange = onValueChange,
         label = label,
-        singleLine = true,
+        inputTransformation = if (keyboardOptions.keyboardType == KeyboardType.Number) {
+            InputTransformation.byValue { _, text -> text.filter(Char::isDigit) }
+        } else null,
         modifier = modifier.fillMaxWidth(),
         enabled = enabled,
         isError = error != null,
-        supportingText = error ?: hint,
+        supportingText = error,
         keyboardOptions = keyboardOptions,
-        visualTransformation = visualTransformation,
-        trailingIcon = trailingIcon,
     )
 }

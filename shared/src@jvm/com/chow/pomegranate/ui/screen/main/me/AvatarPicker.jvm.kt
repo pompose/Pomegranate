@@ -51,7 +51,11 @@ actual fun rememberAvatarPicker(onResult: (AvatarPickResult) -> Unit): () -> Uni
 }
 
 actual suspend fun deleteLocalAvatar(uri: String) {
-    runCatching { File(URI(uri)).delete() }
+    val removed = runCatching {
+        val file = File(URI(uri))
+        !file.exists() || file.delete()
+    }.getOrDefault(false)
+    if (!removed) println("Could not delete the local avatar.")
 }
 
 private const val MAX_AVATAR_BYTES = 10L * 1024 * 1024

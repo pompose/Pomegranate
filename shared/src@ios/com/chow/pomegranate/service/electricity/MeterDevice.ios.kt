@@ -53,7 +53,9 @@ object AppleMeterRefresh {
             } finally {
                 database.close()
             }
-        }.apply { invokeOnCompletion { completion(it == null) } }
+        }.apply {
+            val _ = invokeOnCompletion { completion(it == null) }
+        }
     }
 
     fun cancel() {

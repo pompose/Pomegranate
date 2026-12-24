@@ -21,7 +21,7 @@ internal class CasFeedback {
     val messages = events.receiveAsFlow()
 
     fun show(resource: StringResource, detail: String? = null) {
-        events.trySend(Message(resource, detail?.takeIf(String::isNotBlank)))
+        events.trySend(Message(resource, detail?.takeIf(String::isNotBlank))).getOrThrow()
     }
 
     fun show(delivery: CasCodeDelivery) {

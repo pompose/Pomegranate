@@ -4,9 +4,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.byValue
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -88,12 +89,13 @@ internal fun MeterLimitSheet(initial: String, onConfirm: (String) -> Unit) {
     val valid = threshold.toDoubleOrNull()?.let { it.isFinite() && it > 0 } == true
     ElectricityEditor(stringResource(Res.string.meter_threshold)) {
         PomTextField(
-            threshold, { threshold = it.take(8) }, Modifier.fillMaxWidth(),
+            threshold, { threshold = it }, Modifier.fillMaxWidth(),
+            inputTransformation = InputTransformation.byValue { _, text -> text.take(8) },
             label = stringResource(Res.string.meter_limit),
             supportingText = if (valid) null else stringResource(Res.string.meter_limit_invalid),
             isError = !valid,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { if (valid) onConfirm(threshold) }),
+            onKeyboardAction = { if (valid) onConfirm(threshold) },
         )
         Button(onClick = { onConfirm(threshold) }, enabled = valid, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(Res.string.confirm))
@@ -258,9 +260,10 @@ private fun MailFields(
                 }
                 Column {
                     PomTextField(
-                        recipient.address, { edit(recipient.copy(address = it.trim())) },
+                        recipient.address, { edit(recipient.copy(address = it)) },
                         Modifier.fillMaxWidth().bringIntoViewRequester(position).focusRequester(focus)
                             .semantics { contentDescription = "$label ${index + 1}" },
+                        inputTransformation = InputTransformation.byValue { _, text -> text.trim() },
                         placeholder = "name@example.com",
                         isError = invalid && !isElectricityEmailValid(recipient.address),
                         trailingIcon = {

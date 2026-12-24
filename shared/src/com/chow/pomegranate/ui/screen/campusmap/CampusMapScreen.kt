@@ -518,7 +518,7 @@ internal fun CampusPlaceRow(
     onClick: () -> Unit,
 ) {
     ListItem(
-        headlineContent = { Text(place.name) },
+        content = { Text(place.name) },
         supportingContent = {
             Text(listOfNotNull(campus?.let { campusMapCampusText(it) }, campusMapCategoryText(place.category), place.aliases.firstOrNull())
                 .joinToString(" · "))

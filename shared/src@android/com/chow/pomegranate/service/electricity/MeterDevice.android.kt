@@ -13,7 +13,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
@@ -26,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.room3.Room
 import com.chow.pomegranate.data.local.AppDatabase
@@ -67,8 +67,10 @@ private fun Context.openMeterNotifications() {
     } else {
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
     }.putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-    val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
-    runCatching { startActivity(intent) }.recoverCatching { startActivity(fallback) }
+    val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())
+    runCatching { startActivity(intent) }
+        .recoverCatching { startActivity(fallback) }
+        .onFailure { android.util.Log.w("MeterDevice", "Notification settings unavailable") }
 }
 
 @Composable
@@ -179,7 +181,9 @@ class MeterJob : JobService() {
             } finally {
                 database.close()
             }
-        }.apply { invokeOnCompletion { if (!isCancelled) jobFinished(params, it != null) } }
+        }.apply {
+            val _ = invokeOnCompletion { if (!isCancelled) jobFinished(params, it != null) }
+        }
         return true
     }
 

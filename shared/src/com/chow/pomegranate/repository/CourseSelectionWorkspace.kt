@@ -22,6 +22,7 @@ import com.chow.pomegranate.i18n.loginMessageResource
 import com.chow.pomegranate.service.academic.affairs.model.*
 import com.chow.pomegranate.session.SessionManager
 import com.chow.pomegranate.ui.component.StudyDetailRoute
+import com.chow.pomegranate.utils.campusZone
 import com.chow.pomegranate.utils.runSuspendCatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -37,7 +38,6 @@ import kotlinx.serialization.json.Json
 import org.jetbrains.compose.resources.StringResource
 import org.koin.core.annotation.Single
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 
@@ -59,7 +59,7 @@ data class CourseFavoriteScope(
     val endTime: String
 ) {
     fun isExpired(): Boolean = LocalDateTime.parse(endTime) <= Clock.System.now()
-        .toLocalDateTime(TimeZone.of("Asia/Shanghai"))
+        .toLocalDateTime(campusZone)
 }
 
 data class ArchivedCourseFavorite(val scope: CourseFavoriteScope, val favorite: FavoriteCourse)
@@ -388,7 +388,7 @@ class CourseSelectionWorkspace(
         try {
             checkAcademicState(
                 snapshot.key == expectedOwner && snapshot.key.isNotEmpty() && owner == identity() &&
-                    items.all { it.detail.action?.ownerKey.isNullOrEmpty() || it.detail.action?.ownerKey == snapshot.key },
+                    items.all { it.detail.action?.ownerKey.isNullOrEmpty() || it.detail.action.ownerKey == snapshot.key },
                 Res.string.course_round_changed,
             )
             state.update { it.copy(error = null) }

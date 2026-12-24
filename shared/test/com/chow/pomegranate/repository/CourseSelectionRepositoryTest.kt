@@ -14,10 +14,10 @@ import com.chow.pomegranate.service.foundation.Campus
 import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.session.SessionExpiredException
 import com.chow.pomegranate.session.SessionManager
+import com.chow.pomegranate.utils.campusZone
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
@@ -140,7 +140,7 @@ class CourseSelectionRepositoryTest {
         val active = demo.courseSystem.getEntrances().single()
         val later = active.copy(
             id = "later",
-            startTime = (Clock.System.now() + 10.minutes).toLocalDateTime(TimeZone.of("Asia/Shanghai")),
+            startTime = (Clock.System.now() + 10.minutes).toLocalDateTime(campusZone),
         )
         var published = listOf(later, active.copy(id = ""))
         val service = object : AcademicAffairs by demo {

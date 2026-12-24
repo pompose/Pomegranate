@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -51,6 +50,7 @@ import com.chow.pomegranate.ui.screen.campusmap.campusInLocation
 import com.chow.pomegranate.ui.screen.campusmap.campusMapCampusText
 import com.chow.pomegranate.ui.screen.campusmap.loadCampusMaps
 import com.chow.pomegranate.ui.screen.campusmap.searchPlaces
+import com.chow.pomegranate.utils.campusZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.chow.pomegranate.ui.component.courseNameText
@@ -112,9 +112,9 @@ internal fun ExamEditSheet(
         else maps.examRooms(location, campus)
     }
     val defaultDay by rememberSaveable {
-        val now = Clock.System.now().toLocalDateTime(examZone)
+        val now = Clock.System.now().toLocalDateTime(campusZone)
         val nextDay = if (now.time >= LocalTime(8, 40)) 1 else 0
-        mutableStateOf(original?.startTime?.date?.toEpochDays() ?: (now.date.toEpochDays() + nextDay))
+        mutableLongStateOf(original?.startTime?.date?.toEpochDays() ?: (now.date.toEpochDays() + nextDay))
     }
     val cet = matchExamCet(course).takeUnless { original?.courseName == course }
     val matchedDate = cet?.let { cetDate(it, local.term) }
@@ -422,7 +422,7 @@ private fun ExamCourseInput(
                 }
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+            onKeyboardAction = { focus.clearFocus() },
         )
         ExamSuggestions(enabled && expanded && hasTimetable && (showAll || options.isNotEmpty()), focused, { expanded = false }) {
             if (options.isEmpty() && showAll) DropdownMenuItem(

@@ -19,6 +19,12 @@
 # sqliteJni looks up this class by name and calls ThrowNew on constraint violations.
 -keep class androidx.sqlite.SQLiteException { *; }
 
+# EnumMap, EnumSet and reflective enum lookup require these methods at runtime.
+-keepclassmembers enum * {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+
 # Keyring backends use reflection and native bindings. D-Bus uses Java interface names.
 -keep class com.github.javakeyring.internal.** { *; }
 -keep class org.freedesktop.dbus.** { *; }

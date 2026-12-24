@@ -14,7 +14,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
@@ -1551,10 +1550,10 @@ private fun CourseSearchField(
     PomTextField(
         query, onQueryChange, modifier,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = {
+        onKeyboardAction = {
             onSearch()
             focus.clearFocus()
-        }),
+        },
         placeholder = stringResource(
             when {
                 !remote -> Res.string.search_course_or_instructor

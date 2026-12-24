@@ -1,11 +1,5 @@
 package com.chow.pomegranate.build
 
-import org.jetbrains.amper.plugins.Classpath
-import org.jetbrains.amper.plugins.CompilationArtifact
-import org.jetbrains.amper.plugins.ExecutionAvoidance
-import org.jetbrains.amper.plugins.Input
-import org.jetbrains.amper.plugins.Output
-import org.jetbrains.amper.plugins.TaskAction
 import proguard.Configuration
 import proguard.ConfigurationParser
 import proguard.ProGuard
@@ -20,51 +14,30 @@ import java.util.jar.Manifest
 import java.util.zip.ZipFile
 import kotlin.io.path.*
 
-/** Replaces Compose Desktop's release ProGuard and native-distribution tasks. */
-@TaskAction(executionAvoidance = ExecutionAvoidance.Disabled)
-fun packageDesktop(
-    @Input runtimeClasspath: Classpath,
-    @Input appJar: CompilationArtifact,
-    @Input moduleRoot: Path,
-    @Input catalogFile: Path,
-    @Output outputDirectory: Path,
-) {
+/** Prepare the filtered JARs and runtime used by Compose's release packaging tasks. */
+fun main(args: Array<String>) {
+    val moduleRoot = Path.of(args[0])
+    val outputDirectory = Path.of(args[1])
+    val sourcesFile = Path.of(args[2])
+    val jdk = Path.of(System.getProperty("java.home"))
     val environment = System.getenv()
     val os = System.getProperty("os.name").lowercase()
     val windows = os.startsWith("windows")
     val mac = os.contains("mac")
     val platform = desktopTarget(os, System.getProperty("os.arch").lowercase())
-    val format = environment["PACKAGE_FORMAT"] ?: environment["PACKAGE_EXTENSION"]
-    ?: if (windows) "msi" else if (mac) "dmg" else "deb"
-    require(
-        format in setOf(
-            "msi",
-            "dmg",
-            "deb",
-            "app-image"
-        )
-    ) { "Unsupported PACKAGE_FORMAT: $format" }
-    val catalog = catalogFile.readText()
-    val version = environment["PACKAGE_VERSION"]
-        ?: Regex("(?m)^versionName\\s*=\\s*\"([^\"]+)\"").find(catalog)!!.groupValues[1]
-    require(Regex("[0-9]+(\\.[0-9]+){1,2}").matches(version)) { "PACKAGE_VERSION must be numeric: $version" }
-    // CI supplies a full JDK via setup-java. A bootstrap JRE cannot run jpackage.
-    val jdk = sequenceOf(
-        environment["JPACKAGE_JAVA_HOME"],
-        environment["JAVA_HOME"],
-        System.getProperty("java.home")
-    )
-        .filterNotNull().map(Path::of)
-        .firstOrNull { it.resolve("bin/jpackage${if (windows) ".exe" else ""}").isRegularFile() }
-        ?: error("Set JPACKAGE_JAVA_HOME or JAVA_HOME to a full JDK 21 containing jpackage and jmods")
     val input = outputDirectory.resolve("input")
     check(input.toFile().deleteRecursively()) { "Could not clear desktop packaging input: $input" }
     input.createDirectories()
-    val sources = (listOf(appJar.artifact) + runtimeClasspath.resolvedFiles).distinct()
+    val sources = sourcesFile.readLines().map { Path.of(it) }.distinct()
         .filter { platform?.acceptsJar(it.name) != false }
     require(sources.all { it.isRegularFile() && it.extension == "jar" }) { "Expected a JAR runtime classpath: $sources" }
     val outputs = sources.mapIndexed { index, jar ->
-        input.resolve(if (index == 0) "pomegranate.jar" else "${index}-${jar.fileName}")
+        input.resolve(when {
+            index == 0 -> "pomegranate.jar"
+            // Compose identifies Skiko by filename to extract the host libraries next to the launcher.
+            jar.name.startsWith("skiko-") -> jar.name
+            else -> "${index}-${jar.fileName}"
+        })
     }
     val consumerRules = outputDirectory.resolve("consumer-rules.pro")
     consumerRules.writeText(collectConsumerRules(sources))
@@ -82,7 +55,7 @@ fun packageDesktop(
         sources.zip(outputs).forEach { (source, target) ->
             val exclusions = mutableListOf("module-info.class", "META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA")
             // jpackage reads these from the source tree and embeds the launcher icon itself.
-            if (source == appJar.artifact) exclusions += "icons/Pomegranate.*"
+            if (source == sources.first()) exclusions += "icons/Pomegranate.*"
             ZipFile(source.toFile()).use { zip ->
                 if (platform != null) exclusions += platform.exclusions(source.name, zip, windowsOcr != null)
                 // Tess4J also ships a full English model. Always use the project's compact one.
@@ -98,8 +71,24 @@ fun packageDesktop(
             appendLine("-outjars ${quote(target)}")
         }
         check(hasModel) { "Missing project OCR model $modelPath" }
-        jdk.resolve("jmods").listDirectoryEntries("*.jmod").sorted().forEach {
-            appendLine("-libraryjars ${quote(it)}(!**.jar;!module-info.class)")
+        val jmods = jdk.resolve("jmods")
+        if (jmods.isDirectory()) {
+            jmods.listDirectoryEntries("*.jmod").sorted().forEach {
+                appendLine("-libraryjars ${quote(it)}(!**.jar;!module-info.class)")
+            }
+        } else {
+            // Some JDK 25 distributions link directly from lib/modules without shipping JMODs.
+            val modules = outputDirectory.resolve("jdk-modules")
+            check(modules.toFile().deleteRecursively()) { "Could not clear $modules" }
+            runPackagingTool(listOf(
+                jdk.resolve("bin/jimage${if (windows) ".exe" else ""}").toString(),
+                "extract", "--dir", modules.toString(), "--include", "glob:**/*.class",
+                jdk.resolve("lib/modules").toString(),
+            ))
+            check(modules.resolve("java.base/java/lang/Object.class").isRegularFile())
+            modules.listDirectoryEntries().filter { it.isDirectory() }.sorted().forEach {
+                appendLine("-libraryjars ${quote(it)}(!module-info.class)")
+            }
         }
         appendLine("-dontoptimize")
         appendLine("-include ${quote(moduleRoot.resolve("compose-desktop-rules.pro"))}")
@@ -127,47 +116,15 @@ fun packageDesktop(
         ).inheritIO().start()
         check(compiler.waitFor() == 0) { "Could not build the macOS notification bridge" }
     }
-    val destination =
-        moduleRoot.resolve("build/release/desktop/${if (format == "app-image") "app" else format}")
-    destination.toFile().deleteRecursively()
-    destination.createDirectories()
-    val icon =
-        moduleRoot.resolve("src/main/resources/icons/Pomegranate.${if (windows) "ico" else if (mac) "icns" else "png"}")
-    val name = "com.chow.pomegranate"
-    val jpackage = jdk.resolve("bin/jpackage${if (windows) ".exe" else ""}").toString()
-    val stageDeb = platform == DesktopTarget.LINUX_X64 && format == "deb"
-    val imageDir = if (stageDeb) outputDirectory.resolve("linux-image") else destination
-    if (stageDeb) {
-        check(imageDir.toFile().deleteRecursively()) { "Could not clear Linux image: $imageDir" }
-        imageDir.createDirectories()
-    }
-    val common = listOf(jpackage, "--name", name, "--app-version", version)
-    val command = mutableListOf(
-        "--type", if (stageDeb) "app-image" else format,
-        "--input", input.toString(), "--main-jar", "pomegranate.jar",
-        "--main-class", "com.chow.pomegranate.MainKt", "--dest", imageDir.toString(),
-        "--java-options", "-Dpomegranate.distribution=$format",
-        "--icon", icon.toString(), "--add-modules", runtimeModules(windows),
-        "--jlink-options", jlinkOptions(jdk, windows),
-    )
-    if (mac) command += listOf("--mac-package-identifier", name)
-    val debOptions = listOf(
-        "--linux-package-name", name,
-        // When packaging an existing app image, jpackage no longer infers this from --icon.
-        "--linux-shortcut",
-        "--linux-package-deps", "libwebkit2gtk-4.1-0, libtesseract5",
-    )
-    if (format == "deb" && !stageDeb) command += debOptions
-    runPackagingTool(common + command)
-    if (platform == DesktopTarget.LINUX_X64) {
-        val image = imageDir.resolve(name)
-        stripLinuxLibraries(image)
-        if (stageDeb) {
-            runPackagingTool(common + listOf("--type", "deb", "--app-image", image.toString(),
-                "--dest", destination.toString()) + debOptions)
-        }
-    }
-    println("Desktop distribution: $destination")
+    val runtime = outputDirectory.resolve("runtime")
+    check(runtime.toFile().deleteRecursively())
+    runPackagingTool(listOf(
+        jdk.resolve("bin/jlink${if (windows) ".exe" else ""}").toString(),
+        "--add-modules", runtimeModules(windows),
+        "--output", runtime.toString(),
+        "--generate-cds-archive",
+    ) + jlinkOptions(jdk, windows))
+    if (platform == DesktopTarget.LINUX_X64) stripLinuxLibraries(runtime)
 }
 
 private fun runPackagingTool(command: List<String>) {
@@ -175,7 +132,7 @@ private fun runPackagingTool(command: List<String>) {
     check(process.waitFor() == 0) { "${command.first()} failed" }
 }
 
-private fun jlinkOptions(jdk: Path, windows: Boolean): String {
+private fun jlinkOptions(jdk: Path, windows: Boolean): List<String> {
     val excluded = buildList {
         if (windows) addAll(listOf("**/jvm.lib", "**/jawt.lib"))
         if (jdk.resolve("lib/fonts/JetBrainsMono-Regular.ttf").isRegularFile()) {
@@ -185,15 +142,15 @@ private fun jlinkOptions(jdk: Path, windows: Boolean): String {
         }
     }
     return buildList {
-        addAll(listOf("--strip-native-commands", "--strip-debug", "--no-man-pages", "--no-header-files"))
+        addAll(listOf("--strip-debug", "--no-man-pages", "--no-header-files"))
         add("--compress=zip-9")
         // AppLanguage supports English, Simplified Chinese and Traditional Chinese.
         add("--include-locales=en,zh")
         if (excluded.isNotEmpty()) add("--exclude-files=${excluded.joinToString(",")}")
-    }.joinToString(" ")
+    }
 }
 
-// Only strip the staged jpackage launcher and JVM libraries. Never follow links into the build JDK.
+// Only strip the staged JVM libraries. Never follow links into the build JDK.
 private fun stripLinuxLibraries(image: Path) {
     val libraries = Files.walk(image.resolve("lib")).use { paths ->
         paths.filter { it.isRegularFile(NOFOLLOW_LINKS) && it.extension == "so" }

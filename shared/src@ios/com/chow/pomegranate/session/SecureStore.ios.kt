@@ -1,13 +1,15 @@
 package com.chow.pomegranate.session
 
+import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
 import platform.CoreFoundation.CFDictionaryAddValue
 import platform.CoreFoundation.CFDictionaryCreateMutable
-import platform.CoreFoundation.CFDictionaryRef
 import platform.CoreFoundation.CFMutableDictionaryRef
 import platform.CoreFoundation.CFTypeRefVar
 import platform.CoreFoundation.kCFAllocatorDefault
@@ -20,10 +22,12 @@ import platform.Foundation.NSData
 import platform.Foundation.NSString
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.create
-import platform.Foundation.dataUsingEncoding
 import platform.Security.SecItemAdd
 import platform.Security.SecItemCopyMatching
 import platform.Security.SecItemDelete
+import platform.Security.SecItemUpdate
+import platform.Security.errSecDuplicateItem
+import platform.Security.errSecItemNotFound
 import platform.Security.errSecSuccess
 import platform.Security.kSecAttrAccessible
 import platform.Security.kSecAttrAccessibleAfterFirstUnlock
@@ -47,30 +51,40 @@ actual fun createSecureStore(): SecureStore = IosSecureStore()
  * 使用 `kSecClassGenericPassword`，服务标识为 [SERVICE]，账户为业务键。
  * 条目在设备首次解锁后即可访问，重启应用仍可恢复登录凭据。
  */
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 private class IosSecureStore : SecureStore {
     override fun put(
         key: String,
         value: String,
     ) {
-        // 先删除同名条目，保证写入幂等
-        remove(key)
+        val bytes = value.encodeToByteArray()
+        val data = if (bytes.isEmpty()) NSData() else bytes.usePinned {
+            NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong())
+        }
+        val dataRef = CFBridgingRetain(data)
+        val item = createQuery(key)
+        CFDictionaryAddValue(item, kSecValueData, dataRef)
+        CFDictionaryAddValue(item, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlock)
+        val status = SecItemAdd(item, null)
+        CFBridgingRelease(item)
 
-        val data = (value as NSString).dataUsingEncoding(NSUTF8StringEncoding) ?: return
-
-        memScoped {
+        // 覆盖写入失败时保留原凭据。
+        val result = if (status == errSecDuplicateItem) {
             val query = createQuery(key)
-
-            // NSData 需要显式桥接为 CoreFoundation 类型
-            val dataRef = CFBridgingRetain(data)
-
-            CFDictionaryAddValue(query, kSecValueData, dataRef)
-            CFDictionaryAddValue(query, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlock)
-
-            SecItemAdd(query as CFDictionaryRef, null)
-
-            CFBridgingRelease(dataRef)
+            val changes = dictionary()
+            CFDictionaryAddValue(changes, kSecValueData, dataRef)
+            val updated = SecItemUpdate(query, changes)
+            CFBridgingRelease(changes)
             CFBridgingRelease(query)
+            updated
+        } else status
+        CFBridgingRelease(dataRef)
+        checkStatus(result)
+    }
+
+    private fun checkStatus(status: Int) {
+        if (status != errSecSuccess) {
+            throw SecureStoreUnavailableException(IllegalStateException("Keychain OSStatus $status"))
         }
     }
 
@@ -81,39 +95,41 @@ private class IosSecureStore : SecureStore {
         CFDictionaryAddValue(query, kSecMatchLimit, kSecMatchLimitOne)
 
         val result = alloc<CFTypeRefVar>()
-        val status = SecItemCopyMatching(query as CFDictionaryRef, result.ptr)
+        val status = SecItemCopyMatching(query, result.ptr)
 
         CFBridgingRelease(query)
 
-        if (status != errSecSuccess) return@memScoped null
+        if (status == errSecItemNotFound) return@memScoped null
+        checkStatus(status)
 
         val data = CFBridgingRelease(result.value) as? NSData ?: return@memScoped null
 
-        NSString.create(data, NSUTF8StringEncoding) as String?
+        NSString.create(data, NSUTF8StringEncoding)?.toString()
     }
 
     override fun remove(key: String) {
-        memScoped {
-            val query = createQuery(key)
-
-            SecItemDelete(query as CFDictionaryRef)
-
-            CFBridgingRelease(query)
-        }
+        val query = createQuery(key)
+        val status = SecItemDelete(query)
+        CFBridgingRelease(query)
+        if (status != errSecItemNotFound) checkStatus(status)
     }
 
-    /** 返回包含类别、服务与账户的基础查询字典。 */
-    private fun createQuery(key: String): CFMutableDictionaryRef {
-        val query = CFDictionaryCreateMutable(
-            kCFAllocatorDefault,
-            0,
-            kCFTypeDictionaryKeyCallBacks.ptr,
-            kCFTypeDictionaryValueCallBacks.ptr,
-        )!!
+    private fun dictionary(): CFMutableDictionaryRef = CFDictionaryCreateMutable(
+        kCFAllocatorDefault,
+        0,
+        kCFTypeDictionaryKeyCallBacks.ptr,
+        kCFTypeDictionaryValueCallBacks.ptr,
+    )!!
 
+    private fun createQuery(key: String): CFMutableDictionaryRef {
+        val query = dictionary()
         CFDictionaryAddValue(query, kSecClass, kSecClassGenericPassword)
-        CFDictionaryAddValue(query, kSecAttrService, CFBridgingRetain(SERVICE))
-        CFDictionaryAddValue(query, kSecAttrAccount, CFBridgingRetain(key))
+        val service = CFBridgingRetain(SERVICE)
+        val account = CFBridgingRetain(key)
+        CFDictionaryAddValue(query, kSecAttrService, service)
+        CFDictionaryAddValue(query, kSecAttrAccount, account)
+        CFBridgingRelease(service)
+        CFBridgingRelease(account)
 
         return query
     }

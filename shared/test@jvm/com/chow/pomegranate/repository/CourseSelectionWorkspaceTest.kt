@@ -655,10 +655,10 @@ class CourseSelectionWorkspaceTest {
                 f.select = { id, _, _ -> request(id) }
                 f.drop = { request(it) }
                 val batch = async { f.workspace.submit(items + items.first(), drop)!! }
-                started.awaitAll()
+                val _ = started.awaitAll()
                 assertEquals(0, f.workspace.state.value.completed)
                 release[1].complete(Unit)
-                f.workspace.state.first { it.completed == 1 }
+                val _ = f.workspace.state.first { it.completed == 1 }
                 release.forEach { it.complete(Unit) }
                 val report = batch.await()
                 assertEquals(items, report.results.map { it.item })

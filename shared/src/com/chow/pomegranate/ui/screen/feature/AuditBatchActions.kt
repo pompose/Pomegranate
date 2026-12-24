@@ -110,6 +110,7 @@ internal fun List<TimetableCourse>.auditCandidates(
     return AuditCandidates(add, remove)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AuditActionIcon(
     icon: ImageVector,

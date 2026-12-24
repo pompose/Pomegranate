@@ -16,9 +16,6 @@ defaults:
   run:
     shell: bash
 
-env:
-  KOTLIN_CLI_NO_WELCOME_BANNER: "1"
-
 jobs:
   prepare:
     runs-on: ubuntu-latest
@@ -40,20 +37,17 @@ jobs:
       RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/toolchain-setup
+      - uses: ./.github/actions/gradle-setup
       - name: Apply release version
         run: python .github/scripts/release_version.py --apply
       - name: Install Android SDK
         run: |
-          SDK_VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("gradle/libs.versions.toml", "rb"))["versions"]["android-compileSdk"])')
-          # SDK 37 is published as android-37.0; build tools have an independent version.
-          if [[ "$SDK_VERSION" -ge 37 ]]; then SDK_PLATFORM="${SDK_VERSION}.0"; else SDK_PLATFORM="$SDK_VERSION"; fi
-          # AGP 9.3.1 looks for this exact NDK to strip native symbols before signing.
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-$SDK_PLATFORM" "build-tools;36.0.0" "ndk;28.2.13676358"
+          SDK_PLATFORM=$(python3 -c 'import tomllib; print(tomllib.load(open("gradle/libs.versions.toml", "rb"))["versions"]["android-compileSdk"])')
+          # The Android build uses this NDK to strip native symbols before signing.
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-$SDK_PLATFORM" "build-tools;37.0.0" "ndk;28.2.13676358"
       - name: Build arm64 Android APK with LSTM-only OCR
         run: |
-          python .github/scripts/configure_android_release.py
-          ./kotlin build -m androidApp -v release
+          ./gradlew :androidApp:assembleRelease -Parm64Only=true
           python build-plugins/ocr/build.py android
       - name: Sign and verify the optimized APK
         env:
@@ -69,7 +63,7 @@ jobs:
           umask 077
           ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
-          tools="$ANDROID_HOME/build-tools/36.0.0"
+          tools="$ANDROID_HOME/build-tools/37.0.0"
           "$tools/apksigner" sign --ks "$ANDROID_KEYSTORE_PATH" --ks-key-alias "$ANDROID_KEY_ALIAS" \
             --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
             --out build/ocr/release.apk build/ocr/release-unsigned.apk
@@ -97,7 +91,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows-ocr
-          path: build/ocr/libtesseract554.dll
+          path: build/ocr/libtesseract555.dll
           if-no-files-found: error
 
   desktop:
@@ -121,7 +115,9 @@ jobs:
       PACKAGE_PLATFORM: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/toolchain-setup
+      - uses: ./.github/actions/gradle-setup
+        with:
+          java-version: '25'
       - name: Apply release version
         run: python .github/scripts/release_version.py --apply
       - name: Install Linux packaging tools
@@ -135,19 +131,20 @@ jobs:
       - name: Configure WiX
         if: runner.os == 'Windows'
         run: |
-          echo "POMEGRANATE_WINDOWS_OCR_DLL=$(cygpath -w "$PWD/build/ocr/libtesseract554.dll")" >> "$GITHUB_ENV"
+          echo "POMEGRANATE_WINDOWS_OCR_DLL=$(cygpath -w "$PWD/build/ocr/libtesseract555.dll")" >> "$GITHUB_ENV"
           test -n "$WIX"
+          echo "WIX_PATH=$(cygpath -w "${WIX}bin")" >> "$GITHUB_ENV"
           printf '%s\n' "${WIX}bin" >> "$GITHUB_PATH"
       - name: Build Linux installer
         if: runner.os == 'Linux'
-        run: ./kotlin do packageDesktop -m desktopApp
+        run: ./gradlew :desktopApp:packageDesktop
       - name: Verify Linux installer dependencies
         if: runner.os == 'Linux'
-        run: apt-get --simulate install ./desktopApp/build/release/desktop/deb/*.deb
+        run: apt-get --simulate install ./desktopApp/build/compose/binaries/main-release/deb/*.deb
       - name: Build Windows installer
         if: runner.os == 'Windows'
         shell: cmd
-        run: call .\kotlin.bat do packageDesktop -m desktopApp
+        run: call .\gradlew.bat :desktopApp:packageDesktop
       - name: Collect installer
         run: python .github/scripts/collect_installer.py
       - name: Build Windows portable application
@@ -155,7 +152,7 @@ jobs:
         shell: cmd
         env:
           PACKAGE_FORMAT: app-image
-        run: call .\kotlin.bat do packageDesktop -m desktopApp
+        run: call .\gradlew.bat :desktopApp:packageDesktop
       - name: Verify packaged runtime and OCR
         run: python .github/scripts/verify_desktop_runtime.py
       - name: Package Windows portable ZIP
@@ -181,11 +178,15 @@ jobs:
       PACKAGE_PLATFORM: macos-arm64
     steps: &apple_steps
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/toolchain-setup
+      - uses: ./.github/actions/gradle-setup
+        with:
+          java-version: '25'
       - name: Apply release version
         run: python .github/scripts/release_version.py --apply
       - name: Build macOS installer
-        run: ./kotlin do packageDesktop -m desktopApp
+        run: ./gradlew :desktopApp:packageDesktop
+      - name: Verify macOS runtime and AOT cache
+        run: python .github/scripts/verify_desktop_runtime.py
       - name: Collect macOS installer
         run: python .github/scripts/collect_installer.py
       - name: Upload macOS installer

@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -178,6 +179,7 @@ private fun CasCodeInput(
         }
         PomStateTextField(
             code, Modifier.fillMaxWidth(), label = label,
+            autofill = if (method == CasVerificationMethod.Sms) ContentType.SmsOtpCode else null,
             enabled = active,
             keyboardOptions = KeyboardOptions(
                 keyboardType = when {

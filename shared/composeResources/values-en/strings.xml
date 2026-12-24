@@ -1357,4 +1357,12 @@
     <string name="meter_status_mail_failed">%1$s · Email failed. Check your email settings.</string>
     <string name="meter_status_system_failed">%1$s · Notification failed. Check notification permissions.</string>
     <string name="meter_status_both_failed">%1$s · Email and notification failed. Check email settings and notification permissions.</string>
+    <string name="database_unavailable">Cannot open the local database</string>
+    <string name="database_storage">Check available storage and file access, then retry.</string>
+    <string name="database_busy">The database is busy. Try again shortly.</string>
+    <string name="database_migration">The database schema is incompatible. Keep your app data and check for updates.</string>
+    <string name="database_corrupt">The database may be damaged. Keep the original file and do not clear app data.</string>
+    <string name="database_unknown">Initialization failed. Retry without clearing app data.</string>
+    <string name="account_removed_switch_failed">Account removed. Could not switch automatically. Select another account.</string>
+    <string name="qr_camera_unavailable">Camera unavailable. Choose a QR code from your photos.</string>
 </resources>

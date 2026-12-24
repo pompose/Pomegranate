@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
@@ -260,13 +261,7 @@ private fun LoginScreen(
                                         )
                                     )
                                 },
-                                leadingIcon = {
-                                    if (target == option) Icon(
-                                        Icons.Rounded.Check,
-                                        null,
-                                        Modifier.size(18.dp)
-                                    )
-                                })
+                            )
                         }
                     }
                 }
@@ -323,9 +318,10 @@ private fun LoginScreen(
                         PomStateTextField(
                             username,
                             fieldModifier(0),
+                            autofill = ContentType.Username,
                             label = stringResource(Res.string.username),
                             placeholder = stringResource(Res.string.enter_student_id),
-                            inputTransformation = InputTransformation.maxLength(11)
+                            inputTransformation = InputTransformation.maxLengthReject(11)
                                 .byValue { _, proposed -> proposed.filter(Char::isDigit) },
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Number,
@@ -378,6 +374,7 @@ private fun LoginScreen(
                         PomStateTextField(
                             password,
                             fieldModifier(1),
+                            autofill = ContentType.Password,
                             label = stringResource(Res.string.sso_password),
                             placeholder = if (selectedAccount?.target?.academic == true) stringResource(Res.string.use_saved_password) else "",
                             secure = true,
@@ -401,7 +398,7 @@ private fun LoginScreen(
                             label = stringResource(Res.string.captcha),
                             placeholder = stringResource(Res.string.captcha_autofill_hint),
                             enabled = !formLocked,
-                            inputTransformation = InputTransformation.maxLength(4),
+                            inputTransformation = InputTransformation.maxLengthReject(4),
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Ascii,
                                 imeAction = if (target == LoginTarget.Both && expanded) ImeAction.Next else ImeAction.Done
@@ -460,6 +457,7 @@ private fun LoginScreen(
                         PomStateTextField(
                             secondPassword,
                             fieldModifier(3),
+                            autofill = if (target == LoginTarget.SecondClassroom && !needsWebVpn) ContentType.Password else null,
                             label = stringResource(Res.string.extracurricular_password),
                             placeholder = if (selectedAccount?.target?.secondClassroom == true) stringResource(Res.string.use_saved_password) else stringResource(
                                 Res.string.optional_student_id_password

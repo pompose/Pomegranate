@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.chow.pomegranate.Res
+import com.chow.pomegranate.qr_camera_unavailable
 import com.chow.pomegranate.qr_image_read_failed
 import com.chow.pomegranate.qr_need_camera
 import com.chow.pomegranate.qr_no_code_found
@@ -187,6 +188,7 @@ actual fun QrScannerScreen(
 private fun CameraPreview(onResult: (String) -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
+    var unavailable by remember(context, lifecycleOwner) { mutableStateOf(false) }
     val previewView = remember(context) { PreviewView(context) }
     val currentOnResult by rememberUpdatedState(onResult)
 
@@ -231,11 +233,13 @@ private fun CameraPreview(onResult: (String) -> Unit) {
                     .addUseCase(preview)
                     .addUseCase(analysis)
                     .build()
-                provider.bindToLifecycle(
-                    lifecycleOwner,
-                    CameraSelector.DEFAULT_BACK_CAMERA,
-                    useCases
-                )
+                val selector = if (provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
+                    CameraSelector.DEFAULT_BACK_CAMERA
+                } else {
+                    CameraSelector.DEFAULT_ANY_CAMERA
+                }
+                provider.bindToLifecycle(lifecycleOwner, selector, useCases)
+                unavailable = false
                 if ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                     val previewInfo = preview.resolutionInfo
                     val analysisInfo = analysis.resolutionInfo
@@ -245,7 +249,10 @@ private fun CameraPreview(onResult: (String) -> Unit) {
                                 "analysis ${analysisInfo?.resolution}, crop=${analysisInfo?.cropRect}",
                     )
                 }
-            }.onFailure { Log.w("QrScanner", "Unable to bind camera preview and analysis", it) }
+            }.onFailure {
+                unavailable = true
+                Log.w("QrScanner", "Unable to bind camera preview and analysis", it)
+            }
         }
 
         val layoutListener =
@@ -260,7 +267,10 @@ private fun CameraPreview(onResult: (String) -> Unit) {
                     runCatching {
                         cameraProvider = providerFuture.get()
                         bindCamera()
-                    }.onFailure { Log.w("QrScanner", "Unable to obtain camera provider", it) }
+                    }.onFailure {
+                        unavailable = true
+                        Log.w("QrScanner", "Unable to obtain camera provider", it)
+                    }
                 }
             },
             mainExecutor,
@@ -276,7 +286,15 @@ private fun CameraPreview(onResult: (String) -> Unit) {
         }
     }
 
-    AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+        if (unavailable) Text(
+            stringResource(Res.string.qr_camera_unavailable),
+            Modifier.padding(32.dp),
+            color = Color.White,
+            textAlign = TextAlign.Center,
+        )
+    }
 }
 
 private class QrAnalyzer(private val onResult: (String) -> Unit) : ImageAnalysis.Analyzer {

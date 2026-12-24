@@ -23,6 +23,7 @@ import org.jetbrains.compose.resources.LanguageQualifier
 import org.jetbrains.compose.resources.LocalComposeEnvironment
 import org.jetbrains.compose.resources.RegionQualifier
 import org.jetbrains.compose.resources.ResourceEnvironment
+import org.jetbrains.compose.resources.ResourceLocale
 import org.jetbrains.compose.resources.ScriptQualifier
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.ThemeQualifier
@@ -76,9 +77,13 @@ internal suspend fun AppLanguage.text(resource: StringResource, vararg args: Any
 @OptIn(InternalResourceApi::class)
 private fun AppLanguage.environment(dark: Boolean = false, density: Float = 1f) =
     ResourceEnvironment(
-        LanguageQualifier(tag.substringBefore('-')),
-        ScriptQualifier(tag.substringAfter('-', "")),
-        RegionQualifier(if (this == AppLanguage.TraditionalChinese) "TW" else ""),
+        listOf(
+            ResourceLocale(
+                LanguageQualifier(tag.substringBefore('-')),
+                ScriptQualifier(tag.substringAfter('-', "")),
+                RegionQualifier(if (this == AppLanguage.TraditionalChinese) "TW" else ""),
+            )
+        ),
         ThemeQualifier.selectByValue(dark),
         DensityQualifier.selectByDensity(density),
     )

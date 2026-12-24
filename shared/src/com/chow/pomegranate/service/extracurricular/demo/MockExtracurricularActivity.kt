@@ -4,6 +4,7 @@ import com.chow.pomegranate.service.extracurricular.api.EVENT_PAGE_SIZE
 import com.chow.pomegranate.service.extracurricular.api.ExtracurricularActivity
 import com.chow.pomegranate.service.extracurricular.model.*
 import com.chow.pomegranate.service.foundation.Semester
+import com.chow.pomegranate.utils.campusZone
 import kotlinx.coroutines.delay
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
@@ -138,14 +139,14 @@ class MockExtracurricularActivity(
     } + history
 
     private fun dateTime(epochMillis: Long) = Instant.fromEpochMilliseconds(epochMillis)
-        .toLocalDateTime(secondClassroomTimeZone).let {
+        .toLocalDateTime(campusZone).let {
             "${it.date} ${it.hour.toString().padStart(2, '0')}:${
                 it.minute.toString().padStart(2, '0')
             }"
         }
 
     private fun semesterName(epochMillis: Long): String {
-        val date = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(secondClassroomTimeZone).date
+        val date = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(campusZone).date
         val semester = Semester.at(date)
         val term = if (semester.term == Semester.Term.First) "第一学期" else "第二学期"
         return "${semester.year}～${semester.year + 1} 年度$term"

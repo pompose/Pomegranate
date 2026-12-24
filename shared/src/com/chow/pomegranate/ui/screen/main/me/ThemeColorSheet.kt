@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.byValue
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -112,10 +114,11 @@ internal fun ThemeColorSheet(
             SaturationBrightnessPicker(
                 hue, saturation, brightness, enabled = !saving,
                 onChange = { s, v -> pickHsv(hue, s, v) })
+            val hueState = remember { SliderState(hue, trackRange = 0f..360f) }
+            hueState.value = hue
             Slider(
-                value = hue,
+                state = hueState,
                 onValueChange = { pickHsv(it, saturation, brightness) },
-                valueRange = 0f..360f,
                 enabled = !saving,
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = hueLabel },
                 track = {
@@ -127,11 +130,12 @@ internal fun ThemeColorSheet(
             PomTextField(
                 input,
                 { value ->
-                    input = value.removePrefix("#")
-                        .filter { it.isDigit() || it.uppercaseChar() in 'A'..'F' }.take(8)
-                        .uppercase()
+                    input = value
                     if (input.length in setOf(6, 8)) input.toColor()
                         ?.let { pick(it, updateInput = false) }
+                },
+                inputTransformation = InputTransformation.byValue { _, text ->
+                    text.filter { it.isDigit() || it.uppercaseChar() in 'A'..'F' }.take(8).toString().uppercase()
                 },
                 label = stringResource(Res.string.color_value),
                 placeholder = stringResource(Res.string.hex_color_format),

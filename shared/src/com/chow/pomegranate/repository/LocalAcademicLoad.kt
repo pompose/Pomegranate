@@ -37,7 +37,7 @@ internal fun <T> AcademicSnapshotRepository.loadLocalFirst(
     if (!ready) {
         emit(LocalAcademicLoad.NotLoggedIn)
         val state = if (secondClassroom) session.secondClassroomState else session.state
-        combine(session.userId, state) { id, service ->
+        val _ = combine(session.userId, state) { id, service ->
             id == account.userId && service == SessionState.Active
         }.first { it }
     }

@@ -97,7 +97,7 @@ internal fun HttpClientConfig<*>.installServiceTransport(
             // 每次发送都有独立的超时上下文，同时跟随调用者取消；不取消原始请求。
             fun attempt(source: HttpRequestBuilder = request): HttpRequestBuilder =
                 HttpRequestBuilder().takeFrom(source).also { child ->
-                    request.executionContext.invokeOnCompletion { cause ->
+                    val _ = request.executionContext.invokeOnCompletion { cause ->
                         val job = child.executionContext as CompletableJob
                         if (cause == null) job.complete() else job.completeExceptionally(cause)
                     }

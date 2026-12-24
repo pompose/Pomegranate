@@ -1,0 +1,21 @@
+name: Gradle setup
+description: Set up the build JDK and the Gradle wrapper
+inputs:
+  java-version:
+    description: JDK version for packaging
+    default: '21'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - uses: actions/setup-java@v5
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      with:
+        distribution: temurin
+        java-version: ${{ inputs.java-version }}
+    - uses: gradle/actions/setup-gradle@v5
+    - shell: bash
+      run: ./gradlew --version

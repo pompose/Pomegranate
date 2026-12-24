@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
@@ -174,7 +175,7 @@ class TimetableViewModel(
         }
         viewModelScope.launch {
             var saved = preferenceRepository.get(PreferenceKeys.TIMETABLE_DAY_VIEW)?.toBooleanStrictOrNull()
-            dayView.compareAndSet(null, saved)
+            dayView.update { it ?: saved }
             dayView.filterNotNull().collect { value ->
                 if (value != saved) {
                     preferenceRepository.set(PreferenceKeys.TIMETABLE_DAY_VIEW, value.toString())
@@ -325,7 +326,7 @@ class TimetableViewModel(
         viewModelScope.launch {
             val stored = preferenceRepository.get(key)
             var saved = TimetableCardStyle.fromPreference(stored)
-            style.compareAndSet(null, saved)
+            style.update { it ?: saved }
             style.filterNotNull().collect { value ->
                 if (value != saved) {
                     preferenceRepository.set(key, value.name)
@@ -365,7 +366,7 @@ class TimetableViewModel(
             if (loadedTimetable != null && refresh) mutableRefreshFailures.tryEmit(Unit)
         }
         // 自动登录超时后仍可在同一账号后来登录成功时同步。
-        combine(sessionManager.userId, sessionManager.state) { id, state ->
+        val _ = combine(sessionManager.userId, sessionManager.state) { id, state ->
             id == account.userId && state == SessionState.Active
         }.first { it }
 
