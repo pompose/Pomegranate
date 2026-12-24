@@ -123,8 +123,6 @@ import com.chow.pomegranate.search_course_name
 import com.chow.pomegranate.switch_to_course_search
 import com.chow.pomegranate.switch_to_teacher_search
 import com.chow.pomegranate.search_instructor_name
-import com.chow.pomegranate.search_more
-import com.chow.pomegranate.no_loaded_course_matches
 import com.chow.pomegranate.clear_search
 import com.chow.pomegranate.select_course
 import com.chow.pomegranate.select_courses_to_drop
@@ -386,7 +384,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
         searchGridState, categoryPager.isScrollInProgress, current?.category,
         current?.isSearching, current?.appendError, refreshing,
     ) {
-        if (queryChanged || (!remote && query.isNotBlank())) return@LaunchedEffect
+        if (queryChanged) return@LaunchedEffect
         if (pager.settledPage != CourseSelectionTab.Select.ordinal || current?.query != query) return@LaunchedEffect
         if (categoryPager.isScrollInProgress || categoryPager.currentPage != current.category.ordinal) return@LaunchedEffect
         snapshotFlow {
@@ -788,14 +786,6 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                             viewModel.search(query, append = pageValue.hasMore)
                                         }
                                     }
-                                    else if (tab == CourseSelectionTab.Select && records.isEmpty() && pageValue.hasMore) {
-                                        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text(stringResource(Res.string.no_loaded_course_matches))
-                                            TextButton(onClick = { viewModel.search(query, append = true) }) {
-                                                Text(stringResource(Res.string.search_more))
-                                            }
-                                        }
-                                    }
                                     else if (records.isEmpty() && !(tab == CourseSelectionTab.Favorites && (showHistory || scrollControls))) EmptyContent(
                                         message = when {
                                             tab == CourseSelectionTab.Selected -> if (selectedQuery.isBlank()) stringResource(
@@ -922,10 +912,6 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                                 Modifier.fillMaxWidth().padding(12.dp),
                                                 contentAlignment = Alignment.Center
                                             ) { PomLoadingIndicator(size = InlineLoadingIndicatorSize) }
-                                            else if (!pageValue.category.supportsCourseFilters && query.isNotBlank()) TextButton(
-                                                onClick = { viewModel.search(query, append = true) },
-                                                modifier = Modifier.fillMaxWidth(),
-                                            ) { Text(stringResource(Res.string.search_more)) }
                                             else Spacer(Modifier.height(1.dp))
                                         }
                                     }

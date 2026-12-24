@@ -146,8 +146,7 @@ class CourseSelectionViewModel(
             val result = fetch(first)
             CourseMatches(result.items.distinctBy { it.id }, first, result.hasNextPage(first))
         } else {
-            val limit = if (append && current.query.isNotBlank()) 3 else 1
-            loadCourseMatches(current.query, first, limit) { number ->
+            loadCourseMatches(current.query, first) { number ->
                 categories.page(current, number) { fetch(number) }
             }
         }
@@ -543,6 +542,7 @@ internal class CourseCategoryPages {
     // 基础与必修课、选修课缓存原始页，供本地模糊搜索使用。刷新时一并清空。
     private class Source(val filters: CourseSearchFilters) {
         val pages = mutableMapOf<Int, CourseSearchResponse>()
+        val fullPages = mutableSetOf<List<String>>()
     }
 
     private val sources = mutableMapOf<CourseSelectCategory, Source>()
@@ -554,7 +554,13 @@ internal class CourseCategoryPages {
     ): CourseSearchResponse {
         val source = sources[state.category]?.takeIf { it.filters == state.filters }
             ?: Source(state.filters).also { sources[state.category] = it }
-        return source.pages.getOrPut(number) { fetch() }
+        return source.pages.getOrPut(number) {
+            val result = fetch()
+            // 无总数时满页表示还有下一页，防止教务重复返回同一页导致无限请求。
+            if (result.filteredCount < 0 && result.hasNextPage(number) &&
+                !source.fullPages.add(result.items.map { it.id })
+            ) result.copy(items = emptyList()) else result
+        }
     }
 
     fun localMatches(state: CourseSelectionUiState.Success): CourseMatches? {
@@ -564,7 +570,10 @@ internal class CourseCategoryPages {
         val keyword = CourseKeyword(state.query)
         val items = source.pages.values.asSequence().flatMap { it.items }
             .filter { keyword.matches(it) }.distinctBy { it.id }.toList()
-        return store(state, CourseMatches(items, last, finalPage.hasNextPage(last)))
+        val more = finalPage.hasNextPage(last)
+        // 缓存未命中且还有下一页时，交给搜索协程继续查找，已缓存的页不会再次请求。
+        if (items.isEmpty() && more) return null
+        return store(state, CourseMatches(items, last, more))
     }
 
     operator fun get(state: CourseSelectionUiState.Success): CourseMatches? =
@@ -588,11 +597,10 @@ internal class CourseCategoryPages {
     }
 }
 
-/** 每批跳过没有命中的页，保留服务端页码供下一次继续查找。 */
+/** 自动跳过未命中的页，直到找到匹配项或到达末页。 */
 internal suspend fun loadCourseMatches(
     query: String,
     first: Int,
-    limit: Int = 3,
     fetch: suspend (Int) -> CourseSearchResponse,
 ): CourseMatches {
     val keyword = CourseKeyword(query)
@@ -602,7 +610,7 @@ internal suspend fun loadCourseMatches(
         val result = fetch(number)
         val items = result.items.filter { keyword.matches(it) }
         val more = result.hasNextPage(number)
-        if (items.isNotEmpty() || !more || number - first + 1 >= limit) {
+        if (items.isNotEmpty() || !more) {
             return CourseMatches(items.distinctBy { it.id }, number, more)
         }
         number++

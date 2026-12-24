@@ -135,9 +135,7 @@ class PagedSearchTest {
             }
         assertNull(pages.localMatches(state))
         assertEquals(first.items, search("").items)
-        val local = assertNotNull(pages.localMatches(state.copy(query = "丝遗 刘宏")))
-        assertTrue(local.items.isEmpty())
-        assertTrue(local.hasMore)
+        assertNull(pages.localMatches(state.copy(query = "丝遗 刘宏")))
         assertEquals(listOf(0), requests)
         assertEquals(listOf(target), search("丝遗 刘宏").items)
         val refined = assertNotNull(pages.localMatches(state.copy(query = "刘志宏 丝路")))
@@ -154,17 +152,38 @@ class PagedSearchTest {
     }
 
     @Test
-    fun continuingSearchStopsAfterThreeMissesAndCanResume() = runTest {
+    fun continuingSearchSkipsMoreThanThreeMissesAndStopsAtMatchOrEnd() = runTest {
         val repository = CourseSelectionRepository(MockAcademicAffairs(0, 0), TimetableTestSession(), memoryAcademicSnapshots())
-        val page = repository.searchPage("").copy(filteredCount = 100)
+        val page = repository.searchPage("").copy(filteredCount = 120)
+        val target = page.items.first().copy(name = "丝路文明与世界遗产")
         val requests = mutableListOf<Int>()
-        val batch = loadCourseMatches("未出现过的关键词", 1) { requests += it; page }
-        assertEquals(listOf(1, 2, 3), requests)
-        assertTrue(batch.items.isEmpty())
-        assertTrue(batch.hasMore)
-        val last = loadCourseMatches("未出现过的关键词", batch.lastPage + 1) { requests += it; page }
-        assertFalse(last.hasMore)
+        val batch = loadCourseMatches("丝遗", 1) {
+            requests += it
+            if (it == 4) page.copy(items = listOf(target)) else page
+        }
         assertEquals(listOf(1, 2, 3, 4), requests)
+        assertEquals(listOf(target), batch.items)
+        assertTrue(batch.hasMore)
+        requests.clear()
+        val missing = loadCourseMatches("未出现过的关键词", 0) { requests += it; page }
+        assertTrue(missing.items.isEmpty())
+        assertFalse(missing.hasMore)
+        assertEquals((0..5).toList(), requests)
+    }
+
+    @Test
+    fun localSearchStopsWhenServerRepeatsFullPageWithoutCounts() = runTest {
+        val repository = CourseSelectionRepository(MockAcademicAffairs(0, 0), TimetableTestSession(), memoryAcademicSnapshots())
+        val state = CourseSelectionUiState.Success(CourseSelectionOverview(repository.enterRound()), category = CourseSelectCategory.Basic)
+        val pages = CourseCategoryPages()
+        val first = repository.searchPage("").copy(filteredCount = -1)
+        val result = loadCourseMatches("不存在的课程", 0) { index ->
+            check(index <= 1)
+            pages.page(state, index) { first }
+        }
+        assertFalse(result.hasMore)
+        assertEquals(1, result.lastPage)
+        assertEquals(first.items, pages.localMatches(state)?.items)
     }
 
     @Test
