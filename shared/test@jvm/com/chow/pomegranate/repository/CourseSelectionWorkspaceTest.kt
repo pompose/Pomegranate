@@ -27,6 +27,44 @@ import kotlin.test.*
 
 class CourseSelectionWorkspaceTest {
     @Test
+    fun favoriteConflictsFollowSelectedMeetingsAndSearchWithoutChangingSavedCourses() = runBlocking {
+        workspaceFixture { f ->
+            val w = f.workspace
+            val category = CourseSelectCategory.General
+            val course = f.available.first().copy(
+                schedule = "1-16单周 星期一 1-2节<br/>2-16双周 星期二 3-4节",
+                schedules = null, conflictDescription = null, semesterId = null, isSelected = false,
+            )
+            w.toggleFavorite(course, category.name)
+            fun displayed() = w.state.value.favoriteResults("").getValue(FavoriteFilter.All).single()
+                .record.courseConflict
+            val other = SelectedCourse("other", "other", "测试", 1.0, "", "", "2-16双周 星期一 1-4节", null)
+            w.updateSelected(listOf(other))
+            assertNull(displayed())
+            w.updateSelected(listOf(other.copy(timeString = "4周 星期二 4-5节")))
+            assertEquals(COURSE_TIME_CONFLICT, displayed())
+            assertNull(w.state.value.favorites.single().course.conflictDescription)
+            w.updateSelected(emptyList())
+            assertNull(displayed())
+
+            fun fresh(message: String?) = course.copy(conflictDescription = message, schedules = listOf(
+                SelectableCourse.ClassSchedule(listOf("1", "3"), "1-4", 1, "1-2", ""),
+            ))
+            w.refreshFavorites(category, listOf(fresh(COURSE_TIME_CONFLICT)), w.state.value.key)
+            w.updateSelected(listOf(other.copy(timeString = "待定")))
+            assertEquals(COURSE_TIME_CONFLICT, displayed())
+            w.updateSelected(listOf(other))
+            assertNull(displayed())
+            w.updateSelected(listOf(other.copy(timeString = "3周 星期一 2节")))
+            assertEquals(COURSE_TIME_CONFLICT, displayed())
+            w.updateSelected(listOf(other.copy(id = course.id, timeString = "3周 星期一 2节")))
+            assertNull(displayed())
+            w.refreshFavorites(category, listOf(fresh("教务提示")), w.state.value.key)
+            assertEquals("教务提示", displayed())
+        }
+    }
+
+    @Test
     fun favoriteQuickActionsOnlySubmitMatchingTeachingClassesOnceWithoutCheckingRows() = runBlocking {
         workspaceFixture { f ->
             val w = f.workspace

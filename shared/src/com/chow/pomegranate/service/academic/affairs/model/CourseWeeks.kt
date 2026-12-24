@@ -81,3 +81,6 @@ private fun String.toParity(): Parity? = when (this) {
     "双" -> Parity.Even
     else -> null
 }
+
+internal fun parseCompleteWeekRanges(text: String): List<WeeksRange>? =
+    weekParts(text).map { parseWeekPart(it) ?: return null }

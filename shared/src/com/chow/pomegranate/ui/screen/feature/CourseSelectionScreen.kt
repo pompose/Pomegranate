@@ -1193,7 +1193,7 @@ private fun SelectionCourseCard(
                     }
                     if (!wrapActions) actions()
                 }
-                course?.conflictDescription?.takeIf { it.isNotBlank() }?.let {
+                record.courseConflict?.let {
                     Text(courseConflictText(it), style = MaterialTheme.typography.bodySmall, color = palette.error)
                 }
                 if (wrapActions) Row(
@@ -1223,7 +1223,7 @@ internal fun String.courseLines() = replace(courseLineBreak, "\n").replace("&nbs
 
 @Composable
 internal fun courseConflictText(value: String): String =
-    if (value == "与已选课程的上课时间冲突") stringResource(Res.string.course_time_conflict) else value
+    if (value == COURSE_TIME_CONFLICT) stringResource(Res.string.course_time_conflict) else value
 
 /** 只翻译可识别的周、星期和节次单位，不重排、合并课次或改写教务备注。 */
 @Composable
@@ -1319,11 +1319,21 @@ internal fun CourseWorkspaceState.selectionFilter(original: FavoriteFilter) = wh
     else -> original
 }
 
+internal val StudyRecord.courseConflict: String?
+    get() = detail.sections.firstNotNullOfOrNull { section ->
+        section.fields.firstOrNull { it.label == "冲突说明" }?.value
+    }?.takeIf(String::isNotBlank)
+
 internal data class FavoriteRow(val favorite: FavoriteCourse, val record: StudyRecord)
 
 internal fun CourseWorkspaceState.favoriteResults(query: String): Map<FavoriteFilter, List<FavoriteRow>> {
     val keyword = CourseKeyword(query)
-    val rows = favorites.filter { keyword.matches(it.course) }.map { FavoriteRow(it, it.record(this)) }
+    val conflicts = selectedCourses?.let(::FavoriteConflicts)
+    val rows = favorites.filter { keyword.matches(it.course) }.map { favorite ->
+        val course = conflicts?.resolve(favorite.course) ?: favorite.course
+        val displayed = favorite.copy(course = course)
+        FavoriteRow(favorite, displayed.record(this))
+    }
     return mapOf(
         FavoriteFilter.All to rows,
         FavoriteFilter.Register to rows.filter { it.record.detail.action?.drop == false },

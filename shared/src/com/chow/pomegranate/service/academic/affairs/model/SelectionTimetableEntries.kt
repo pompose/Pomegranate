@@ -105,7 +105,7 @@ internal fun selectionTimetableEntries(
 
 private val sectionPattern = Regex("""\d{1,2}(?:\s*[-－—–,，、]\s*\d{1,2})*""")
 private val numberPattern = Regex("""\d+""")
-private val meetingPattern = Regex(
+internal val meetingPattern = Regex(
     """(?:星期|周)([一二三四五六日天])\s*第?\s*[\[【]?\s*(${sectionPattern.pattern})\s*[\]】]?\s*节?""",
 )
 

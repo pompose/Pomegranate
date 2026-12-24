@@ -108,6 +108,7 @@ data class CourseWorkspaceState(
     val favorites: List<FavoriteCourse> = emptyList(),
     val pendingSelect: List<CourseCartItem> = emptyList(),
     val pendingDrop: List<CourseCartItem> = emptyList(),
+    val selectedCourses: List<SelectedCourse>? = null,
     val selectedIds: Set<String> = emptySet(),
     val selectionOverrides: Map<String, Boolean> = emptyMap(),
     val error: String? = null,
@@ -214,6 +215,7 @@ class CourseSelectionWorkspace(
         val ids = selected.mapNotNull { it.id.takeIf(String::isNotBlank) }.toSet()
         state.update {
             it.copy(
+                selectedCourses = selected,
                 selectedIds = ids,
                 // 无退课链接的已选行没有教学班 ID，不能据此否定本轮搜索返回的已选状态。
                 favorites = if (selected.any { course -> course.id.isBlank() }) it.favorites
