@@ -53,6 +53,8 @@ internal enum class DesktopTarget(val sqlite: String, val webview: String, val j
 
     fun verify(jars: List<Path>, bundledOcr: Boolean = false) {
         val required = mutableSetOf(sqlite, webview, "com/sun/jna/$jna", "tessdata/eng.traineddata")
+        // SQLite JNI needs the original exception class name even after ProGuard.
+        required += "androidx/sqlite/SQLiteException.class"
         when (this) {
             MAC_ARM64 -> required += listOf("osxkeychain.so", "libskiko-$skiko.dylib")
             WINDOWS_X64 -> required += listOf("skiko-$skiko.dll", "icudtl.dat")
@@ -66,7 +68,7 @@ internal enum class DesktopTarget(val sqlite: String, val webview: String, val j
         for (jar in jars) {
             ZipFile(jar.toFile()).use { zip ->
                 for (entry in zip.entries()) {
-                    if (entry.size <= 0 || entry.name.endsWith(".class")) continue
+                    if (entry.size <= 0) continue
                     // Only OCR libraries have a version suffix. The "64" in skiko-windows-x64 is significant.
                     val name = entry.name
                     required.remove(if (name.startsWith("win32-x86-64/lib")) name.replace(dllVersion, ".dll") else name)
