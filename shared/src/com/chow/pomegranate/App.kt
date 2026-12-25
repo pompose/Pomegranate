@@ -146,6 +146,12 @@ import com.chow.pomegranate.ui.screen.feature.CourseRequestOrderRoute
 import com.chow.pomegranate.ui.screen.feature.CourseOperationRoute
 import com.chow.pomegranate.ui.screen.feature.CourseSelectionRoute
 import com.chow.pomegranate.ui.screen.feature.CourseTimetableRoute
+import com.chow.pomegranate.ui.screen.feature.EmptyRoomsRoute
+import com.chow.pomegranate.ui.screen.feature.RoomFiltersRoute
+import com.chow.pomegranate.ui.screen.feature.RoomOverlay
+import com.chow.pomegranate.ui.screen.feature.RoomSourceRoute
+import com.chow.pomegranate.ui.screen.feature.RoomWeekRoute
+import com.chow.pomegranate.ui.screen.feature.emptyRoomsEntries
 import com.chow.pomegranate.ui.screen.feature.ExemptionDeleteRoute
 import com.chow.pomegranate.ui.screen.feature.ExemptionRoute
 import com.chow.pomegranate.ui.screen.feature.ExtracurricularRoute
@@ -318,6 +324,10 @@ internal val savedStateConfiguration = SavedStateConfiguration {
             subclass(ExtracurricularRoute::class)
             subclass(TeachersRoute::class)
             subclass(CourseTimetableRoute::class)
+            subclass(EmptyRoomsRoute::class)
+            subclass(RoomSourceRoute::class)
+            subclass(RoomFiltersRoute::class)
+            subclass(RoomWeekRoute::class)
             subclass(AcademicPlanRoute::class)
             subclass(AcademicProgressRoute::class)
             subclass(ExemptionRoute::class)
@@ -431,7 +441,7 @@ fun App(
                     ElectricityRoute, MeterSubscriptionsRoute, is MeterSettingsRoute, is ElectricityOverlay,
                     is TranscriptDetailRoute, is AdaptiveStudyDetailRoute,
                     AcademicProgramRoute, AcademicProgramSearchRoute, CampusCalendarRoute,
-                    CourseTimetableRoute, AcademicPlanRoute, AcademicProgressRoute, ExtracurricularRoute,
+                    CourseTimetableRoute, EmptyRoomsRoute, is RoomOverlay, AcademicPlanRoute, AcademicProgressRoute, ExtracurricularRoute,
                     GraduationAuditRoute, ExemptionRoute, is ExemptionDeleteRoute,
                     SchoolTimetableDataRoute, is SchoolSemesterRoute,
                     is SchoolTimetableDeleteRoute, is PersonalTimetableSemestersRoute, is PersonalTimetableDeleteRoute,
@@ -551,6 +561,7 @@ fun App(
                             accountEntry()
                             // 学业功能页和详情弹窗
                             academicFeatureEntries()
+                            emptyRoomsEntries(modeViewModels)
                             // 培养方案页
                             academicProgramEntry()
                         },

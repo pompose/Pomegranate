@@ -83,6 +83,7 @@ import com.chow.pomegranate.ui.screen.feature.AcademicProgramRoute
 import com.chow.pomegranate.ui.screen.feature.AcademicProgressRoute
 import com.chow.pomegranate.ui.screen.feature.CourseSelectionRoute
 import com.chow.pomegranate.ui.screen.feature.CourseTimetableRoute
+import com.chow.pomegranate.ui.screen.feature.EmptyRoomsRoute
 import com.chow.pomegranate.ui.screen.feature.ExtracurricularRoute
 import com.chow.pomegranate.ui.screen.feature.TeachersRoute
 import com.chow.pomegranate.ui.screen.library.LibraryRoute
@@ -134,10 +135,10 @@ private val moduleSections = listOf(
         Res.string.modules_daily_academic,
         listOf(
             listOf(Module.CourseSelection),
-            listOf(Module.CourseTimetable, Module.CampusCalendar),
+            listOf(Module.CourseTimetable, Module.EmptyRooms),
             listOf(Module.ExamSchedule, Module.CET),
             listOf(Module.Transcript, Module.Exemption),
-            listOf(Module.AcademicNotice),
+            listOf(Module.CampusCalendar, Module.AcademicNotice),
         ),
     ),
     ModuleSection(
@@ -511,6 +512,7 @@ private fun Module.route(): NavKey = when (this) {
     Module.Teachers -> TeachersRoute
     Module.CampusCalendar -> CampusCalendarRoute
     Module.CourseTimetable -> CourseTimetableRoute
+    Module.EmptyRooms -> EmptyRoomsRoute
     Module.AcademicPlan -> AcademicPlanRoute
     Module.AcademicProgress -> AcademicProgressRoute
     Module.AcademicProgram -> AcademicProgramRoute

@@ -8,6 +8,7 @@ import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material.icons.twotone.CalendarMonth
 import androidx.compose.material.icons.twotone.Campaign
 import androidx.compose.material.icons.twotone.ContactPage
+import androidx.compose.material.icons.twotone.DoorFront
 import androidx.compose.material.icons.twotone.ElectricMeter
 import androidx.compose.material.icons.twotone.Groups
 import androidx.compose.material.icons.twotone.Map
@@ -33,6 +34,7 @@ import com.chow.pomegranate.course_selection
 import com.chow.pomegranate.course_timetable
 import com.chow.pomegranate.electricity_query
 import com.chow.pomegranate.emergency_contact
+import com.chow.pomegranate.empty_rooms
 import com.chow.pomegranate.exam_schedule
 import com.chow.pomegranate.exemption
 import com.chow.pomegranate.extracurricular
@@ -185,5 +187,11 @@ enum class Module(
     CareerTalks(
         label = Res.string.career_talks,
         icon = Icons.TwoTone.Campaign,
+    ),
+
+    /** 空教室 */
+    EmptyRooms(
+        label = Res.string.empty_rooms,
+        icon = Icons.TwoTone.DoorFront,
     ),
 }
