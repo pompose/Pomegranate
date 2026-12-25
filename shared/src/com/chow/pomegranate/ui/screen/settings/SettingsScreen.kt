@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.twotone.AutoMode
 import androidx.compose.material.icons.twotone.DarkMode
 import androidx.compose.material.icons.twotone.LightMode
+import androidx.compose.material.icons.twotone.SpaceDashboard
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,6 +64,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
@@ -99,6 +101,7 @@ import com.chow.pomegranate.ic_logo
 import com.chow.pomegranate.language_save_failed
 import com.chow.pomegranate.light
 import com.chow.pomegranate.logo
+import com.chow.pomegranate.module_style
 import com.chow.pomegranate.name_replacements
 import com.chow.pomegranate.network.WebVpnSession
 import com.chow.pomegranate.next_week
@@ -107,10 +110,10 @@ import com.chow.pomegranate.ready_to_install
 import com.chow.pomegranate.repository.AcademicWeekSelection
 import com.chow.pomegranate.reset_to_automatic_week
 import com.chow.pomegranate.resume_download
+import com.chow.pomegranate.save_failed
 import com.chow.pomegranate.service.update.PROJECT_URL
 import com.chow.pomegranate.service.update.UpdateInstaller
 import com.chow.pomegranate.set_current_week
-import com.chow.pomegranate.save_failed
 import com.chow.pomegranate.settings
 import com.chow.pomegranate.theme_mode
 import com.chow.pomegranate.ui.component.AnimatedLazyColumn
@@ -124,6 +127,8 @@ import com.chow.pomegranate.ui.navigation.BottomSheetSceneStrategy
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.ui.screen.login.ConnectionSettingsRoute
 import com.chow.pomegranate.ui.screen.login.connectionPolicyLabel
+import com.chow.pomegranate.ui.screen.main.modules.LocalModuleStyle
+import com.chow.pomegranate.ui.screen.main.modules.ModuleStyle
 import com.chow.pomegranate.ui.theme.PomegranateExpressiveTheme
 import com.chow.pomegranate.ui.theme.ThemeMode
 import com.chow.pomegranate.update_available
@@ -139,9 +144,10 @@ import com.skydoves.cloudy.rememberSky
 import com.skydoves.cloudy.sky
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
-import kotlinx.datetime.LocalDate
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -257,7 +263,7 @@ private fun SettingsContent(
         val snackbar = LocalSnackbarHostState.current
         val saveFailed = stringResource(Res.string.save_failed)
         LaunchedEffect(viewModel, saveFailed) {
-            viewModel.weekSaveErrors.collect { snackbar.showSnackbar(saveFailed) }
+            viewModel.saveErrors.collect { snackbar.showSnackbar(saveFailed) }
         }
     }
     val today = rememberCurrentDate()
@@ -318,6 +324,10 @@ private fun SettingsContent(
                         modifier = Modifier.fillMaxWidth().padding(16.dp)
                     )
                 }
+            }
+
+            item(key = "module_style") {
+                ModuleStyleSetting(LocalModuleStyle.current) { viewModel?.setModuleStyle(it) }
             }
 
             item(key = "language") { LanguageSetting(viewModel != null) }
@@ -395,17 +405,35 @@ private fun SettingsContent(
 }
 
 @Composable
+private fun ModuleStyleSetting(selected: ModuleStyle, onSelect: (ModuleStyle) -> Unit) {
+    DropdownSetting(
+        title = Res.string.module_style,
+        icon = Icons.TwoTone.SpaceDashboard,
+        variant = 1,
+        selected = selected,
+        choices = ModuleStyle.entries,
+        label = ModuleStyle::title,
+        onSelect = onSelect,
+    )
+}
+
+@Composable
 private fun LanguageSetting(enabled: Boolean) {
     val preferences = if (enabled) koinInject<AppLanguageSettings>() else null
     val language = LocalAppLanguage.current
     val saveError = stringResource(Res.string.language_save_failed)
     val snackbar = if (enabled) LocalSnackbarHostState.current else null
     val scope = rememberCoroutineScope()
-    var expanded by remember { mutableStateOf(false) }
 
-    val selectLanguage: (AppLanguage) -> Unit = { choice ->
-        expanded = false
-        if (preferences != null && choice != language) scope.launch {
+    DropdownSetting(
+        title = Res.string.app_language,
+        icon = Icons.Rounded.Language,
+        variant = 0,
+        selected = language,
+        choices = AppLanguage.entries,
+        label = AppLanguage::title,
+    ) { choice ->
+        if (preferences != null) scope.launch {
             try {
                 preferences.set(choice)
             } catch (cancelled: CancellationException) {
@@ -415,11 +443,23 @@ private fun LanguageSetting(enabled: Boolean) {
             }
         }
     }
+}
 
+@Composable
+private fun <T> DropdownSetting(
+    title: StringResource,
+    icon: ImageVector,
+    variant: Int,
+    selected: T,
+    choices: List<T>,
+    label: (T) -> StringResource,
+    onSelect: (T) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
     PomSettingRow(
-        title = stringResource(Res.string.app_language),
-        icon = Icons.Rounded.Language,
-        variant = 0,
+        title = stringResource(title),
+        icon = icon,
+        variant = variant,
         trailing = {
             Box {
                 Row(
@@ -427,22 +467,25 @@ private fun LanguageSetting(enabled: Boolean) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        stringResource(language.title),
+                        stringResource(label(selected)),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
                 }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    AppLanguage.entries.forEach { choice ->
+                    choices.forEach { choice ->
                         DropdownMenuItem(
-                            text = { Text(stringResource(choice.title)) },
-                            trailingIcon = if (choice == language) ({
+                            text = { Text(stringResource(label(choice))) },
+                            trailingIcon = if (choice == selected) ({
                                 Icon(
                                     Icons.Rounded.Check,
                                     contentDescription = null
                                 )
                             }) else null,
-                            onClick = { selectLanguage(choice) },
+                            onClick = {
+                                expanded = false
+                                if (choice != selected) onSelect(choice)
+                            },
                         )
                     }
                 }

@@ -302,10 +302,10 @@ private fun MainContent(
                     .fillMaxSize(),
             ) {
                 NavDisplay(
-                    // 同级页面依次淡出、淡入，避免两页内容叠在一起。
+                    // 旧页淡出结束前开始淡入新页，避免中途露出整页背景。
                     transitionSpec = {
-                        fadeIn(tween(durationMillis = 110, delayMillis = 60)) togetherWith
-                            fadeOut(tween(durationMillis = 60))
+                        fadeIn(tween(durationMillis = 110, delayMillis = 30)) togetherWith
+                            fadeOut(tween(durationMillis = 90))
                     },
                     backStack = backStack,
                     onBack = { backStack.popDestination() },

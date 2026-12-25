@@ -46,6 +46,8 @@ object PreferenceKeys {
     /** 主题色，取值为颜色的十六进制字符串。 */
     const val PRIMARY_COLOR = "primary_color"
 
+    const val MODULE_STYLE = "module_style"
+
     /** 最近打开的模块。 */
     const val LAST_MODULE = "last_module"
 

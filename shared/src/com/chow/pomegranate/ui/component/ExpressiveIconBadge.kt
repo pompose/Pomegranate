@@ -1,6 +1,7 @@
 package com.chow.pomegranate.ui.component
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -38,6 +39,8 @@ fun ExpressiveIconBadge(
     iconSize: Dp = 22.dp,
     containerColor: Color? = null,
     contentColor: Color? = null,
+    border: BorderStroke? = null,
+    shadowElevation: Dp = 0.dp,
 ) {
     val polygon = when (variant % 4) {
         0 -> MaterialShapes.Cookie4Sided
@@ -56,7 +59,14 @@ fun ExpressiveIconBadge(
         1 -> colors.secondaryContainer to colors.onSecondaryContainer
         else -> colors.tertiaryContainer to colors.onTertiaryContainer
     }
-    Surface(modifier.size(40.dp), shape = shape, color = containerColor ?: container, contentColor = contentColor ?: content) {
+    Surface(
+        modifier = modifier.size(40.dp),
+        shape = shape,
+        color = containerColor ?: container,
+        contentColor = contentColor ?: content,
+        border = border,
+        shadowElevation = shadowElevation,
+    ) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(iconSize)) }
     }
 }

@@ -8,6 +8,7 @@ import com.chow.pomegranate.repository.DemoModeRepository
 import com.chow.pomegranate.repository.AcademicWeekRepository
 import com.chow.pomegranate.repository.AcademicWeekSelection
 import com.chow.pomegranate.repository.currentLocalDate
+import com.chow.pomegranate.ui.screen.main.modules.ModuleStyle
 import com.chow.pomegranate.ui.theme.ThemeMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -53,8 +54,20 @@ class SettingsViewModel(
     private val date = MutableStateFlow(currentLocalDate())
     internal val week = academicWeeks.observeSelection(date)
         .stateIn(viewModelScope, SharingStarted.Eagerly, AcademicWeekSelection())
-    private val mutableWeekSaveErrors = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    internal val weekSaveErrors = mutableWeekSaveErrors.asSharedFlow()
+    private val mutableSaveErrors = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    internal val saveErrors = mutableSaveErrors.asSharedFlow()
+
+    internal fun setModuleStyle(style: ModuleStyle) {
+        viewModelScope.launch {
+            try {
+                repository.set(PreferenceKeys.MODULE_STYLE, style.id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                mutableSaveErrors.tryEmit(Unit)
+            }
+        }
+    }
 
     fun updateDate(value: LocalDate) {
         date.value = value
@@ -87,7 +100,7 @@ class SettingsViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                mutableWeekSaveErrors.tryEmit(Unit)
+                mutableSaveErrors.tryEmit(Unit)
             }
         }
     }

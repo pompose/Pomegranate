@@ -176,6 +176,8 @@ import com.chow.pomegranate.ui.screen.login.SecondClassLoginRoute
 import com.chow.pomegranate.ui.screen.login.WebVpnOtpPickerRoute
 import com.chow.pomegranate.ui.screen.login.loginEntry
 import com.chow.pomegranate.ui.screen.main.MainRoute
+import com.chow.pomegranate.ui.screen.main.modules.LocalModuleStyle
+import com.chow.pomegranate.ui.screen.main.modules.ModuleStyleViewModel
 import com.chow.pomegranate.ui.screen.main.mainEntry
 import com.chow.pomegranate.ui.screen.main.me.AvatarActionsRoute
 import com.chow.pomegranate.ui.screen.main.me.ThemeColorRoute
@@ -368,6 +370,7 @@ fun App(
         },
     ) {
         LocalizedAppTheme(onThemeResolved, onTitleResolved) {
+            val moduleStyle = koinViewModel<ModuleStyleViewModel>().style.collectAsState().value
             val demoModeRepository = koinInject<DemoModeRepository>()
             val classroomRepository = koinInject<ClassroomReplacementRepository>()
             val classroomRules by classroomRepository.rules.collectAsState(initial = emptyList())
@@ -389,7 +392,7 @@ fun App(
             val mainNavigationInsets = remember { MutableWindowInsets() }
             val feedbackScope = rememberCoroutineScope()
             LaunchedEffect(Unit) { demoModeRepository.isEnabled() }
-            if (demoEnabled == null) {
+            if (demoEnabled == null || moduleStyle == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     PomLoadingIndicator()
                 }
@@ -483,6 +486,7 @@ fun App(
                 LocalAppCoroutineScope provides feedbackScope,
                 LocalBackStack provides backStack,
                 LocalSnackbarHostState provides snackbarHostState,
+                LocalModuleStyle provides moduleStyle,
                 LocalClassroomReplacements provides classrooms,
                 LocalCourseNameReplacements provides courseNames,
                 LocalAppUpdateViewModel provides updateViewModel,
