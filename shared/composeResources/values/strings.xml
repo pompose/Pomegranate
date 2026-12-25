@@ -193,9 +193,19 @@
     <!-- 账号管理 -->
     <string name="account_management">账号管理</string>
     <string name="add_account">添加账号</string>
+    <string name="last_signed_in_account">上次登录</string>
+    <string name="saved_account">已保存账号</string>
+    <string name="account_signed_in">已登录 %1$s</string>
     <string name="current_account">当前账号</string>
-    <string name="no_accounts">暂无已保存的账号</string>
+    <string name="account_signed_out">未登录</string>
+    <string name="account_sign_in_hint">登录后可在这里管理账号</string>
     <string name="session_expired">登录状态已过期，请重新登录</string>
+    <string name="account_select">选择</string>
+    <string name="delete_selected_accounts">删除所选账号</string>
+    <string name="confirm_delete_saved_accounts">将从此设备移除以下 %1$d 个账号、保存的凭据和本地学业记录。此操作无法撤销。</string>
+    <string name="confirm_delete_demo_accounts">将从本次演示中移除以下 %1$d 个账号。重启应用后，预置演示账号会恢复。</string>
+    <string name="deleted_account_count">已删除 %1$d 个账号</string>
+    <string name="account_delete_partial">已删除 %1$d 个账号，%2$d 个未删除</string>
     <string name="confirm_delete_account">确定删除账号“%1$s”吗？</string>
 
     <!-- 设置页 -->
@@ -779,6 +789,7 @@
     <string name="delete_rule_count">删除 %1$s 条规则？</string>
     <string name="delete_selected_rules">删除选中规则</string>
     <string name="demo_account_name">演示账号 · %1$s</string>
+    <string name="demo_login_hint">输入 1 至 11 位数字学号即可体验，无需密码或验证码。保存的演示账号仅在本次运行中有效。</string>
     <string name="demo_no_connection">演示模式不会连接真实服务。</string>
     <string name="department">院系</string>
     <string name="description">说明</string>
@@ -1091,7 +1102,9 @@
     <string name="saturation_and_brightness">鲜艳程度 %1$s%，明亮程度 %2$s%</string>
     <string name="save_account">保存账号</string>
     <string name="save_failed_reason">保存失败：%1$s</string>
-    <string name="saved_account_count">已保存 %1$s 个账号</string>
+    <string name="account_switched">已切换到 %1$s</string>
+    <string name="named_account_switched">已切换到 %1$s（%2$s）</string>
+    <string name="switch_account">切换账号</string>
     <string name="saving">保存中</string>
     <string name="saving_download_progress">正在保存下载进度…</string>
     <string name="schedule_conflict_details">冲突说明</string>

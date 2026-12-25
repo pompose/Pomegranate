@@ -173,6 +173,37 @@ class SessionManagerTest {
     }
 
     @Test
+    fun switchingSavedAccountsOfflineDoesNotStartRemoteLogin() = runBlocking {
+        val db = createDatabase()
+        try {
+            val auth = FakeAuth(mutableListOf(LoginResult.Fail.Unknow(IOException("offline"))))
+            val extra = FakeExtracurricularActivity().apply { fail = true }
+            db.userDao().save(UserEntity("student", isActive = true))
+            db.userDao().save(UserEntity("other"))
+            val credentials = FakeSecureStore().apply {
+                put("student", "password")
+                put("other", "password")
+            }
+            val manager = createManager(db, auth, credentials, extra)
+            manager.autoLogin()
+            assertEquals("student", manager.userId.value)
+
+            manager.switchAccount("other")
+
+            assertEquals(LocalAccount("other"), manager.localAccount.first())
+            assertEquals("other", db.userDao().activeUser()?.userId)
+            assertEquals(SessionState.Inactive, manager.state.value)
+            assertEquals(SessionState.Inactive, manager.secondClassroomState.value)
+            assertEquals(0, auth.captchaCount)
+            assertEquals(0, auth.loginCount)
+            assertEquals(0, extra.loginCount)
+        } finally {
+            closeManager()
+            db.close()
+        }
+    }
+
+    @Test
     fun offlineLoginBacksOffButManualRefreshCanRecoverImmediately() = runBlocking {
         val db = createDatabase()
         try {
@@ -186,6 +217,63 @@ class SessionManagerTest {
             assertEquals(LocalAccount("student"), manager.localAccount.first())
             assertTrue(manager.isLoggedInWithWait(manual = true))
             assertEquals(2, auth.loginCount)
+        } finally {
+            closeManager()
+            db.close()
+        }
+    }
+
+    @Test
+    fun batchDeletionRechecksActiveAccountAndOnlyClearsSelectedCredentials() = runBlocking {
+        val db = createDatabase()
+        try {
+            val store = FakeSecureStore()
+            for (id in listOf("one", "two", "three")) {
+                db.userDao().save(UserEntity(id, isActive = id == "one"))
+                store.put(id, "saved-$id")
+            }
+            val manager = createManager(db, FakeAuth(), store)
+            assertFalse(manager.deleteSavedAccount("one", isDemo = false))
+            manager.switchAccount("two")
+            assertFalse(manager.deleteSavedAccount("two", isDemo = false))
+            assertFalse(manager.deleteSavedAccount("one", isDemo = true))
+            assertTrue(manager.deleteSavedAccount("one", isDemo = false))
+            assertFalse(manager.deleteSavedAccount("one", isDemo = false))
+            assertTrue(manager.deleteSavedAccount("three", isDemo = false))
+            assertEquals("two", db.userDao().users().single().userId)
+            assertEquals("two", manager.userId.value)
+            assertEquals("saved-two", store.get("two"))
+            assertNull(store.get("one"))
+            assertNull(store.get("three"))
+            manager.logout()
+            assertTrue(manager.deleteSavedAccount("two", isDemo = false))
+            assertTrue(db.userDao().users().isEmpty())
+        } finally {
+            closeManager()
+            db.close()
+        }
+    }
+
+    @Test
+    fun signingOutRemembersTheSelectedAccountWithoutMakingItActive() = runBlocking {
+        val db = createDatabase()
+        try {
+            val users = db.userDao()
+            users.save(UserEntity("older", savedAt = 1))
+            users.save(UserEntity("newer", savedAt = 2))
+            val manager = createManager(db, FakeAuth(), FakeSecureStore())
+            manager.switchAccount("older")
+            manager.logout()
+            manager.autoLogin()
+            assertNull(manager.userId.value)
+            assertNull(manager.localAccount.first())
+            assertEquals("older", users.observeAll().first().single { it.isLastUsed }.userId)
+            assertEquals(listOf("newer", "older"), users.users().map { it.userId })
+            manager.switchAccount("newer")
+            manager.logout()
+            assertEquals("newer", users.observeAll().first().single { it.isLastUsed }.userId)
+            manager.deleteAccount("newer")
+            assertTrue(users.observeAll().first().none { it.isLastUsed })
         } finally {
             closeManager()
             db.close()

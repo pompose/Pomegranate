@@ -1,5 +1,6 @@
 package com.chow.pomegranate.service.academic.affairs.demo
 
+import com.chow.pomegranate.repository.DEFAULT_DEMO_ID
 import com.chow.pomegranate.service.academic.affairs.api.AcademicAffairs
 import com.chow.pomegranate.service.academic.affairs.internal.RoutedAcademicAffairs
 import com.chow.pomegranate.utils.campusZone
@@ -17,27 +18,28 @@ import kotlin.time.Clock
 class MockAcademicAffairs(
     responseDelayMillis: Long = 350L,
     courseTimetableDelayMillis: Long = 1_500L,
-) : AcademicAffairs by delayedMock(responseDelayMillis, courseTimetableDelayMillis) {
+    owner: () -> String = { DEFAULT_DEMO_ID },
+) : AcademicAffairs by delayedMock(responseDelayMillis, courseTimetableDelayMillis, owner) {
     companion object {
-        const val USER_ID = "演示账号"
+        const val USER_ID = DEFAULT_DEMO_ID
         internal const val ORDER_SAMPLE_CODE = "DEMO-demo-select-3"
     }
 }
 
 private fun delayedMock(
     responseDelayMillis: Long,
-    courseTimetableDelayMillis: Long
+    courseTimetableDelayMillis: Long,
+    owner: () -> String,
 ): AcademicAffairs {
     require(responseDelayMillis >= 0 && courseTimetableDelayMillis >= 0)
-    val data = InMemoryAcademicAffairs()
+    val data = InMemoryAcademicAffairs(owner)
     return RoutedAcademicAffairs { operation ->
         delay(if (operation == "enrollment.getCourseTimetable") courseTimetableDelayMillis else responseDelayMillis)
         data
     }
 }
 
-private class InMemoryAcademicAffairs : AcademicAffairs {
-    private val USER_ID = MockAcademicAffairs.USER_ID
+private class InMemoryAcademicAffairs(private val owner: () -> String) : AcademicAffairs {
 
     private val semester = Semester.now()
     private val courses = listOf(
@@ -218,7 +220,7 @@ private class InMemoryAcademicAffairs : AcademicAffairs {
                 .filter { it <= semester.next() }.sortedDescending()
 
         override suspend fun getTimetable(semester: Semester) =
-            Timetable(USER_ID, semester, courses, "演示数据，非真实教务记录。")
+            Timetable(owner(), semester, courses, "演示数据，非真实教务记录。")
 
         override suspend fun getCourseTimetable(semester: Semester) =
             CourseTimetable(semester, schoolCourses(semester))
@@ -236,7 +238,7 @@ private class InMemoryAcademicAffairs : AcademicAffairs {
                 DateTimeUnit.DAY
             ) else LocalDate(year, month, 8)
             return ExamSchedule(
-                USER_ID,
+                owner(),
                 semester,
                 demoCourseNames.take(24).mapIndexed { index, name ->
                     val date = first.plus(index / 2, DateTimeUnit.DAY)
@@ -314,14 +316,14 @@ private class InMemoryAcademicAffairs : AcademicAffairs {
                 ),
             )
             return CourseTranscript(
-                USER_ID,
+                owner(),
                 "共 60 门课程，包含正常考试、补考和重修记录。演示成绩仅用于界面预览，不代表实际学业情况。",
                 grades + attempts
             )
         }
 
         override suspend fun getLevelTranscript() =
-            LevelTranscript(USER_ID, (0 until 18).map { index ->
+            LevelTranscript(owner(), (0 until 18).map { index ->
                 val name = listOf(
                     "大学英语四级",
                     "大学英语六级",
@@ -337,7 +339,7 @@ private class InMemoryAcademicAffairs : AcademicAffairs {
             })
 
         override suspend fun getExemption(semester: Semester) = Exemption(
-            USER_ID, semester,
+            owner(), semester,
             demoCourseNames.take(20).mapIndexed { index, name ->
                 ExemptionItem(
                     "DEMO-EX-$index",
@@ -410,7 +412,7 @@ private class InMemoryAcademicAffairs : AcademicAffairs {
 
     override val academic = object : AcademicAffairs.Academic {
         override suspend fun getAcademicPlan() =
-            AcademicPlan(USER_ID, demoCourseNames.mapIndexed { index, name ->
+            AcademicPlan(owner(), demoCourseNames.mapIndexed { index, name ->
                 PlannedCourse(
                     when (index / 20) {
                         0 -> semester.previous(); 1 -> semester; else -> semester.next()
@@ -427,7 +429,7 @@ private class InMemoryAcademicAffairs : AcademicAffairs {
             })
 
         override suspend fun getAcademicProgress(isPrimary: Boolean) = AcademicProgress(
-            USER_ID, isPrimary,
+            owner(), isPrimary,
             listOf(
                 "通识教育课程",
                 if (isPrimary) "专业基础课程" else "辅修专业课程",
@@ -468,21 +470,21 @@ private class InMemoryAcademicAffairs : AcademicAffairs {
                     "还需 ${index % 3 + 1} 学分"
                 )
             }
-            return AcademicAlert(USER_ID, pageIndex, 3, items.drop((pageIndex - 1) * 10).take(10))
+            return AcademicAlert(owner(), pageIndex, 3, items.drop((pageIndex - 1) * 10).take(10))
         }
 
         private val programs = DemoAcademicPrograms(semester.year)
 
-        override suspend fun getAcademicProgram() = programs.own()
+        override suspend fun getAcademicProgram() = programs.own().copy(userId = owner())
 
         override suspend fun getAcademicProgramSearchOptions() = programs.options
 
         override suspend fun getAcademicProgramMajors(grade: String, college: String) = programs.majors(grade, college)
 
-        override suspend fun searchAcademicProgram(params: AcademicProgramSearchParams) = programs.search(params)
+        override suspend fun searchAcademicProgram(params: AcademicProgramSearchParams) = programs.search(params).copy(userId = owner())
 
         override suspend fun getGraduationAudit(isPrimary: Boolean) =
-            GraduationAudit(USER_ID, listOf(if (isPrimary) majorAudit else minorAudit))
+            GraduationAudit(owner(), listOf(if (isPrimary) majorAudit else minorAudit))
 
         override suspend fun getGraduationAuditReport(urlString: String): ByteArray = when (urlString) {
             majorAudit.reportUrlString -> demoReport("Computer Science - Major", majorAudit)
@@ -581,7 +583,7 @@ private class InMemoryAcademicAffairs : AcademicAffairs {
                     kotlin.time.Duration.parse("${index / 3 + 1}d") + kotlin.time.Duration.parse("${index % 3}h")
                 )
                     .toLocalDateTime(campusZone).toString().replace('T', ' '),
-                USER_ID,
+                owner(),
                 listOf("调整课程安排", "更换上课时段", "调整学习计划")[index % 3]
             )
         }.toMutableList()
@@ -602,7 +604,7 @@ private class InMemoryAcademicAffairs : AcademicAffairs {
         override suspend fun getEntrances() = listOf(
             CourseSystemEntrance(
                 "demo-entrance",
-                USER_ID,
+                owner(),
                 semester,
                 "${semester} 演示选课",
                 LocalDateTime(semester.year, 1, 1, 0, 0),
@@ -771,7 +773,7 @@ private class InMemoryAcademicAffairs : AcademicAffairs {
                     "学生退课",
                     Clock.System.now().toLocalDateTime(campusZone).toString()
                         .replace('T', ' '),
-                    USER_ID,
+                    owner(),
                     "演示操作"
                 )
             )

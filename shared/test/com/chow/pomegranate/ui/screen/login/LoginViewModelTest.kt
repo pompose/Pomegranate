@@ -43,6 +43,19 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun onlyDemoAcceptsANewStudentIdWithoutAPassword() = runTest {
+        val session = FakeLoginSession()
+        val model = LoginViewModel(session, vpn)
+        model.login("01234", "", "", "") { error("A real account requires a password") }
+        dispatcher.scheduler.advanceUntilIdle()
+        assertNull(session.request)
+        session.accounts.value = listOf(Account("20250000001", true, isDemo = true))
+        model.login("01234", "", "", "", saveAccount = false) {}
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(LoginRequest("01234", saveAccount = false), session.request)
+    }
+
+    @Test
     fun gatewayOnlyLoginNeverRequestsAcademicCaptchaOrSignsInToOtherServices() = runTest {
         val session = FakeLoginSession(vpn)
         val model = LoginViewModel(session, vpn)

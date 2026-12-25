@@ -79,6 +79,7 @@ class LoginViewModel(
         field = MutableStateFlow(false)
 
     val accounts = sessionManager.accounts
+    val isDemoMode get() = sessionManager.isDemoMode
     val connectionState = webVpn.state
     val currentUserId = sessionManager.userId
     private var target = LoginTarget.Both
@@ -153,7 +154,7 @@ class LoginViewModel(
                 return
             }
 
-            loginTarget.academic && password.isBlank() && accounts.value.none {
+            loginTarget.academic && password.isBlank() && (gatewayOnly || !isDemoMode) && accounts.value.none {
                 it.userId == account && it.target.academic
             } -> {
                 reportError(LoginError(Res.string.password_required))

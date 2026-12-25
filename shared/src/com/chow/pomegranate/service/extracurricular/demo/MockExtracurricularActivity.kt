@@ -1,5 +1,6 @@
 package com.chow.pomegranate.service.extracurricular.demo
 
+import com.chow.pomegranate.repository.DEFAULT_DEMO_ID
 import com.chow.pomegranate.service.extracurricular.api.EVENT_PAGE_SIZE
 import com.chow.pomegranate.service.extracurricular.api.ExtracurricularActivity
 import com.chow.pomegranate.service.extracurricular.model.*
@@ -13,13 +14,14 @@ import kotlin.time.Instant
 /** 离线第二课堂服务。成绩、活动和记录均为虚构数据，不读取真实凭据。 */
 class MockExtracurricularActivity(
     private val responseDelayMillis: Long = 350L,
+    private val owner: () -> String = { DEFAULT_DEMO_ID },
 ) : ExtracurricularActivity {
     init {
         require(responseDelayMillis >= 0)
     }
 
     companion object {
-        const val USER_ID = "演示账号"
+        const val USER_ID = DEFAULT_DEMO_ID
         const val SESSION_ID = "demo-extracurricular-session"
     }
 
@@ -165,7 +167,7 @@ class MockExtracurricularActivity(
     override val achievement = object : ExtracurricularActivity.Achievement {
         override suspend fun getTranscript(): Transcript {
             delay(responseDelayMillis)
-            return transcript
+            return transcript.copy(userId = owner())
         }
 
         override suspend fun getTranscriptLogs(): TranscriptLogs {
@@ -191,7 +193,7 @@ class MockExtracurricularActivity(
                     note = "虚构的项目成绩记录，仅供演示。"
                 )
             }
-            return TranscriptLogs(USER_ID, (activities + projects).sortedByDescending { it.time })
+            return TranscriptLogs(owner(), (activities + projects).sortedByDescending { it.time })
         }
     }
 

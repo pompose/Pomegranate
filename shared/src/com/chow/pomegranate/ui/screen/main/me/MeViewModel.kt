@@ -8,7 +8,9 @@ import com.chow.pomegranate.repository.AppPreferenceRepository
 import com.chow.pomegranate.repository.WallpaperRepository
 import com.chow.pomegranate.repository.AccountNicknameRepository
 import com.chow.pomegranate.repository.accountNicknameKey
+import com.chow.pomegranate.session.Account
 import com.chow.pomegranate.session.SessionManager
+import com.chow.pomegranate.ui.screen.account.profileAccountId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -17,22 +19,45 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
 
+internal data class MeAccountProfile(
+    val userId: String,
+    val nickname: String?,
+    val signedIn: Boolean,
+    val lastUsed: Boolean,
+)
+
+internal fun meAccountProfile(
+    currentId: String?,
+    accounts: List<Account>,
+    names: Map<String, String>,
+): MeAccountProfile? {
+    val id = profileAccountId(accounts, currentId) ?: return null
+    val account = accounts.firstOrNull { it.userId == id }
+    return MeAccountProfile(
+        userId = id,
+        nickname = account?.let { names[accountNicknameKey(id, it.isDemo)] },
+        signedIn = currentId != null,
+        lastUsed = currentId == null && account?.isLastUsed == true,
+    )
+}
+
 /** 我的页 ViewModel。 */
 @KoinViewModel
 class MeViewModel(
     private val preferenceRepository: AppPreferenceRepository,
     private val wallpaperRepository: WallpaperRepository,
-    val sessionManager: SessionManager,
+    sessionManager: SessionManager,
     nicknames: AccountNicknameRepository,
 ) : ViewModel() {
-    val nickname: StateFlow<String?> = combine(
+    internal val profile = combine(
         sessionManager.userId,
         sessionManager.accounts,
-        nicknames.names
-    ) { id, accounts, names ->
-        accounts.firstOrNull { it.userId == id }
-            ?.let { names[accountNicknameKey(it.userId, it.isDemo)] }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+        nicknames.names,
+        ::meAccountProfile,
+    ).stateIn(
+        viewModelScope, SharingStarted.Eagerly,
+        meAccountProfile(sessionManager.userId.value, sessionManager.accounts.value, emptyMap()),
+    )
 
     /** 性别。 */
     val gender: StateFlow<Gender>

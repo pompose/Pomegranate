@@ -83,6 +83,7 @@ import com.chow.pomegranate.ui.navigation.DialogListDetailSceneStrategy
 import com.chow.pomegranate.ui.navigation.FullWidthOverviewSceneStrategy
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.ui.navigation.popDestination
+import com.chow.pomegranate.ui.screen.account.AccountBatchDeleteRoute
 import com.chow.pomegranate.ui.screen.account.AccountConfirmRoute
 import com.chow.pomegranate.ui.screen.account.AccountNicknameRoute
 import com.chow.pomegranate.ui.screen.account.AccountRoute
@@ -349,6 +350,7 @@ internal val savedStateConfiguration = SavedStateConfiguration {
             subclass(OtpDeleteRoute::class)
             subclass(OtpEditorRoute::class)
             subclass(OtpScanRoute::class)
+            subclass(AccountBatchDeleteRoute::class)
             subclass(AccountConfirmRoute::class)
             subclass(AccountRoute::class)
             subclass(AccountNicknameRoute::class)

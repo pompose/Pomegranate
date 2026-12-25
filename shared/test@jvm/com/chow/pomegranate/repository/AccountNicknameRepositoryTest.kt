@@ -12,6 +12,13 @@ import kotlin.test.*
 
 class AccountNicknameRepositoryTest {
     @Test
+    fun numericDemoIdsKeepTheirNicknamesSeparateFromRealAccounts() {
+        assertEquals(accountNicknameKey("演示账号", true), accountNicknameKey("20250000001", true))
+        assertEquals(accountNicknameKey("demo-11", true), accountNicknameKey("20250000012", true))
+        assertNotEquals(accountNicknameKey("20250000001", false), accountNicknameKey("20250000001", true))
+    }
+
+    @Test
     fun namesPersistPerAccountAndDemoStatusAndCanBeResetWithoutChangingOtherAccounts() =
         runBlocking {
             val file = Files.createTempFile("account-nicknames-", ".db")

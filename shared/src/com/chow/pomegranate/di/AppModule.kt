@@ -117,7 +117,8 @@ class AppModule {
         SwitchingAcademicAffairs(AcademicAffairsImpl(client, session.userId, auth), demo, mode)
 
     @Singleton
-    fun mockAcademicAffairs(): MockAcademicAffairs = MockAcademicAffairs()
+    fun mockAcademicAffairs(mode: DemoModeRepository): MockAcademicAffairs =
+        MockAcademicAffairs(owner = { mode.demoDataOwner })
 
     @Singleton
     fun sessionManager(
@@ -144,7 +145,7 @@ class AppModule {
     ): ExtracurricularActivity =
         SwitchingExtracurricularActivity(
             ExtracurricularActivity(webVpn),
-            MockExtracurricularActivity(),
+            MockExtracurricularActivity(owner = { mode.demoDataOwner }),
             mode,
             session,
         )

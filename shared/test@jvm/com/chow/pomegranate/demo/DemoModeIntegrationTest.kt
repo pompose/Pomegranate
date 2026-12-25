@@ -25,6 +25,9 @@ import com.chow.pomegranate.service.campuscard.CampusCardLogin
 import com.chow.pomegranate.service.campuscard.CampusFee
 import com.chow.pomegranate.service.campuscard.CampusFeeBalance
 import com.chow.pomegranate.service.campuscard.DormLevel
+import com.chow.pomegranate.ui.screen.account.AccountBatchDeleteRoute
+import com.chow.pomegranate.ui.screen.account.AccountDeleteResult
+import com.chow.pomegranate.ui.screen.account.AccountViewModel
 import com.chow.pomegranate.ui.screen.campuscard.CampusCardViewModel
 import com.chow.pomegranate.ui.screen.electricity.ElectricityViewModel
 import com.chow.pomegranate.ui.screen.settings.SettingsViewModel
@@ -396,6 +399,109 @@ class DemoModeIntegrationTest {
     }
 
     @Test
+    fun batchConfirmationDeduplicatesAndReportsProtectedAccountsForRetry() = runTest {
+        withDatabase { db ->
+            val mode = DemoModeRepository(AppPreferenceRepository(db))
+            mode.setEnabled(true)
+            val real = RecordingSessionManager()
+            val session = DemoSessionManager(real, MockAcademicAffairs(0, 0), mode, backgroundScope)
+            runCurrent()
+            val (first, second, third) = session.accounts.value
+            val route = AccountBatchDeleteRoute(listOf(second.userId, third.userId, second.userId), true)
+            session.switchAccount(second.userId)
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val model = AccountViewModel(session)
+            try {
+                val results = mutableListOf<AccountDeleteResult>()
+                model.deleteSelected(route) { results.add(it) }
+                model.deleteSelected(route) { results.add(it) }
+                runCurrent()
+                assertEquals(listOf(AccountDeleteResult(1, listOf(second.userId))), results)
+                assertEquals(second.userId, session.userId.value)
+                assertTrue(session.accounts.value.any { it.userId == first.userId })
+                assertTrue(session.accounts.value.none { it.userId == third.userId })
+                assertFalse(model.deleting.value)
+                assertEquals(0, real.calls)
+            } finally {
+                model.viewModelScope.cancel()
+                Dispatchers.resetMain()
+            }
+        }
+    }
+
+    @Test
+    fun deletingDemoAccountsNeverTouchesRealAccountsAndCanRecoverFromEmpty() = runTest {
+        withDatabase { db ->
+            val mode = DemoModeRepository(AppPreferenceRepository(db))
+            mode.setEnabled(true)
+            val real = RecordingSessionManager()
+            val session = DemoSessionManager(real, MockAcademicAffairs(0, 0), mode, backgroundScope)
+            runCurrent()
+            val active = session.accounts.value.first().userId
+            assertFalse(session.deleteSavedAccount(active, isDemo = true))
+            assertFalse(session.deleteSavedAccount(active, isDemo = false, allowActive = true))
+            session.deleteAccount(active)
+            runCurrent()
+            assertTrue(session.userId.value != null && session.userId.value != active)
+            session.logout()
+            runCurrent()
+            for (account in session.accounts.value) {
+                assertTrue(session.deleteSavedAccount(account.userId, isDemo = true))
+            }
+            runCurrent()
+            assertTrue(session.accounts.value.isEmpty())
+            assertTrue(session.isDemoMode)
+            session.signIn(LoginRequest("001"))
+            runCurrent()
+            assertEquals("001", session.accounts.value.single().userId)
+            mode.setEnabled(false)
+            assertFalse(session.deleteSavedAccount("001", isDemo = true))
+            assertEquals(0, real.calls)
+        }
+    }
+
+    @Test
+    fun numericDemoAccountsAreIsolatedAndOnlyRememberedInMemory() = runTest {
+        withDatabase { db ->
+            val preferences = AppPreferenceRepository(db)
+            val mode = DemoModeRepository(preferences)
+            mode.setEnabled(true)
+            val real = RecordingSessionManager()
+            val academic = MockAcademicAffairs(0, 0) { mode.demoDataOwner }
+            val second = MockExtracurricularActivity(0) { mode.demoDataOwner }
+            val session = DemoSessionManager(real, academic, mode, backgroundScope)
+            runCurrent()
+            val presets = session.accounts.value.map { it.userId }
+            assertEquals(12, presets.distinct().size)
+            assertTrue(presets.all { it.length == 11 && it.all(Char::isDigit) })
+            val saved = "00123456789"
+            session.signIn(LoginRequest(saved))
+            session.signIn(LoginRequest(saved))
+            runCurrent()
+            assertEquals(saved, session.userId.value)
+            assertEquals(13, session.accounts.value.size)
+            assertEquals(saved, academic.enrollment.getTimetable(Semester.now()).userId)
+            assertEquals(saved, academic.academic.getAcademicProgram().userId)
+            assertEquals(saved, second.achievement.getTranscript().userId)
+            session.signIn(LoginRequest("123", saveAccount = false))
+            runCurrent()
+            assertEquals("123", session.userId.value)
+            session.switchAccount(saved)
+            runCurrent()
+            assertTrue(session.accounts.value.none { it.userId == "123" })
+            assertEquals(saved, session.userId.value)
+            session.logout()
+            runCurrent()
+            assertTrue(session.accounts.value.any { it.userId == saved })
+            val restarted = DemoSessionManager(real, MockAcademicAffairs(0, 0), DemoModeRepository(preferences), backgroundScope)
+            restarted.autoLogin()
+            runCurrent()
+            assertEquals(presets, restarted.accounts.value.map { it.userId })
+            assertEquals(0, real.calls)
+        }
+    }
+
+    @Test
     fun persistedDemoNeverUsesRealSessionAndExitingRestoresAccount() = runTest {
         withDatabase { db ->
             val user = UserEntity("real-user", "", "", true, 0L)
@@ -409,7 +515,7 @@ class DemoModeIntegrationTest {
             session.autoLogin()
             assertEquals(false, session.awaitLogin())
             session.refresh()
-            session.login("ignored", "ignored", "ignored", "")
+            session.login(MockAcademicAffairs.USER_ID, "ignored", "ignored", "")
             runCurrent()
             assertEquals(0, real.calls)
             assertEquals(SessionState.Active, session.state.value)
@@ -421,7 +527,7 @@ class DemoModeIntegrationTest {
                 session.accounts.value.single { it.isActive }.userId
             )
             session.accounts.value.forEach { account ->
-                assertFailsWith<IllegalStateException> { session.deleteAccount(account.userId) }
+                assertFalse(session.deleteSavedAccount(account.userId, isDemo = false, allowActive = true))
             }
             val otherDemo = session.accounts.value.last().userId
             session.switchAccount(otherDemo)
@@ -433,8 +539,36 @@ class DemoModeIntegrationTest {
             assertFailsWith<IllegalStateException> { session.deleteAccount("real-user") }
             assertFailsWith<IllegalStateException> { session.switchAccount("real-user") }
             assertEquals(user, db.userDao().user("real-user"))
-            // 演示中的退出动作只关闭开关，不登出真实账号。
+            // 退出演示账号保留演示模式和所有可选账号。
             session.logout()
+            session.autoLogin()
+            runCurrent()
+            assertTrue(mode.isEnabled())
+            assertEquals(null, session.userId.value)
+            assertEquals(null, session.localAccount.first())
+            assertEquals(SessionState.Inactive, session.state.value)
+            assertEquals(SessionState.Inactive, session.secondClassroomState.value)
+            assertEquals(null, session.awaitLogin())
+            assertEquals(null, session.awaitSecondClassroomLogin())
+            assertEquals(12, session.accounts.value.size)
+            assertTrue(session.accounts.value.all { it.isDemo && !it.isActive })
+            assertEquals(otherDemo, session.accounts.value.single { it.isLastUsed }.userId)
+            assertEquals(0, real.calls)
+
+            session.switchAccount(otherDemo)
+            runCurrent()
+            assertEquals(otherDemo, session.userId.value)
+            assertEquals(SessionState.Active, session.state.value)
+            assertEquals(SessionState.Active, session.secondClassroomState.value)
+            assertEquals(LocalAccount(otherDemo, isDemo = true), session.localAccount.first())
+            session.logout()
+            assertEquals(SignInResult.Complete, session.signIn(LoginRequest(MockAcademicAffairs.USER_ID)))
+            runCurrent()
+            assertEquals(MockAcademicAffairs.USER_ID, session.userId.value)
+            session.logout()
+            runCurrent()
+            // 只有主动关闭演示模式才恢复真实会话。
+            mode.setEnabled(false)
             runCurrent()
             assertFalse(mode.isEnabled())
             assertFailsWith<IllegalStateException> { session.deleteAccount(otherDemo) }

@@ -8,7 +8,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -28,7 +27,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.twotone.ColorLens
 import androidx.compose.material.icons.twotone.School
@@ -67,10 +65,11 @@ import coil3.compose.AsyncImage
 import com.chow.pomegranate.BuildConfig
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.account_management
+import com.chow.pomegranate.last_signed_in_account
+import com.chow.pomegranate.saved_account
 import com.chow.pomegranate.app_name
 import com.chow.pomegranate.avatar
 import com.chow.pomegranate.campus
-import com.chow.pomegranate.edit_nickname
 import com.chow.pomegranate.favorite_color
 import com.chow.pomegranate.gender
 import com.chow.pomegranate.ic_logo
@@ -80,7 +79,6 @@ import com.chow.pomegranate.ui.component.AnimatedLazyColumn
 import com.chow.pomegranate.ui.component.ExpressiveIconBadge
 import com.chow.pomegranate.ui.component.scaleBetween
 import com.chow.pomegranate.ui.navigation.LocalBackStack
-import com.chow.pomegranate.ui.screen.account.AccountNicknameRoute
 import com.chow.pomegranate.ui.screen.account.AccountRoute
 import com.chow.pomegranate.ui.screen.login.LoginRoute
 import com.chow.pomegranate.ui.screen.settings.SettingsRoute
@@ -145,10 +143,8 @@ private fun MeContent(
     val backStack = LocalBackStack.current
     val layoutDirection = LocalLayoutDirection.current
 
-    // 当前登录用户
-    val userId = viewModel?.sessionManager?.userId?.collectAsState()?.value
-    val accounts = viewModel?.sessionManager?.accounts?.collectAsState()?.value.orEmpty()
-    val nickname = viewModel?.nickname?.collectAsState()?.value
+    val profile = viewModel?.profile?.collectAsState()?.value
+    val hasAccount = profile != null
 
     // 性别
     val gender = viewModel?.gender?.collectAsState()?.value ?: Gender.Default
@@ -192,20 +188,10 @@ private fun MeContent(
             ) {
                 item(key = "profile") {
                     UserCard(
-                        onClick = { backStack.add(if (userId == null) LoginRoute else AccountRoute) },
+                        onClick = { backStack.add(if (hasAccount) AccountRoute else LoginRoute) },
+                        accountAction = stringResource(if (hasAccount) Res.string.account_management else Res.string.login),
                         avatar = avatar, onAvatarClick = { backStack.add(AvatarActionsRoute) },
-                        background = wallpaperUrl, userId = userId, nickname = nickname,
-                        onEditNickname = userId?.let { id ->
-                            {
-                                backStack.add(
-                                    AccountNicknameRoute(
-                                        id,
-                                        accounts.firstOrNull { it.userId == id }?.isDemo == true,
-                                        nickname.orEmpty()
-                                    )
-                                )
-                            }
-                        },
+                        background = wallpaperUrl, profile = profile,
                         modifier = Modifier.fillMaxWidth().heightIn(min = profileHeight)
                     )
                 }
@@ -269,13 +255,12 @@ private fun MeContent(
 @Composable
 private fun UserCard(
     onClick: () -> Unit,
+    accountAction: String,
     onAvatarClick: () -> Unit,
     avatar: Any?,
     background: Any?,
-    userId: String?,
+    profile: MeAccountProfile?,
     modifier: Modifier = Modifier,
-    nickname: String? = null,
-    onEditNickname: (() -> Unit)? = null,
 ) {
     Surface(
         onClick = onClick,
@@ -338,38 +323,29 @@ private fun UserCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    // 昵称
-                    Row(
-                        modifier = if (onEditNickname != null) Modifier.clickable(
-                            onClick = onEditNickname,
-                            onClickLabel = stringResource(Res.string.edit_nickname)
-                        ) else Modifier,
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            nickname ?: stringResource(Res.string.app_name),
-                            modifier = Modifier.weight(1f, fill = false),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        if (onEditNickname != null) Icon(
-                            Icons.Rounded.Edit,
-                            stringResource(Res.string.edit_nickname),
-                            Modifier.size(16.dp)
-                        )
-                    }
-
-                    // 学号
+                    val nickname = profile?.nickname?.takeIf(String::isNotBlank)
                     Text(
-                        userId ?: stringResource(Res.string.login),
-                        modifier = Modifier.clickable(
-                            onClickLabel = if (userId == null) stringResource(
-                                Res.string.login
-                            ) else stringResource(Res.string.account_management), onClick = onClick
-                        ),
+                        nickname ?: if (profile != null && !profile.signedIn) {
+                            profile.userId
+                        } else {
+                            stringResource(Res.string.app_name)
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+
+                    Text(
+                        when {
+                            profile == null -> accountAction
+                            profile.signedIn -> profile.userId
+                            else -> {
+                                val label = if (profile.lastUsed) Res.string.last_signed_in_account else Res.string.saved_account
+                                if (nickname == null) stringResource(label)
+                                else profile.userId + " · " + stringResource(label)
+                            }
+                        },
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }

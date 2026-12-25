@@ -22,8 +22,6 @@ class AccountViewModel(
 ) : ViewModel() {
     val switchingUserId: StateFlow<String?>
         field = MutableStateFlow<String?>(null)
-    val switchError: StateFlow<Throwable?>
-        field = MutableStateFlow<Throwable?>(null)
 
     /**
      * 退出登录。
@@ -49,11 +47,9 @@ class AccountViewModel(
     ) {
         if (switchingUserId.value != null) return
         switchingUserId.value = userId
-        switchError.value = null
         viewModelScope.launch {
             try {
                 val failure = runSuspendCatching { sessionManager.switchAccount(userId) }.exceptionOrNull()
-                switchError.value = failure
                 onResult(failure)
             } finally {
                 switchingUserId.value = null
@@ -68,12 +64,32 @@ class AccountViewModel(
      */
     fun deleteAccount(
         userId: String,
+        isDemo: Boolean,
         onResult: (Throwable?) -> Unit = {},
     ) {
         viewModelScope.launch {
-            val failure = runSuspendCatching { sessionManager.deleteAccount(userId) }.exceptionOrNull()
+            val failure = runSuspendCatching {
+                if (!sessionManager.deleteSavedAccount(userId, isDemo, allowActive = true)) throw IllegalStateException()
+            }.exceptionOrNull()
 
             onResult(failure)
+        }
+    }
+
+    internal val deleting = MutableStateFlow(false)
+
+    internal fun deleteSelected(route: AccountBatchDeleteRoute, onResult: (AccountDeleteResult) -> Unit) {
+        if (!deleting.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            try {
+                val ids = route.ids.distinct()
+                val failed = ids.filterNot { id ->
+                    runSuspendCatching { sessionManager.deleteSavedAccount(id, route.isDemo) }.getOrDefault(false)
+                }
+                onResult(AccountDeleteResult(ids.size - failed.size, failed))
+            } finally {
+                deleting.value = false
+            }
         }
     }
 }

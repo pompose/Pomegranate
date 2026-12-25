@@ -23,12 +23,14 @@ sealed interface SessionState {
  *
  * @property userId 学号
  * @property isActive 是否为当前登录账号
+ * @property isLastUsed 上次退出的已保存账号，仅供未登录时展示
  */
 data class Account(
     val userId: String,
     val isActive: Boolean,
     val target: LoginTarget = LoginTarget.Both,
     val isDemo: Boolean = false,
+    val isLastUsed: Boolean = false,
 )
 
 enum class LoginTarget(val academic: Boolean, val secondClassroom: Boolean) {
@@ -81,6 +83,9 @@ interface SessionManager {
     /** 全部已保存账号，当前账号优先。 */
     val accounts: StateFlow<List<Account>>
 
+    /** 演示账号全部移除后仍处于演示模式。 */
+    val isDemoMode: Boolean get() = accounts.value.any { it.isDemo }
+
     val localAccount: Flow<LocalAccount?>
         get() = combine(userId, accounts) { id, saved ->
             id?.let { LocalAccount(it, saved.any { account -> account.isActive && account.isDemo }) }
@@ -129,6 +134,9 @@ interface SessionManager {
 
     /** 删除 [userId]；若删除的是当前账号，则自动切换到其他账号。 */
     suspend fun deleteAccount(userId: String)
+
+    /** 校验确认时的账号类型。只有单个删除可以显式允许删除当前账号。 */
+    suspend fun deleteSavedAccount(userId: String, isDemo: Boolean, allowActive: Boolean = false): Boolean = false
 
     /**
      * 重新登录以恢复登录状态。

@@ -30,12 +30,19 @@ data class UserEntity(
     val savedAt: Long = 0L,
 )
 
+/** 账号选择器只需账号标识和状态。 */
+data class SavedUserInfo(val userId: String, val isActive: Boolean, val isLastUsed: Boolean)
+
 /** 用户 DAO。 */
 @Dao
 interface UserDao {
     /** 观察全部已保存账号，当前账号优先。 */
-    @Query("SELECT * FROM users ORDER BY isActive DESC, savedAt DESC")
-    fun observeAll(): Flow<List<UserEntity>>
+    @Query("""
+        SELECT userId, isActive,
+            userId IS (SELECT value FROM app_preferences WHERE `key` = 'last_saved_login') AS isLastUsed
+        FROM users ORDER BY isActive DESC, savedAt DESC, userId
+    """)
+    fun observeAll(): Flow<List<SavedUserInfo>>
 
     /** 返回指定用户。 */
     @Query("SELECT * FROM users WHERE userId = :userId LIMIT 1")
@@ -60,6 +67,22 @@ interface UserDao {
     @Query("UPDATE users SET isActive = (userId = :userId)")
     suspend fun setActive(userId: String)
 
+    // 仅记录已保存的账号，不把临时登录写入历史，也不改变原有保存顺序。
+    @Query("""
+        INSERT OR REPLACE INTO app_preferences (`key`, value)
+        SELECT 'last_saved_login', userId FROM users WHERE isActive = 1 LIMIT 1
+    """)
+    suspend fun rememberActiveUser()
+
+    @Transaction
+    suspend fun signOut() {
+        rememberActiveUser()
+        setActive("")
+    }
+
+    @Query("DELETE FROM app_preferences WHERE `key` = 'last_saved_login' AND value = :userId")
+    suspend fun forgetLastLogin(userId: String)
+
     /** 删除用户。 */
     @Query("DELETE FROM users WHERE userId = :userId")
     suspend fun remove(userId: String)
@@ -69,6 +92,7 @@ interface UserDao {
 
     @Transaction
     suspend fun removeAccount(userId: String) {
+        forgetLastLogin(userId)
         removeAcademicSnapshots(userId)
         remove(userId)
     }

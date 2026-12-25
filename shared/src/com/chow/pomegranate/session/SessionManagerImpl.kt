@@ -126,7 +126,7 @@ class SessionManagerImpl(
     }
 
     override val accounts: StateFlow<List<Account>> = userDao.observeAll()
-        .map { users -> users.map { Account(it.userId, it.isActive, savedTarget(it.userId)) } }
+        .map { users -> users.map { Account(it.userId, it.isActive, savedTarget(it.userId), isLastUsed = it.isLastUsed) } }
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     override suspend fun getCaptcha(): ByteArray = mutex.withLock {
@@ -248,8 +248,17 @@ class SessionManagerImpl(
         }
     }
 
-    override suspend fun deleteAccount(userId: String): Unit = mutex.withLock {
-        val wasActive = this.userId.value == userId || userDao.user(userId)?.isActive == true
+    override suspend fun deleteAccount(userId: String) {
+        deleteSavedAccount(userId, isDemo = false, allowActive = true)
+    }
+
+    override suspend fun deleteSavedAccount(userId: String, isDemo: Boolean, allowActive: Boolean): Boolean = mutex.withLock {
+        // 与切号共用锁，防止确认弹窗打开期间账号变为当前账号。
+        if (isDemo) return@withLock false
+        val saved = userDao.user(userId)
+        val wasActive = this.userId.value == userId || saved?.isActive == true
+        if (wasActive && !allowActive) return@withLock false
+        if (!wasActive && saved == null) return@withLock false
 
         secureStore.remove(userId)
         secureStore.remove(cookieKey(userId))
@@ -268,7 +277,7 @@ class SessionManagerImpl(
         userDao.removeAccount(userId)
         extracurricularSessionDao.remove(userId)
 
-        if (!wasActive) return@withLock
+        if (!wasActive) return@withLock true
 
         // 当前账号被删除，回退到其他账号
         try {
@@ -278,6 +287,7 @@ class SessionManagerImpl(
         } catch (error: Exception) {
             throw AccountFallbackFailed(error)
         }
+        true
     }
 
     override suspend fun refresh() {
@@ -301,7 +311,7 @@ class SessionManagerImpl(
     }
 
     override suspend fun logout() = mutex.withLock {
-        userDao.setActive("")
+        userDao.signOut()
         logout(requireCookieRemoval = true)
     }
 

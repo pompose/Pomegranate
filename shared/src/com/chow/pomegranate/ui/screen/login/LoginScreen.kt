@@ -162,6 +162,7 @@ private fun LoginScreen(
     var accountMenu by remember { mutableStateOf(false) }
     val accounts by viewModel.accounts.collectAsState()
     val nicknames by koinInject<AccountNicknameRepository>().names.collectAsState(initial = emptyMap())
+    val demoLogin = !gatewayOnly && viewModel.isDemoMode
     val selectedAccount = accounts.firstOrNull { it.userId == username.text.toString().trim() }
     val loggingIn by viewModel.isLoggingIn.collectAsState()
     val verifyingWebVpn by viewModel.isVerifyingWebVpn.collectAsState()
@@ -308,7 +309,13 @@ private fun LoginScreen(
                 }
                 item(key = "connectionHint") {
                     Text(
-                        stringResource(if (needsWebVpn) Res.string.sign_in_through_webvpn else Res.string.campus_direct_hint),
+                        stringResource(
+                            when {
+                                demoLogin -> Res.string.demo_login_hint
+                                needsWebVpn -> Res.string.sign_in_through_webvpn
+                                else -> Res.string.campus_direct_hint
+                            }
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -318,7 +325,7 @@ private fun LoginScreen(
                         PomStateTextField(
                             username,
                             fieldModifier(0),
-                            autofill = ContentType.Username,
+                            autofill = if (demoLogin) null else ContentType.Username,
                             label = stringResource(Res.string.username),
                             placeholder = stringResource(Res.string.enter_student_id),
                             inputTransformation = InputTransformation.maxLengthReject(11)
@@ -374,7 +381,7 @@ private fun LoginScreen(
                         PomStateTextField(
                             password,
                             fieldModifier(1),
-                            autofill = ContentType.Password,
+                            autofill = if (demoLogin) null else ContentType.Password,
                             label = stringResource(Res.string.sso_password),
                             placeholder = if (selectedAccount?.target?.academic == true) stringResource(Res.string.use_saved_password) else "",
                             secure = true,
@@ -457,7 +464,7 @@ private fun LoginScreen(
                         PomStateTextField(
                             secondPassword,
                             fieldModifier(3),
-                            autofill = if (target == LoginTarget.SecondClassroom && !needsWebVpn) ContentType.Password else null,
+                            autofill = if (!demoLogin && target == LoginTarget.SecondClassroom && !needsWebVpn) ContentType.Password else null,
                             label = stringResource(Res.string.extracurricular_password),
                             placeholder = if (selectedAccount?.target?.secondClassroom == true) stringResource(Res.string.use_saved_password) else stringResource(
                                 Res.string.optional_student_id_password

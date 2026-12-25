@@ -7,7 +7,12 @@ import kotlinx.serialization.json.Json
 import org.koin.core.annotation.Single
 
 internal fun accountNicknameKey(userId: String, isDemo: Boolean) =
-    Json.encodeToString(listOf(userId, isDemo.toString()))
+    Json.encodeToString(listOf(if (isDemo) presetNicknameIds[userId] ?: userId else userId, isDemo.toString()))
+
+// 旧版预置账号的昵称沿用原存储键，真实账号和自定义学号不受影响。
+private val presetNicknameIds = presetDemoIds.mapIndexed { index, id ->
+    id to if (index == 0) "演示账号" else "demo-${index.toString().padStart(2, '0')}"
+}.toMap()
 
 /** 昵称只属于本机账号资料，不改变学号或学校登录信息。 */
 @Single
