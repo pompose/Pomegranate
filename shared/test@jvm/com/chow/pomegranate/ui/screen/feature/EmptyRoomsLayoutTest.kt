@@ -1,5 +1,6 @@
 package com.chow.pomegranate.ui.screen.feature
 
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
@@ -76,6 +77,28 @@ class EmptyRoomsLayoutTest {
                 assertEquals(query, applied, language.tag)
             }
         }
+    }
+
+    @Test
+    fun navigationBarOnlyAddsSpaceAfterTheLastRoom() {
+        val rooms = List(30) { RoomSchedule(TeachingRoom(Campus.Canton, "博学楼", (301 + it).toString()), emptyList()) }
+        val state = EmptyRoomsState(schedules = rooms, week = 12, loading = false)
+        val heights = listOf(0, 24, 48).map { inset ->
+            val grid = LazyGridState()
+            ImageComposeScene(412, 800) {
+                MaterialTheme { RoomBrowser(state, date, query, grid, {}, {}, WindowInsets(bottom = inset)) {} }
+            }.use { scene ->
+                scene.render(0).close()
+                runBlocking { grid.scroll { scrollBy(10000f) } }
+                scene.render(500_000_000L).close()
+                val layout = grid.layoutInfo
+                val last = layout.visibleItemsInfo.last()
+                assertEquals(rooms.size, last.index)
+                assertEquals(16 + inset, layout.viewportEndOffset - last.offset.y - last.size.height)
+                layout.viewportSize.height
+            }
+        }
+        assertEquals(1, heights.distinct().size)
     }
 
     @Test

@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,10 +46,12 @@ import com.chow.pomegranate.service.foundation.Campus
 import com.chow.pomegranate.ui.component.AnimatedLazyRow
 import com.chow.pomegranate.ui.component.BackIconButton
 import com.chow.pomegranate.ui.component.BackToTopButton
+import com.chow.pomegranate.ui.component.CachedAcademicTimestamp
 import com.chow.pomegranate.ui.component.ExpressiveActionCard
+import com.chow.pomegranate.ui.component.rememberSchoolFilePicker
 import com.chow.pomegranate.ui.component.PomTopAppBar
-import com.chow.pomegranate.ui.component.ToolbarShadowElevation
 import com.chow.pomegranate.ui.component.classroomText
+import com.chow.pomegranate.ui.component.withoutBottom
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.ui.screen.login.LoginRoute
 import com.chow.pomegranate.ui.screen.main.timetable.sectionTimeRanges
@@ -85,7 +88,12 @@ internal fun EmptyRoomsScreen(viewModel: EmptyRoomsViewModel = koinViewModel()) 
         }
     }
     ResultEffect<RoomQuery> { select(it) }
-    RoomBrowser(state, viewModel.today, query, gridState, ::select, viewModel::refresh, ::open)
+    val picker = rememberSchoolFilePicker()
+    RoomBrowser(
+        state, viewModel.today, query, gridState, ::select, viewModel::refresh,
+        importTimetable = { viewModel.prepareImport(picker.open) { open(RoomImportRoute) } },
+        open = ::open,
+    )
 }
 
 private val roomQuerySaver = Saver<RoomQuery?, String>(
@@ -107,6 +115,8 @@ internal fun RoomBrowser(
     gridState: LazyGridState,
     select: (RoomQuery) -> Unit,
     refresh: () -> Unit,
+    contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+    importTimetable: () -> Unit = {},
     open: (RoomOverlay) -> Unit,
 ) {
     val stack = LocalBackStack.current
@@ -118,6 +128,7 @@ internal fun RoomBrowser(
     val hasData = state.schedules.isNotEmpty()
     val filters = { open(RoomFiltersRoute(query)) }
     Scaffold(
+        contentWindowInsets = contentWindowInsets,
         topBar = {
             PomTopAppBar(
                 title = {
@@ -134,9 +145,8 @@ internal fun RoomBrowser(
                     IconButton(onClick = { open(RoomSourceRoute) }) {
                         Icon(Icons.Outlined.Info, stringResource(Res.string.rooms_estimate))
                     }
-                    if (!state.loading) AcademicRefreshAction(refresh)
+                    if (!state.loading && !state.importing) AcademicRefreshAction(refresh)
                 },
-                shadowElevation = if (gridState.canScrollBackward) 4.dp else ToolbarShadowElevation,
                 footer = {
                     if (hasData) {
                         val listState = key(campus) { rememberLazyListState() }
@@ -177,13 +187,19 @@ internal fun RoomBrowser(
                             }
                         }
                     }
+                    CachedAcademicTimestamp(
+                        state.savedAt,
+                        updating = state.loading,
+                        timestampLabel = if (state.imported) Res.string.rooms_import else Res.string.academic_cache_timestamp,
+                    )
                 },
             )
         },
         floatingActionButton = { if (hasData) BackToTopButton(gridState) },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        val viewport = if (hasData) padding.withoutBottom() else padding
+        Column(Modifier.fillMaxSize().padding(viewport)) {
+            if (state.importing || state.loading && state.savedAt == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (state.loginRequired || state.failed || state.savedAt != null && state.schedules.isEmpty()) {
                 val message = when {
                     state.loginRequired -> Res.string.rooms_login
@@ -207,13 +223,30 @@ internal fun RoomBrowser(
                         if (state.failed) {
                             TextButton(onClick = refresh) { Text(stringResource(Res.string.retry)) }
                         }
-                        TextButton(onClick = { stack.add(CourseTimetableRoute) }) {
-                            Text(stringResource(Res.string.course_timetable))
+                        if (!hasData) {
+                            TextButton(enabled = !state.loading && !state.importing, onClick = importTimetable) {
+                                Text(stringResource(Res.string.school_import))
+                            }
+                        } else {
+                            TextButton(onClick = { stack.add(CourseTimetableRoute) }) {
+                                Text(stringResource(Res.string.course_timetable))
+                            }
                         }
+                    }
+                    state.importError?.let { error ->
+                        val reason = when (error) {
+                            RoomImportError.InvalidFile -> Res.string.school_import_failed
+                            RoomImportError.WrongSemester -> Res.string.rooms_import_semester
+                            RoomImportError.SaveFailed -> Res.string.save_failed
+                        }
+                        Text(
+                            stringResource(reason), color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
+                        )
                     }
                 }
             }
-            if (hasData) RoomResults(rooms, selectedBuilding, query, gridState, open)
+            if (hasData) RoomResults(rooms, selectedBuilding, query, gridState, padding.calculateBottomPadding(), open)
         }
     }
 }
@@ -338,6 +371,7 @@ private fun RoomResults(
     selectedBuilding: String?,
     query: RoomQuery,
     gridState: LazyGridState,
+    bottomInset: Dp,
     open: (RoomOverlay) -> Unit,
 ) {
     val (campus, week, _, start, end, onlyFree) = query
@@ -353,7 +387,7 @@ private fun RoomResults(
             else -> Res.string.rooms_none
         }
         Box(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            modifier = Modifier.fillMaxSize().padding(bottom = bottomInset).verticalScroll(rememberScrollState()).padding(16.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(stringResource(message), textAlign = TextAlign.Center)
@@ -364,7 +398,7 @@ private fun RoomResults(
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Adaptive(320.dp),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 72.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + bottomInset),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

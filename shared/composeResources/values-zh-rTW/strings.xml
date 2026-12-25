@@ -1421,6 +1421,7 @@
     <string name="rooms_busy">有課</string>
     <string name="rooms_vacant">無課</string>
     <string name="rooms_week">請選擇教學週</string>
-    <string name="rooms_login">登入取得全校課表，或在「全校課表」中匯入本學期資料。</string>
+    <string name="rooms_login">登入取得全校課表，或匯入本學期的課表檔案。</string>
+    <string name="rooms_import_semester">學期不符，請選擇本學期的全校課表。</string>
     <string name="rooms_unavailable">本學期課表中沒有可辨識的普通教室。</string>
 </resources>

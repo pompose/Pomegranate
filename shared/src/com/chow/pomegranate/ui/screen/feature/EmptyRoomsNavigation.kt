@@ -1,6 +1,7 @@
 package com.chow.pomegranate.ui.screen.feature
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -25,6 +26,9 @@ data object EmptyRoomsRoute : NavKey
 
 internal sealed interface RoomOverlay : NavKey
 internal sealed interface RoomDialogRoute : RoomOverlay
+
+@Serializable
+internal data object RoomImportRoute : RoomDialogRoute
 
 @Serializable
 internal data object RoomSourceRoute : RoomDialogRoute
@@ -57,6 +61,7 @@ internal fun EntryProviderScope<NavKey>.emptyRoomsEntries(stores: ViewModelStore
             }
         }
     }
+    entry<RoomImportRoute>(metadata = AlertDialogSceneStrategy.alertDialog()) { RoomDialog(stores, it) }
     entry<RoomSourceRoute>(metadata = AlertDialogSceneStrategy.alertDialog()) { RoomDialog(stores, it) }
     entry<RoomWeekRoute>(metadata = AlertDialogSceneStrategy.alertDialog()) { RoomDialog(stores, it) }
 }
@@ -71,6 +76,17 @@ private fun RoomDialog(stores: ViewModelStoreProvider, route: RoomDialogRoute) {
         if (stack.lastOrNull() == route) stack.popDestination()
     }
     when (route) {
+        RoomImportRoute -> {
+            val timetable = model.preview
+            if (timetable == null) LaunchedEffect(route) { close() }
+            else SchoolImportConfirmation(timetable, ::close) {
+                model.confirmImport()
+                close()
+            }
+            DisposableEffect(model) {
+                onDispose { if (route !in stack) model.cancelImport() }
+            }
+        }
         RoomSourceRoute -> RoomSource(state, ::close)
         is RoomWeekRoute -> {
             val schedule = state.schedules.find { it.room.campus == route.query.campus && it.room.label == route.label }

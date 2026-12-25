@@ -25,6 +25,8 @@ import kotlin.time.Clock
 @Serializable
 data class SavedSchoolTimetable(val timetable: CourseTimetable, val savedAt: Long, val imported: Boolean = false)
 
+internal fun SavedSchoolTimetable.reuseWithoutSync() = imported || timetable.semester < Semester.now()
+
 interface SchoolTimetableStorage {
     suspend fun read(owner: String): Map<String, SavedSchoolTimetable>
     suspend fun write(owner: String, values: Map<String, SavedSchoolTimetable>)
@@ -91,6 +93,9 @@ class SchoolTimetableRepository(
             ?: return readSavedEntry(null, semester)?.timetable ?: throw SessionExpiredException()
         return getForAccount(semester, refresh, account)
     }
+
+    internal suspend fun syncForDisplay(semester: Semester, refresh: Boolean, account: LocalAccount) =
+        getForAccount(semester, refresh, account, fallbackToSaved = !refresh)
 
     internal suspend fun getForAccount(
         semester: Semester,

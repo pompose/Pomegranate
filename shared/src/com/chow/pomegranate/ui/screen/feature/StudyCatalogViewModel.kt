@@ -175,7 +175,7 @@ class StudyCatalogViewModel(
                 val reuse = when {
                     feature == AcademicFeature.AcademicPlan && snapshot != null ->
                         SyncPolicy.Weekly.reuse(snapshot.syncedAtMillis)
-                    schoolTimetable -> schoolSnapshot?.imported == true || semester < Semester.now()
+                    schoolTimetable -> schoolSnapshot?.reuseWithoutSync() == true
                     else -> false
                 }
                 if (!refresh && saved != null && reuse) {
@@ -192,9 +192,7 @@ class StudyCatalogViewModel(
                     return@launch
                 }
                 val catalog = when {
-                    schoolTimetable -> schoolTimetables.getForAccount(
-                        semester, refresh, owner, fallbackToSaved = !refresh,
-                    ).toStudyCatalog()
+                    schoolTimetable -> schoolTimetables.syncForDisplay(semester, refresh, owner).toStudyCatalog()
                     key != null -> snapshots.sync(session, owner, key, StudyCatalog.serializer(), secondClassroom) {
                         repository.load(feature, semester, query, tab = tab)
                     }

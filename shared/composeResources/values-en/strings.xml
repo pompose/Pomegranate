@@ -1421,6 +1421,7 @@
     <string name="rooms_busy">In use</string>
     <string name="rooms_vacant">Free</string>
     <string name="rooms_week">Choose a teaching week</string>
-    <string name="rooms_login">Sign in or import this semester in the school timetable.</string>
+    <string name="rooms_login">Sign in or import this semester’s school timetable.</string>
+    <string name="rooms_import_semester">Choose a school timetable for the current semester.</string>
     <string name="rooms_unavailable">No recognized classrooms in this semester’s timetable.</string>
 </resources>

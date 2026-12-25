@@ -148,6 +148,7 @@ import com.chow.pomegranate.ui.screen.feature.CourseSelectionRoute
 import com.chow.pomegranate.ui.screen.feature.CourseTimetableRoute
 import com.chow.pomegranate.ui.screen.feature.EmptyRoomsRoute
 import com.chow.pomegranate.ui.screen.feature.RoomFiltersRoute
+import com.chow.pomegranate.ui.screen.feature.RoomImportRoute
 import com.chow.pomegranate.ui.screen.feature.RoomOverlay
 import com.chow.pomegranate.ui.screen.feature.RoomSourceRoute
 import com.chow.pomegranate.ui.screen.feature.RoomWeekRoute
@@ -327,6 +328,7 @@ internal val savedStateConfiguration = SavedStateConfiguration {
             subclass(TeachersRoute::class)
             subclass(CourseTimetableRoute::class)
             subclass(EmptyRoomsRoute::class)
+            subclass(RoomImportRoute::class)
             subclass(RoomSourceRoute::class)
             subclass(RoomFiltersRoute::class)
             subclass(RoomWeekRoute::class)

@@ -1464,6 +1464,7 @@
     <string name="rooms_busy">有课</string>
     <string name="rooms_vacant">无课</string>
     <string name="rooms_week">请选择教学周</string>
-    <string name="rooms_login">登录获取全校课表，或在「全校课表」中导入本学期数据。</string>
+    <string name="rooms_login">登录获取全校课表，或导入本学期的课表文件。</string>
+    <string name="rooms_import_semester">学期不符，请选择本学期的全校课表。</string>
     <string name="rooms_unavailable">本学期课表中没有可识别的普通教室。</string>
 </resources>

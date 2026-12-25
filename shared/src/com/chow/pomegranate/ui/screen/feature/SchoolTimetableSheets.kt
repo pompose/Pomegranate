@@ -308,6 +308,17 @@ private fun CalendarDeleteConfirmation(
     )
 }
 
+@Composable
+internal fun SchoolImportConfirmation(timetable: CourseTimetable, dismiss: () -> Unit, confirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(Res.string.school_import)) },
+        text = { Text(stringResource(Res.string.school_import_preview, timetable.semester, timetable.courses.size)) },
+        confirmButton = { TextButton(onClick = confirm) { Text(stringResource(Res.string.confirm)) } },
+        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(Res.string.cancel)) } },
+    )
+}
+
 private sealed interface SchoolTransfer {
     data object Import : SchoolTransfer
     data class Share(val semester: Semester) : SchoolTransfer
@@ -349,26 +360,14 @@ internal fun SchoolTimetableDataSheet(viewModel: SchoolTimetableSheetsViewModel 
         }
     }
     pending?.let { timetable ->
-        AlertDialog(
-            onDismissRequest = { pending = null },
-            title = { Text(stringResource(Res.string.school_import)) },
-            text = {
-                Text(stringResource(Res.string.school_import_preview, timetable.semester, timetable.courses.size))
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    pending = null
-                    if (key != null) transfer(SchoolTransfer.Import, importFailed) {
-                        viewModel.importTimetable(key, timetable)
-                        results.sendResult(SchoolSemesterSelection(timetable.semester.toString(), imported = true))
-                        stack.removeLastOrNull()
-                    }
-                }) { Text(stringResource(Res.string.confirm)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pending = null }) { Text(stringResource(Res.string.cancel)) }
-            },
-        )
+        SchoolImportConfirmation(timetable, dismiss = { pending = null }) {
+            pending = null
+            if (key != null) transfer(SchoolTransfer.Import, importFailed) {
+                viewModel.importTimetable(key, timetable)
+                results.sendResult(SchoolSemesterSelection(timetable.semester.toString(), imported = true))
+                stack.removeLastOrNull()
+            }
+        }
     }
     Box(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().heightIn(max = schoolSheetHeight())) {

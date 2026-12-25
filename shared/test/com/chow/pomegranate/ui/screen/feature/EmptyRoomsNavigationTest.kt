@@ -27,7 +27,7 @@ class EmptyRoomsNavigationTest {
         val stores = ViewModelStoreProvider(parentStore = null)
         val provider = entryProvider<NavKey> { emptyRoomsEntries(stores) }
         val scope = SceneStrategyScope<NavKey>()
-        for (route in listOf(RoomSourceRoute, RoomFiltersRoute(query), RoomWeekRoute("励学楼409", query))) {
+        for (route in listOf(RoomSourceRoute, RoomImportRoute, RoomFiltersRoute(query), RoomWeekRoute("励学楼409", query))) {
             val stack = listOf(EmptyRoomsRoute, route).mapTo(mutableListOf()) {
                 json.decodeFromString(serializer, json.encodeToString(serializer, it))
             }
