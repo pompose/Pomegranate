@@ -63,6 +63,7 @@ import com.chow.pomegranate.ui.component.LocalSnackbarHostState
 import com.chow.pomegranate.ui.component.NotLoggedInContent
 import com.chow.pomegranate.ui.component.PomPullToRefreshBox
 import com.chow.pomegranate.ui.component.PomTopAppBar
+import com.chow.pomegranate.ui.component.ToolbarShadowElevation
 import com.chow.pomegranate.ui.component.withoutBottom
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.ui.screen.login.LoginRoute
@@ -79,6 +80,7 @@ internal fun AcademicQueryScaffold(
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     scrollBehindNavigationBar: Boolean = false,
+    topBarShadowElevation: Dp = ToolbarShadowElevation,
     content: @Composable (bottomInset: Dp) -> Unit,
 ) {
     val backStack = LocalBackStack.current
@@ -87,6 +89,7 @@ internal fun AcademicQueryScaffold(
             title = { Text(title) },
             navigationIcon = { BackIconButton(onClick = { backStack.removeLastOrNull() }) },
             actions = actions,
+            shadowElevation = topBarShadowElevation,
             footer = filters,
         )
     }, floatingActionButton = floatingActionButton) { padding ->

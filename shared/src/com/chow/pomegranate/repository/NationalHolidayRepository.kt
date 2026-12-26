@@ -23,9 +23,11 @@ internal data class NationalHolidayYear(
 @Single
 internal class NationalHolidayRepository(private val preferences: AppPreferenceRepository) {
     private val json = Json { ignoreUnknownKeys = true }
-    private val client = HttpClient {
-        expectSuccess = true
-        install(HttpTimeout) { requestTimeoutMillis = 5_000 }
+    private val client by lazy {
+        HttpClient {
+            expectSuccess = true
+            install(HttpTimeout) { requestTimeoutMillis = 5_000 }
+        }
     }
 
     suspend fun cached(year: Int): NationalHolidayYear? {

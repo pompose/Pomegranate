@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,9 +25,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Today
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,12 +49,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.navigation3.runtime.NavKey
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.academic_calendar_unavailable
@@ -111,8 +115,10 @@ import com.chow.pomegranate.utils.runSuspendCatching
 import com.chow.pomegranate.week
 import com.kizitonwose.calendar.core.daysOfWeek
 import com.kizitonwose.calendar.core.plusDays
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -171,6 +177,9 @@ internal fun CampusCalendarScreen() {
             if (manual && result.isFailure) snackbar.showSnackbar(refreshFailed)
         }
     }
+    // NavDisplay 在滑入结束后才恢复页面。只等首次进入，返回手势和切后台时保留网格。
+    var entered by rememberSaveable { mutableStateOf(false) }
+    if (!entered) LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { entered = true }
     val dates = calendar?.getOrNull()
     val today = currentLocalDate()
     var selectedDay by rememberSaveable(semester, account, today) { mutableStateOf<String?>(null) }
@@ -179,27 +188,8 @@ internal fun CampusCalendarScreen() {
     var jumpToToday by remember { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val short = maxHeight < 480.dp
-        val inlineSemester = short && maxWidth >= 380.dp * scale
-        val inset = maxWidth.scaleBetween(340.dp, 660.dp, 8.dp, 24.dp)
-        val weekWidth = maxWidth.scaleBetween(340.dp, 440.dp, 44.dp, 54.dp) * scale.coerceAtMost(1.45f)
-        val cellWidth = (minOf(maxWidth, CalendarMaxWidth) - inset * 2 - weekWidth) / 7
-        // 横屏放大字体时，吸顶月份下方仍需容纳完整的日期和假期条。
-        val rowHeight = maxHeight.scaleBetween(
-            480.dp, 560.dp,
-            56.dp * scale.coerceAtMost(1.35f),
-            maxWidth.scaleBetween(480.dp, 720.dp, 58.dp, 72.dp) * scale,
-        )
-        val layout = CalendarLayout(
-            inset = inset,
-            weekWidth = weekWidth,
-            daySize = with(LocalDensity.current) {
-                minOf(16.sp.toDp(), (cellWidth / 1.8f).coerceAtLeast(12.dp), rowHeight * 0.32f).toSp()
-            },
-            rowHeight = rowHeight,
-            short = short,
-            compactLabels = maxWidth < 360.dp * scale,
-        )
+        val layout = LocalDensity.current.calendarLayout(maxWidth, maxHeight)
+        val inlineSemester = layout.short && maxWidth >= 380.dp * scale
         val compactActions = maxWidth < 280.dp * scale || (inlineSemester && maxWidth < 480.dp * scale)
         val title = if (maxWidth < 400.dp * scale || inlineSemester) {
             Res.string.calendar_short_title
@@ -224,7 +214,7 @@ internal fun CampusCalendarScreen() {
                 }
             }
             AcademicRefreshAction { refresh++ }
-        }) {
+        }, scrollBehindNavigationBar = dates != null, topBarShadowElevation = 0.dp) { bottomInset ->
             Column(Modifier.fillMaxSize()) {
                 CampusCalendarHeader(semester, dates, layout, inlineSemester, today, selection) { selectedSemester = it.toString() }
                 Box(
@@ -232,8 +222,9 @@ internal fun CampusCalendarScreen() {
                         .fillMaxWidth().weight(1f),
                 ) {
                     when {
+                        !entered -> Unit
                         dates != null -> CampusCalendarGrid(
-                            dates, layout, refresh, schoolRefreshing, jumpToToday,
+                            dates, layout, bottomInset, refresh, schoolRefreshing, jumpToToday,
                             today = today,
                             selection = selection,
                             onDaySelected = { date ->
@@ -256,7 +247,7 @@ internal fun CampusCalendarScreen() {
     }
 }
 
-private data class CalendarLayout(
+internal data class CalendarLayout(
     val inset: Dp,
     val weekWidth: Dp,
     val daySize: TextUnit,
@@ -266,6 +257,23 @@ private data class CalendarLayout(
 )
 
 private val CalendarMaxWidth = 860.dp
+
+internal fun Density.calendarLayout(width: Dp, height: Dp): CalendarLayout {
+    val scale = fontScale.coerceAtLeast(1f)
+    val inset = width.scaleBetween(340.dp, 660.dp, 8.dp, 24.dp)
+    val weekWidth = width.scaleBetween(340.dp, 440.dp, 44.dp, 54.dp) * scale.coerceAtMost(1.45f)
+    val cellWidth = (minOf(width, CalendarMaxWidth) - inset * 2 - weekWidth) / 7
+    // 周行高按字号调整，避免宽窗口拉大纵向间距。短屏放大字体时仍保留节名的位置。
+    val rowHeight = height.scaleBetween(480.dp, 560.dp, 48.dp * scale.coerceAtMost(1.35f), 48.dp * scale)
+    return CalendarLayout(
+        inset = inset,
+        weekWidth = weekWidth,
+        daySize = minOf(16.sp.toDp(), (cellWidth / 1.8f).coerceAtLeast(12.dp), rowHeight / 3).toSp(),
+        rowHeight = rowHeight,
+        short = height < 480.dp,
+        compactLabels = width < 360.dp * scale,
+    )
+}
 
 @Composable
 private fun CampusCalendarHeader(
@@ -326,6 +334,7 @@ private fun selectedDateLabel(today: LocalDate, date: LocalDate): String {
 private fun CampusCalendarGrid(
     dates: ClosedRange<LocalDate>,
     layout: CalendarLayout,
+    bottomInset: Dp,
     refresh: Int,
     schoolRefreshing: Boolean,
     jumpToToday: Boolean,
@@ -354,16 +363,17 @@ private fun CampusCalendarGrid(
         0
     }
     val state = key(dates.start, dates.endInclusive) { rememberLazyListState(initialFirstVisibleItemIndex = target) }
-    LaunchedEffect(state, target, today) {
+    val bottomInsetPx = with(LocalDensity.current) { bottomInset.roundToPx() }
+    LaunchedEffect(state, target, today, bottomInsetPx) {
         if (today !in dates) return@LaunchedEffect
         snapshotFlow {
             val info = state.layoutInfo
             val items = info.visibleItemsInfo
             val header = items.firstOrNull { it.contentType == "month" && it.offset <= 0 }
             val top = header?.let { it.offset + it.size } ?: info.viewportStartOffset
-            // target 是本周之前的列表项，排除被吸顶月份标题遮住的日期。
+            // target 是本周之前的列表项，排除被吸顶月份标题或底部系统栏遮住的日期。
             val week = items.firstOrNull { it.index == target + 1 }
-            week != null && week.offset + week.size / 2 in top until info.viewportEndOffset
+            week != null && week.offset + week.size / 2 in top until (info.viewportEndOffset - bottomInsetPx)
         }.collect { onTodayVisibilityChanged(it) }
     }
     LaunchedEffect(jumpToToday, state, target) {
@@ -373,27 +383,41 @@ private fun CampusCalendarGrid(
         }
     }
     PomPullToRefreshBox(schoolRefreshing || holidays.refreshing, onRefresh) {
-        AnimatedLazyColumn(
-            state = state,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = layout.inset, end = layout.inset, bottom = 16.dp),
-        ) {
-            for ((month, weeks) in months) {
-                stickyHeader(key = month.toString(), contentType = "month") {
-                    CalendarMonthTitle(month, layout.short, weeks)
-                }
-                items(weeks, key = { it.number }, contentType = { "week" }) { week ->
-                    CalendarWeek(week, layout, today, selection, onDaySelected)
-                }
+        CalendarWeekList(state, months, missingYears, layout, bottomInset, today, selection, onDaySelected)
+    }
+}
+
+@Composable
+internal fun CalendarWeekList(
+    state: LazyListState,
+    months: Map<YearMonth, List<CalendarWeekRow>>,
+    missingYears: List<Int>,
+    layout: CalendarLayout,
+    bottomInset: Dp,
+    today: LocalDate,
+    selection: LocalDate?,
+    onDaySelected: (LocalDate) -> Unit,
+) {
+    AnimatedLazyColumn(
+        state = state,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = layout.inset, end = layout.inset, bottom = 16.dp + bottomInset),
+    ) {
+        for ((month, weeks) in months) {
+            stickyHeader(key = month.toString(), contentType = "month") {
+                CalendarMonthTitle(month, layout.short, weeks)
             }
-            if (missingYears.isNotEmpty()) {
-                item(key = "missing", contentType = "message") {
-                    Text(
-                        stringResource(Res.string.holiday_data_unavailable, missingYears.joinToString(", ")),
-                        Modifier.padding(vertical = 12.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
+            items(weeks, key = { it.number }, contentType = { "week" }) { week ->
+                CalendarWeek(week, layout, today, selection, onDaySelected)
+            }
+        }
+        if (missingYears.isNotEmpty()) {
+            item(key = "missing", contentType = "message") {
+                Text(
+                    stringResource(Res.string.holiday_data_unavailable, missingYears.joinToString(", ")),
+                    Modifier.padding(vertical = 12.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
     }
@@ -447,26 +471,22 @@ private fun CalendarWeek(
     val colors = MaterialTheme.colorScheme
     val current = today in week.dates
     val hasEvents = week.holidays.any { it != null }
-    val markerHeight = layout.rowHeight * 0.30f
-    // 色带叠在周背景下沿，所有周保留相同间距，日期始终以背景为中心。
-    val overhang = layout.rowHeight * 0.12f
+    // 每周固定预留色带的空间，选中日期时不改变色带位置。
+    val markerHeight = layout.rowHeight * 0.4f
+    val overhang = layout.rowHeight * 0.21f
     Row(
-        Modifier.fillMaxWidth().padding(top = 2.dp, bottom = overhang + 2.dp).height(layout.rowHeight)
-            .then(
-                if (current) Modifier
-                    .background(colors.primaryContainer.copy(alpha = 0.45f), MaterialTheme.shapes.large)
-                else Modifier
-            ),
+        Modifier.fillMaxWidth().padding(top = 2.dp, bottom = overhang + 2.dp).height(layout.rowHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(layout.weekWidth), contentAlignment = Alignment.Center) {
             Text(
                 stringResource(Res.string.calendar_week, week.number),
-                modifier = Modifier.background(
-                    if (current) colors.primary else colors.surfaceContainerHigh,
-                    MaterialTheme.shapes.small,
-                ).padding(horizontal = 5.dp, vertical = 3.dp),
-                color = if (current) colors.onPrimary else colors.onSurfaceVariant,
+                modifier = if (current) {
+                    Modifier.background(colors.primary, MaterialTheme.shapes.small)
+                        .padding(horizontal = 5.dp, vertical = 3.dp)
+                } else Modifier,
+                color = if (current) colors.onPrimary else colors.onSurfaceVariant.copy(alpha = 0.78f),
+                fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
                 fontSize = layout.daySize * 0.7f,
                 lineHeight = 1.3.em,
                 maxLines = 1,
@@ -490,7 +510,7 @@ private fun CalendarWeek(
             if (hasEvents) {
                 Row(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(markerHeight)
-                        .offset(y = if (current || (selection != null && selection in week.dates)) overhang else 0.dp)
+                        .offset(y = overhang)
                 ) {
                     for (span in week.spans) {
                         val event = week.holidays[span.first]
@@ -510,14 +530,15 @@ private fun CalendarWeek(
                             }
                             Box(
                                 segment.fillMaxHeight().padding(horizontal = 2.dp)
-                                    .background(if (off) colors.tertiaryContainer else colors.secondaryContainer, CircleShape),
+                                    .background(if (off) colors.primaryContainer else colors.tertiaryContainer, CircleShape),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     label,
                                     maxLines = 1,
-                                    color = if (off) colors.onTertiaryContainer else colors.onSecondaryContainer,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (off) colors.onPrimaryContainer else colors.onTertiaryContainer,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    lineHeight = 1.2.em,
                                     autoSize = CalendarTextSize,
                                 )
                             }
@@ -558,20 +579,19 @@ private fun CalendarDay(
         Text(
             date.day.toString(),
             maxLines = 1,
-            fontSize = layout.daySize,
+            fontSize = layout.daySize.value.coerceAtMost(14f).sp,
             lineHeight = 1.2.em,
             color = when {
                 isToday -> colors.onPrimary
                 selected -> colors.primary
-                holiday?.isOffDay == true -> colors.tertiary
-                previous -> colors.onSurfaceVariant
-                date.dayOfWeek.isWeekend && holiday == null -> colors.primary
+                previous || (date.dayOfWeek.isWeekend && holiday?.isOffDay != false) ->
+                    colors.onSurfaceVariant.copy(alpha = 0.78f)
                 else -> colors.onSurface
             },
             style = MaterialTheme.typography.bodyLarge,
-            fontWeight = if (isToday || holiday != null) FontWeight.Bold else FontWeight.Normal,
+            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
         )
-        if (previous && !selected && !isToday && date.dayOfWeek == DayOfWeek.MONDAY) {
+        if (previous && date.dayOfWeek == DayOfWeek.MONDAY) {
             Text(
                 stringArrayResource(Res.array.months_abbr)[date.month.ordinal],
                 Modifier.align(Alignment.TopCenter),
@@ -622,13 +642,14 @@ private fun rememberNationalHolidays(
         handledRefresh = refresh
         try {
             value = HolidayCalendarState(bundled + value.years.filterKeys { it in years }, manual)
-            val cached =
+            val cached = withContext(Dispatchers.Default) {
                 years.mapNotNull { year -> repository.cached(year)?.let { year to it } }.toMap()
+            }
             value = value.copy(years = value.years + cached)
             if (demoEnabled == false) {
-                val updated =
-                    years.map { year -> async { repository.refresh(year)?.let { year to it } } }
-                        .awaitAll()
+                val updated = years.map { year ->
+                    async(Dispatchers.Default) { repository.refresh(year)?.let { year to it } }
+                }.awaitAll()
                 value = value.copy(years = value.years + updated.filterNotNull().toMap())
             }
         } finally {
@@ -638,7 +659,7 @@ private fun rememberNationalHolidays(
     return state
 }
 
-private val CalendarTextSize = TextAutoSize.StepBased(minFontSize = 5.sp, maxFontSize = 11.sp)
+private val CalendarTextSize = TextAutoSize.StepBased(minFontSize = 5.sp, maxFontSize = 13.sp)
 
 private val CalendarHeaderSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 14.sp)
 
@@ -662,7 +683,8 @@ private fun CalendarWeekHeader(layout: CalendarLayout) {
                     modifier = Modifier.padding(horizontal = 2.dp),
                     maxLines = 1,
                     autoSize = CalendarHeaderSize,
-                    color = if (day.isWeekend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (day.isWeekend) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                    else MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
@@ -673,17 +695,18 @@ private fun CalendarWeekHeader(layout: CalendarLayout) {
 @Composable
 private fun CalendarMonthTitle(date: YearMonth, short: Boolean, weeks: List<CalendarWeekRow>) {
     Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(vertical = if (short) 3.dp else 8.dp),
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(vertical = if (short) 3.dp else 5.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             stringResource(Res.string.calendar_month, date.year, stringArrayResource(Res.array.months_abbr)[date.month.ordinal]),
             style = MaterialTheme.typography.titleMedium,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 15.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Medium,
         )
-        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f))
         // 单日英文节名放在月标题旁，避免将长名称压进一个日期格。
         if (LocalAppLanguage.current == AppLanguage.English) {
             val names = remember(weeks) {
@@ -695,7 +718,7 @@ private fun CalendarMonthTitle(date: YearMonth, short: Boolean, weeks: List<Cale
             if (names.isNotEmpty()) {
                 Text(
                     names.map { holidayName(it) }.joinToString(", "),
-                    color = MaterialTheme.colorScheme.tertiary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.widthIn(max = 145.dp),
                 )
