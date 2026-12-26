@@ -50,6 +50,10 @@ import com.chow.pomegranate.score
 import com.chow.pomegranate.search_course_or_course_code
 import com.chow.pomegranate.search_exam_name
 import com.chow.pomegranate.service.academic.affairs.model.LevelGrade
+import com.chow.pomegranate.transcript_failed_latest
+import com.chow.pomegranate.transcript_failed_term
+import com.chow.pomegranate.transcript_gpa_unfiltered
+import com.chow.pomegranate.transcript_later_grade
 import com.chow.pomegranate.transcript_point_value
 import com.chow.pomegranate.transcript_switch_to_compact_layout
 import com.chow.pomegranate.transcript_switch_to_full_layout
@@ -217,7 +221,11 @@ private fun TranscriptScreen(viewModel: TranscriptViewModel = koinViewModel()) {
                                     0
                                 ); dismissDetail()
                                 },
-                                label = { Text(stringResource(Res.string.not_passed)) },
+                                label = {
+                                    val label = if (filters.semester == null) Res.string.transcript_failed_latest
+                                    else Res.string.transcript_failed_term
+                                    Text(stringResource(label))
+                                },
                                 leadingIcon = {
                                     Icon(
                                         if (filters.failedOnly) Icons.Rounded.Check else Icons.Rounded.FilterAlt,
@@ -309,13 +317,12 @@ private fun TranscriptScreen(viewModel: TranscriptViewModel = koinViewModel()) {
                         Column(Modifier.fillMaxSize()) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                                 val courses = tab == TranscriptTab.Course
-                                val empty = if (courses) groups.isEmpty() else levelGrades.isEmpty()
+                                val empty = if (courses) courseItems.isEmpty() else levelGrades.isEmpty()
                                 if (empty) {
-                                    val filtered = if (courses) courseItems.isNotEmpty() else levelItems.isNotEmpty()
+                                    val filtered = !courses && levelItems.isNotEmpty()
                                     EmptyContent(
                                         icon = if (filtered) Icons.TwoTone.SearchOff else Icons.TwoTone.School,
                                         message = stringResource(when {
-                                            courses && filtered -> Res.string.no_matching_course_grades
                                             courses -> Res.string.no_course_transcript
                                             filtered -> Res.string.no_matching_exam_results
                                             else -> Res.string.no_level_transcript
@@ -343,14 +350,32 @@ private fun TranscriptScreen(viewModel: TranscriptViewModel = koinViewModel()) {
                                                 backStack.add(allGroups.gpaRoute(cumulative, filters.semester))
                                             }
                                         }
+                                        if (filters.failedOnly || filters.courseKeyword.isNotBlank()) {
+                                            item(key = "transcript:filterNote", span = { GridItemSpan(maxLineSpan) }) {
+                                                Text(
+                                                    stringResource(Res.string.transcript_gpa_unfiltered),
+                                                    Modifier.padding(start = 4.dp, bottom = 10.dp),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                        if (groups.isEmpty()) {
+                                            item(key = "transcript:noMatches", span = { GridItemSpan(maxLineSpan) }) {
+                                                EmptyMessage(
+                                                    stringResource(Res.string.no_matching_course_grades),
+                                                    icon = Icons.TwoTone.SearchOff,
+                                                )
+                                            }
+                                        }
                                         items(groups, key = { it.id }) { group ->
                                             Box(Modifier.padding(bottom = 12.dp)) {
                                                 CourseGradesCard(
                                                     group = group,
                                                     compact = compactCourseGrades == true,
-                                                    isSelected = group.attempts.last().id == selectedDetailId,
+                                                    isSelected = group.displayed.id == selectedDetailId,
                                                 ) {
-                                                    backStack.openTranscriptDetail(group.detailRoute(filters.semester))
+                                                    backStack.openTranscriptDetail(group.detailRoute())
                                                 }
                                             }
                                         }
@@ -383,7 +408,7 @@ private fun CourseGradesCard(
     isSelected: Boolean,
     onClick: () -> Unit,
 ) {
-    val grade = group.latest
+    val grade = group.displayed.grade
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
     val failed = grade.isFailed
@@ -437,6 +462,18 @@ private fun CourseGradesCard(
                                 color = colors.onSurfaceVariant,
                             )
                         }
+                    }
+                    if (group.displayed.id != group.attempts.last().id) {
+                        val latest = group.latest
+                        Text(
+                            stringResource(
+                                Res.string.transcript_later_grade,
+                                courseGradeSummary(latest.semester.toString(), latest.examCategory),
+                                transcriptLabel(latest.score),
+                            ),
+                            style = typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
                     }
                 }
                 Column(Modifier.widthIn(max = 100.dp), horizontalAlignment = Alignment.End) {

@@ -55,6 +55,7 @@ import com.chow.pomegranate.transcript_gpa_average
 import com.chow.pomegranate.transcript_gpa_conversion
 import com.chow.pomegranate.transcript_gpa_method
 import com.chow.pomegranate.transcript_gpa_retakes
+import com.chow.pomegranate.transcript_term_gpa_basis
 import com.chow.pomegranate.ui.component.*
 import com.chow.pomegranate.ui.navigation.AlertDialogSceneStrategy
 import com.chow.pomegranate.ui.navigation.BottomSheetSceneStrategy
@@ -149,17 +150,18 @@ internal fun MutableList<NavKey>.openTranscriptDetail(route: TranscriptDetailRou
     add(route)
 }
 
-internal fun CourseGradeGroup.detailRoute(semester: String? = null): TranscriptDetailRoute {
-    val countedId = gpaGrade(semester)?.attemptId
-    val latest = attempts.last().detailRecord(includeCourseInfo = true)
+internal fun CourseGradeGroup.detailRoute(): TranscriptDetailRoute {
+    val countedId = gpaGrade(selectedSemester)?.attemptId
+    val main = displayed.detailRecord(includeCourseInfo = true)
     return TranscriptDetailRoute(
-        latest.detail,
-        latest.score,
-        latest.failed,
-        history = attempts.asReversed().drop(1).map { attempt ->
+        main.detail,
+        main.score,
+        main.failed,
+        history = attempts.asReversed().mapNotNull { attempt ->
+            if (attempt.id == displayed.id) return@mapNotNull null
             val scope = when {
                 attempt.id != countedId -> null
-                semester == null -> GpaScope.Cumulative
+                selectedSemester == null -> GpaScope.Cumulative
                 else -> GpaScope.Semester
             }
             attempt.detailRecord(gpaScope = scope)
@@ -477,9 +479,13 @@ private fun GradeHistoryRow(record: TranscriptGradeRecord) {
             if (examCategory.isNotBlank()) {
                 Text(semester, style = typography.bodySmall, color = colors.onSurfaceVariant)
             }
-            if (record.gpaScope == GpaScope.Cumulative) {
+            if (record.gpaScope != null) {
+                val label = when (record.gpaScope) {
+                    GpaScope.Cumulative -> Res.string.transcript_cumulative_gpa_basis
+                    GpaScope.Semester -> Res.string.transcript_term_gpa_basis
+                }
                 Text(
-                    stringResource(Res.string.transcript_cumulative_gpa_basis),
+                    stringResource(label),
                     style = typography.bodySmall,
                     color = colors.primary,
                 )

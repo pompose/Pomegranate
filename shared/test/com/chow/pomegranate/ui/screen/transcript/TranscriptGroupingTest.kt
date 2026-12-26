@@ -96,19 +96,42 @@ class TranscriptGroupingTest {
     }
 
     @Test
-    fun failedFilterUsesTheLatestAttemptEvenWhenViewingAnOlderSemester() {
+    fun failureFilterFollowsTheDisplayedSemesterAndKeepsLaterResults() {
         val grades = listOf(
             grade(id = "initial-fail"),
-            grade(id = "retake-fail"),
-            grade(id = "retake-fail", score = "57", term = current, category = "补考"),
+            grade(id = "retake-fail", score = "82"),
+            grade(id = "retake-fail", score = "57", term = current, category = "重修"),
             grade(id = "retake-pass"),
-            grade(id = "retake-pass", score = "优", term = current, category = "补考"),
+            grade(id = "retake-pass", score = "优", term = current, category = "重修"),
             grade(id = "retake-pending"),
-            grade(id = "retake-pending", score = "待录入", term = current, category = "补考"),
+            grade(id = "retake-pending", score = "待录入", term = current, category = "重修"),
         )
-        val groups = grades.courseGradeGroups(semester = current.previous().toString(), failedOnly = true)
-        assertEquals(mapOf("initial-fail" to "54", "retake-fail" to "57"), groups.associate { it.id to it.latest.score })
-        assertEquals(listOf("54", "57"), groups.first { it.id == "retake-fail" }.attempts.map { it.grade.score })
+        val groups = grades.courseGradeGroups()
+        val previous = groups.filterCourses("", current.previous().toString(), failedOnly = true)
+        assertEquals(setOf("initial-fail", "retake-pass", "retake-pending"), previous.map { it.id }.toSet())
+        assertTrue(previous.all { it.displayed.grade.score == "54" && it.detailRoute().failed })
+        assertEquals("优", previous.single { it.id == "retake-pass" }.latest.score)
+        val now = groups.filterCourses("", current.toString(), failedOnly = true).single()
+        assertEquals("retake-fail", now.id)
+        assertEquals("57", now.displayed.grade.score)
+        val all = groups.filterCourses("", null, failedOnly = true)
+        assertEquals(setOf("initial-fail", "retake-fail"), all.map { it.id }.toSet())
+    }
+
+    @Test
+    fun searchesOnlyWithinTheSelectedSemesterWithoutDiscardingOtherAttempts() {
+        val original = grade()
+        val makeup = grade(score = "71", category = "补考")
+        val retake = grade(name = "新版课程", term = current, score = "82", category = "重修")
+        val groups = listOf(retake, makeup, original).courseGradeGroups()
+        val term = current.previous().toString()
+        assertTrue(groups.filterCourses("新版课程", term, false).isEmpty())
+        assertTrue(groups.filterCourses("82", term, false).isEmpty())
+        assertTrue(groups.filterCourses("", term, true).isEmpty())
+        val previous = groups.filterCourses("程序设计", term, false).single()
+        assertEquals(makeup, previous.displayed.grade)
+        assertEquals(listOf("82", "54"), previous.detailRoute().history.map { it.score })
+        assertEquals(retake, groups.filterCourses("程序设计", null, false).single().displayed.grade)
     }
 
     @Test
@@ -205,21 +228,32 @@ class TranscriptGroupingTest {
     }
 
     @Test
-    fun detailMarksOnlyTheHistoricalAttemptUsedForTheSelectedGpa() {
+    fun detailsMatchTheSelectedAttemptAndKeepOtherResultsInReverseOrder() {
         val original = grade()
         val makeup = grade(score = "57", category = "补考")
         val retake = grade(term = current, score = "76", category = "重修")
-        val group = listOf(retake, makeup, original).courseGradeGroups().single()
-        val old = group.detailRoute(current.previous().toString())
-        assertEquals("76", old.score)
-        assertEquals(listOf("57", "54"), old.history.map { it.score })
-        assertEquals(listOf(GpaScope.Semester, null), old.history.map { it.gpaScope })
-        assertTrue(group.detailRoute(current.toString()).history.all { it.gpaScope == null })
-        assertTrue(group.detailRoute().history.all { it.gpaScope == null })
+        val groups = listOf(retake, makeup, original).courseGradeGroups()
+        val previous = groups.filterCourses("", current.previous().toString(), true).single()
+        val detail = previous.detailRoute()
+        assertEquals(previous.displayed.id, detail.detail.id)
+        assertEquals("57", detail.score)
+        assertTrue(detail.failed)
+        assertEquals(listOf("76", "54"), detail.history.map { it.score })
+        assertTrue(detail.history.all { it.gpaScope == null })
+        assertEquals("76", groups.single().detailRoute().score)
+        assertEquals(listOf("57", "54"), groups.single().detailRoute().history.map { it.score })
+    }
 
-        val pending = listOf(original, makeup, retake.copy(score = "待录入")).courseGradeGroups().single()
-        assertEquals(listOf(GpaScope.Cumulative, null), pending.detailRoute().history.map { it.gpaScope })
-        assertTrue(pending.detailRoute(current.toString()).history.all { it.gpaScope == null })
+    @Test
+    fun pendingResultMarksTheApplicableGpaBasisOnlyWithinItsScope() {
+        val makeup = grade(score = "57", category = "补考")
+        val pending = grade(term = current, score = "待录入", category = "重修")
+        val groups = listOf(grade(), makeup, pending).courseGradeGroups()
+        assertEquals(listOf(GpaScope.Cumulative, null), groups.single().detailRoute().history.map { it.gpaScope })
+        val term = groups.filterCourses("", current.toString(), false).single()
+        assertTrue(term.detailRoute().history.all { it.gpaScope == null })
+        val sameTerm = listOf(makeup.copy(semester = current), pending).courseGradeGroups(semester = current.toString())
+        assertEquals(GpaScope.Semester, sameTerm.single().detailRoute().history.single().gpaScope)
     }
 
     @Test

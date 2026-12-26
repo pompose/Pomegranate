@@ -831,7 +831,12 @@
     <string name="got_it">Got it</string>
     <string name="grade_breakdown">Grade breakdown</string>
     <string name="grade_details">Grade details</string>
-    <string name="grade_history">Grade history</string>
+    <string name="transcript_failed_term">Failed that term</string>
+    <string name="transcript_failed_latest">Failed on last attempt</string>
+    <string name="transcript_later_grade">Later grade · %1$s · %2$s</string>
+    <string name="transcript_term_gpa_basis">Used for semester GPA</string>
+    <string name="transcript_gpa_unfiltered">Search and failed-course filters do not change GPA.</string>
+    <string name="grade_history">Other attempts</string>
     <string name="transcript_switch_to_compact_layout">Switch to compact layout</string>
     <string name="transcript_switch_to_full_layout">Switch to full layout</string>
     <string name="transcript_regular_exam">Regular exam</string>

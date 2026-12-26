@@ -831,7 +831,12 @@
     <string name="got_it">知道了</string>
     <string name="grade_breakdown">成績構成</string>
     <string name="grade_details">成績詳情</string>
-    <string name="grade_history">歷史成績</string>
+    <string name="transcript_failed_term">該學期未通過</string>
+    <string name="transcript_failed_latest">目前未通過</string>
+    <string name="transcript_later_grade">後續成績 · %1$s · %2$s</string>
+    <string name="transcript_term_gpa_basis">用於計算該學期績點</string>
+    <string name="transcript_gpa_unfiltered">搜尋和「未通過」篩選不影響績點。</string>
+    <string name="grade_history">其他考試紀錄</string>
     <string name="transcript_switch_to_compact_layout">切換到緊湊版面</string>
     <string name="transcript_switch_to_full_layout">切換到完整版面</string>
     <string name="transcript_regular_exam">正常考試</string>

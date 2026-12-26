@@ -4,7 +4,16 @@ import com.chow.pomegranate.service.academic.affairs.model.CourseGrade
 import com.chow.pomegranate.service.foundation.Semester
 
 internal data class GradeAttempt(val id: String, val grade: CourseGrade)
-internal data class CourseGradeGroup(val id: String, val attempts: List<GradeAttempt>) {
+
+internal data class CourseGradeGroup(
+    val id: String,
+    val attempts: List<GradeAttempt>,
+    val selectedSemester: String? = null,
+) {
+    // 保留所有考试用于详情和绩点，列表、未通过筛选和详情主记录共用同一次考试。
+    val displayed: GradeAttempt = if (selectedSemester == null) attempts.last()
+    else attempts.last { it.grade.semester.toString() == selectedSemester }
+
     val latest: CourseGrade get() = attempts.last().grade
 }
 
@@ -63,8 +72,13 @@ internal fun List<CourseGradeGroup>.filterCourses(
     keyword: String,
     semester: String?,
     failedOnly: Boolean,
-): List<CourseGradeGroup> = filter { group ->
-    (semester == null || group.attempts.any { it.grade.semester.toString() == semester }) &&
-        (!failedOnly || group.latest.isFailed) &&
-        (keyword.isBlank() || group.attempts.map { it.grade }.filterCourseGradesByKeyword(keyword).isNotEmpty())
+): List<CourseGradeGroup> = mapNotNull { group ->
+    val scoped = if (semester == null) group.attempts else group.attempts.filter {
+        it.grade.semester.toString() == semester
+    }
+    if (scoped.isEmpty() || failedOnly && !scoped.last().grade.isFailed) return@mapNotNull null
+    if (keyword.isNotBlank() && scoped.map { it.grade }.filterCourseGradesByKeyword(keyword).isEmpty()) {
+        return@mapNotNull null
+    }
+    if (group.selectedSemester == semester) group else group.copy(selectedSemester = semester)
 }
