@@ -43,7 +43,7 @@ internal fun transcriptLabel(value: String): String {
         "合格" -> Res.string.transcript_grade_qualified
         "不合格" -> Res.string.transcript_grade_unqualified
         "通过" -> Res.string.transcript_grade_passed
-        "未通过", "不通过" -> Res.string.not_passed
+        "不及格", "未通过", "不通过" -> Res.string.not_passed
         "缺考" -> Res.string.transcript_grade_absent
         "作弊" -> Res.string.transcript_grade_cheating
         "待录入" -> Res.string.transcript_grade_pending

@@ -3,11 +3,15 @@ package com.chow.pomegranate.ui.screen.transcript
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.*
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
@@ -16,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
@@ -31,17 +36,25 @@ import com.chow.pomegranate.close_grade_details
 import com.chow.pomegranate.collapse
 import com.chow.pomegranate.course_information
 import com.chow.pomegranate.course_overview
+import com.chow.pomegranate.credits
 import com.chow.pomegranate.exam_grade
-import com.chow.pomegranate.expand
 import com.chow.pomegranate.got_it
+import com.chow.pomegranate.expand
 import com.chow.pomegranate.grade_details
 import com.chow.pomegranate.grade_history
+import com.chow.pomegranate.grade_point
 import com.chow.pomegranate.no_course_overview
 import com.chow.pomegranate.not_passed
 import com.chow.pomegranate.overall_grade
 import com.chow.pomegranate.repository.credit
 import com.chow.pomegranate.repository.fields
 import com.chow.pomegranate.service.academic.affairs.model.LevelGrade
+import com.chow.pomegranate.transcript_cumulative_gpa_basis
+import com.chow.pomegranate.transcript_gpa_attempts
+import com.chow.pomegranate.transcript_gpa_average
+import com.chow.pomegranate.transcript_gpa_conversion
+import com.chow.pomegranate.transcript_gpa_method
+import com.chow.pomegranate.transcript_gpa_retakes
 import com.chow.pomegranate.ui.component.*
 import com.chow.pomegranate.ui.navigation.AlertDialogSceneStrategy
 import com.chow.pomegranate.ui.navigation.BottomSheetSceneStrategy
@@ -67,7 +80,14 @@ internal data class TranscriptGradeRecord(
     val detail: StudyDetailRoute,
     val score: String,
     val failed: Boolean,
+    val gpaScope: GpaScope? = null,
 )
+
+@Serializable
+internal enum class GpaScope { Semester, Cumulative }
+
+@Serializable
+internal data object TranscriptGpaRulesRoute : NavKey
 
 @Serializable
 internal data class TranscriptOverviewRoute(val description: String) : NavKey
@@ -76,25 +96,52 @@ internal data class TranscriptOverviewRoute(val description: String) : NavKey
 internal fun EntryProviderScope<NavKey>.transcriptDetailEntries() {
     val detailPane = ListDetailSceneStrategy.detailPane(sceneKey = "transcript")
     entry<TranscriptDetailRoute>(metadata = { route ->
-        detailPane + if (route.isLevelGrade) DialogListDetailSceneStrategy.metadata() else BottomSheetSceneStrategy.adaptiveDetail()
+        detailPane + if (route.isLevelGrade) {
+            DialogListDetailSceneStrategy.metadata()
+        } else {
+            BottomSheetSceneStrategy.adaptiveDetail(scrollBottomInset = true)
+        }
     }) { TranscriptDetail(it) }
-    entry<TranscriptOverviewRoute>(metadata = AlertDialogSceneStrategy.alertDialog()) { route ->
-        val backStack = LocalBackStack.current
-        // 接口概览为一段原始描述，不拆成指标卡片。
-        AlertDialog(
-            onDismissRequest = { backStack.removeLastOrNull() },
-            title = { Text(stringResource(Res.string.course_overview)) },
-            text = {
-                SelectionContainer {
-                    Text(route.description.ifBlank { stringResource(Res.string.no_course_overview) })
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { backStack.removeLastOrNull() }) {
-                    Text(stringResource(Res.string.got_it))
-                }
-            })
+    entry<TranscriptGpaRulesRoute>(metadata = AlertDialogSceneStrategy.alertDialog()) {
+        TranscriptInfoDialog(it, stringResource(Res.string.transcript_gpa_method)) {
+            GpaCalculationGuide()
+        }
     }
+    entry<TranscriptOverviewRoute>(metadata = AlertDialogSceneStrategy.alertDialog()) { route ->
+        TranscriptInfoDialog(route, stringResource(Res.string.course_overview)) {
+            Text(route.description.ifBlank { stringResource(Res.string.no_course_overview) })
+        }
+    }
+}
+
+@Composable
+private fun GpaCalculationGuide() {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(stringResource(Res.string.transcript_gpa_conversion))
+        Text(stringResource(Res.string.transcript_gpa_average))
+        Column {
+            Text(stringResource(Res.string.transcript_gpa_retakes))
+            Text(stringResource(Res.string.transcript_gpa_attempts))
+        }
+    }
+}
+
+@Composable
+private fun TranscriptInfoDialog(route: NavKey, title: String, content: @Composable () -> Unit) {
+    val backStack = LocalBackStack.current
+    val dismiss: () -> Unit = {
+        if (backStack.lastOrNull() == route) backStack.removeLastOrNull()
+    }
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(title) },
+        text = {
+            SelectionContainer(Modifier.verticalScroll(rememberScrollState()), content = content)
+        },
+        confirmButton = {
+            TextButton(onClick = dismiss) { Text(stringResource(Res.string.got_it)) }
+        },
+    )
 }
 
 internal fun MutableList<NavKey>.openTranscriptDetail(route: TranscriptDetailRoute) {
@@ -102,20 +149,32 @@ internal fun MutableList<NavKey>.openTranscriptDetail(route: TranscriptDetailRou
     add(route)
 }
 
-internal fun CourseGradeGroup.detailRoute(): TranscriptDetailRoute {
+internal fun CourseGradeGroup.detailRoute(semester: String? = null): TranscriptDetailRoute {
+    val countedId = gpaGrade(semester)?.attemptId
     val latest = attempts.last().detailRecord(includeCourseInfo = true)
     return TranscriptDetailRoute(
         latest.detail,
         latest.score,
         latest.failed,
-        history = attempts.asReversed().drop(1).map { it.detailRecord() },
+        history = attempts.asReversed().drop(1).map { attempt ->
+            val scope = when {
+                attempt.id != countedId -> null
+                semester == null -> GpaScope.Cumulative
+                else -> GpaScope.Semester
+            }
+            attempt.detailRecord(gpaScope = scope)
+        },
     )
 }
 
-private fun GradeAttempt.detailRecord(includeCourseInfo: Boolean = false): TranscriptGradeRecord {
+private fun GradeAttempt.detailRecord(
+    includeCourseInfo: Boolean = false,
+    gpaScope: GpaScope? = null,
+): TranscriptGradeRecord {
     val g = grade
     val sections = buildList {
         val breakdown = fields(
+            "绩点" to g.gradePoint?.formatGpa(singleCourse = true),
             "平时成绩" to g.regularScore,
             "实验成绩" to g.labScore,
             "期末成绩" to g.finalScore,
@@ -144,6 +203,7 @@ private fun GradeAttempt.detailRecord(includeCourseInfo: Boolean = false): Trans
         StudyDetailRoute(id, g.name, "${g.semester} · ${g.examCategory}", sections),
         g.score,
         g.isFailed,
+        gpaScope,
     )
 }
 
@@ -186,17 +246,11 @@ private fun TranscriptDetail(route: TranscriptDetailRoute) {
             content(Modifier.fillMaxWidth().heightIn(max = maxHeight), PaddingValues(24.dp))
         }
     } else {
-        Column(Modifier.fillMaxWidth()) {
-            Text(
-                stringResource(Res.string.grade_details),
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp).semantics { heading() },
-                style = MaterialTheme.typography.titleLarge,
-            )
-            content(
-                Modifier.fillMaxWidth().weight(1f, fill = false),
-                PaddingValues(start = 24.dp, top = 8.dp, end = 24.dp, bottom = 24.dp),
-            )
-        }
+        content(
+            Modifier.fillMaxWidth(),
+            PaddingValues(start = 20.dp, top = 4.dp, end = 20.dp, bottom = 24.dp) +
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues(),
+        )
     }
 }
 
@@ -206,23 +260,25 @@ private fun CourseGradeDetails(
     modifier: Modifier,
     contentPadding: PaddingValues,
 ) {
-    val sections = remember(route.detail.sections) { route.detail.sections.filter { it.fields.isNotEmpty() } }
-    val breakdown = sections.firstOrNull { it.title == GradeBreakdownTitle }
-    val courseInfo = sections.filter { it.title != GradeBreakdownTitle }
-    val hasHistory = route.history.isNotEmpty()
+    val sections = route.detail.sections
+    val breakdown = sections.firstOrNull { it.title == GradeBreakdownTitle }?.fields.orEmpty()
+    val info = sections.filter { it.title != GradeBreakdownTitle }.flatMap { it.fields }
+    val courseCredits = info.firstOrNull { it.label == "学分" }?.value
+    val metadata = info.filterNot { it.label == "学分" }
     AnimatedLazyColumn(
         modifier,
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        item { CourseGradeOverview(route, breakdown) }
-        if (hasHistory) {
-            item(key = "gradeHistory") { GradeHistory(route.history, Modifier.padding(top = 8.dp)) }
+        item { CourseGradeOverview(route, breakdown, courseCredits) }
+        if (route.history.isNotEmpty()) {
+            item(key = "gradeHistory") { GradeHistory(route.history) }
         }
-        if (courseInfo.isNotEmpty()) {
+        if (metadata.isNotEmpty()) {
             item(key = "courseInformation") {
-                // 历史记录行的底部已留有内边距。
-                CourseGradeInformation(courseInfo, Modifier.padding(top = if (hasHistory) 0.dp else 8.dp))
+                GradeSection(stringResource(Res.string.course_information), Icons.AutoMirrored.Rounded.MenuBook) {
+                    Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { GradeMetadata(metadata) }
+                }
             }
         }
     }
@@ -236,11 +292,13 @@ private fun CloseGradeDetailButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun CourseGradeOverview(route: TranscriptDetailRoute, breakdown: StudySection?) {
+private fun CourseGradeOverview(route: TranscriptDetailRoute, breakdown: List<StudyField>, courseCredits: String?) {
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
+    val points = breakdown.firstOrNull { it.label == "绩点" }?.value
+    val components = breakdown.filterNot { it.label == "绩点" }
     val gradeStatus = if (route.failed) stringResource(Res.string.not_passed) else null
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 courseNameText(route.detail.title),
@@ -249,17 +307,36 @@ private fun CourseGradeOverview(route: TranscriptDetailRoute, breakdown: StudySe
             )
             Text(
                 localizedCourseGradeSummary(route.detail.summary),
-                style = typography.bodySmall,
+                style = typography.bodyMedium,
                 color = colors.onSurfaceVariant,
             )
         }
-        GradeValues(breakdown?.fields.orEmpty()) {
-            GradeValue(
-                label = stringResource(Res.string.overall_grade),
-                value = route.score,
-                modifier = Modifier.weight(1f).semantics { gradeStatus?.let { stateDescription = it } },
-                valueColor = if (route.failed) colors.error else colors.primary,
-            )
+        Surface(shape = MaterialTheme.shapes.large, color = colors.surface) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    GradeValue(
+                        stringResource(Res.string.overall_grade),
+                        route.score,
+                        Modifier.weight(1f).semantics { gradeStatus?.let { stateDescription = it } },
+                        valueColor = if (route.failed) colors.error else colors.primary,
+                        prominent = true,
+                    )
+                    if (points != null) {
+                        GradeValue(stringResource(Res.string.grade_point), points, Modifier.weight(1f), prominent = true)
+                    }
+                    if (courseCredits != null) {
+                        GradeValue(stringResource(Res.string.credits), courseCredits, Modifier.weight(1f), prominent = true)
+                    }
+                }
+                if (components.isNotEmpty()) {
+                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = .6f))
+                    GradeValues(components)
+                }
+            }
         }
     }
 }
@@ -296,29 +373,28 @@ private fun LevelGradeOverview(route: TranscriptDetailRoute) {
 }
 
 @Composable
-private fun GradeValues(
-    fields: List<StudyField>,
-    leading: (@Composable FlowRowScope.() -> Unit)? = null,
-) {
-    val count = fields.size + if (leading == null) 0 else 1
-    val spacing = 16.dp
-    val minColumnWidth = 76.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+private fun GradeValues(fields: List<StudyField>) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val availableColumns = ((maxWidth + spacing) / (minColumnWidth + spacing)).toInt()
+        val spacing = 12.dp
+        val columnWidth = 56.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val available = ((maxWidth + spacing) / (columnWidth + spacing)).toInt()
         val columns = when {
-            availableColumns >= count -> count.coerceAtLeast(1)
-            availableColumns >= 2 -> 2
+            available >= fields.size -> fields.size
+            fields.size == 4 && available >= 2 -> 2
             else -> 1
         }
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            maxItemsInEachRow = columns,
-        ) {
-            leading?.invoke(this)
-            fields.forEach { field ->
-                GradeValue(studyLabel(field.label), field.value, Modifier.weight(1f))
+        if (columns <= 1 && fields.size > 1) {
+            GradeMetadata(fields)
+        } else {
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+                maxItemsInEachRow = columns.coerceAtLeast(1),
+            ) {
+                fields.forEach { field ->
+                    GradeValue(studyLabel(field.label), field.value, Modifier.weight(1f))
+                }
             }
         }
     }
@@ -330,29 +406,53 @@ private fun GradeValue(
     value: String,
     modifier: Modifier = Modifier,
     valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    prominent: Boolean = false,
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        SelectionContainer {
-            Text(transcriptLabel(value), style = MaterialTheme.typography.titleMedium, color = valueColor)
-        }
+    val typography = MaterialTheme.typography
+    Column(
+        modifier.semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Text(
             label,
-            style = MaterialTheme.typography.labelMedium,
+            style = typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
         )
+        SelectionContainer {
+            Text(
+                transcriptLabel(value),
+                style = if (prominent) typography.headlineMedium else typography.titleMedium,
+                color = valueColor,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
 @Composable
-private fun GradeHistory(records: List<TranscriptGradeRecord>, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        Text(
-            stringResource(Res.string.grade_history),
-            Modifier.semantics { heading() },
-            style = MaterialTheme.typography.titleMedium,
-        )
-        records.forEach { record ->
-            key(record.detail.id) { GradeHistoryRow(record) }
+private fun GradeSection(title: String, icon: ImageVector, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+        }
+        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, content = content)
+    }
+}
+
+@Composable
+private fun GradeHistory(records: List<TranscriptGradeRecord>) {
+    GradeSection(stringResource(Res.string.grade_history), Icons.Rounded.History) {
+        Column {
+            records.forEachIndexed { index, record ->
+                if (index > 0) HorizontalDivider(
+                    Modifier.padding(horizontal = 16.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f),
+                )
+                key(record.detail.id) { GradeHistoryRow(record) }
+            }
         }
     }
 }
@@ -367,43 +467,34 @@ private fun GradeHistoryRow(record: TranscriptGradeRecord) {
     val semester = record.detail.summary.substringBefore(" · ")
     val examCategory = record.detail.summary.substringAfter(" · ", missingDelimiterValue = "")
 
-    Column {
-        GradeDisclosureRow(
-            expanded = expanded,
-            onClick = if (breakdown.isNotEmpty()) ({ expanded = !expanded }) else null,
-            modifier = Modifier.semantics { gradeStatus?.let { stateDescription = it } },
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(transcriptLabel(examCategory).ifBlank { semester }, style = typography.bodyMedium)
-                if (examCategory.isNotBlank()) {
-                    Text(semester, style = typography.bodySmall, color = colors.onSurfaceVariant)
-                }
+    GradeDisclosureRow(
+        expanded = expanded,
+        onClick = if (breakdown.isNotEmpty()) ({ expanded = !expanded }) else null,
+        modifier = Modifier.semantics { gradeStatus?.let { stateDescription = it } },
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(transcriptLabel(examCategory).ifBlank { semester }, style = typography.titleSmall)
+            if (examCategory.isNotBlank()) {
+                Text(semester, style = typography.bodySmall, color = colors.onSurfaceVariant)
             }
-            Text(
-                transcriptLabel(record.score),
-                Modifier.widthIn(max = 100.dp),
-                style = typography.titleMedium,
-                color = if (record.failed) colors.error else colors.onSurface,
-                textAlign = TextAlign.End,
-            )
-        }
-        AnimatedVisibility(visible = expanded && breakdown.isNotEmpty()) {
-            Box(Modifier.padding(bottom = 8.dp)) {
-                GradeValues(breakdown)
+            if (record.gpaScope == GpaScope.Cumulative) {
+                Text(
+                    stringResource(Res.string.transcript_cumulative_gpa_basis),
+                    style = typography.bodySmall,
+                    color = colors.primary,
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun CourseGradeInformation(sections: List<StudySection>, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-            stringResource(Res.string.course_information),
-            Modifier.semantics { heading() },
-            style = MaterialTheme.typography.titleMedium,
+            transcriptLabel(record.score),
+            Modifier.widthIn(max = 100.dp),
+            style = typography.titleMedium,
+            color = if (record.failed) colors.error else colors.onSurface,
+            textAlign = TextAlign.End,
         )
-        GradeMetadata(sections.flatMap { it.fields })
+    }
+    AnimatedVisibility(visible = expanded && breakdown.isNotEmpty()) {
+        Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) { GradeValues(breakdown) }
     }
 }
 
@@ -420,7 +511,7 @@ private fun GradeDisclosureRow(
         onClick = onClick,
     )
     Row(
-        rowModifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 8.dp),
+        rowModifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

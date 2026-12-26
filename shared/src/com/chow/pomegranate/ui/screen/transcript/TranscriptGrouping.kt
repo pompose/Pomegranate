@@ -9,7 +9,7 @@ internal data class CourseGradeGroup(val id: String, val attempts: List<GradeAtt
 }
 
 private val failingGradeLabels = setOf(
-    "不合格", "未通过", "不通过", "缺考", "旷考", "取消考试资格", "违纪", "作弊", "违纪作弊",
+    "不及格", "不合格", "未通过", "不通过", "缺考", "旷考", "取消考试资格", "违纪", "作弊", "违纪作弊",
 )
 
 /** 优先使用总评。缺考可能只出现在成绩标识或备注中，缓考标识表示尚未参加该次考核。 */
@@ -43,20 +43,28 @@ internal fun List<CourseGrade>.courseGradeGroups(
         occurrences[base] = occurrence + 1
         GradeAttempt("$base:$occurrence", grade)
     }
-    return attempts.groupBy { it.grade.courseId.trim().ifBlank { "name:${it.grade.name}" } }
+    val groups = attempts.groupBy { it.grade.courseId.trim().ifBlank { "name:${it.grade.name}" } }
         .map { (id, records) ->
             CourseGradeGroup(id, records.sortedWith(compareBy<GradeAttempt> { it.grade.semester }
                 .thenBy {
-                    if (it.grade.examCategory.contains("补") || it.grade.examCategory.contains(
-                            "重"
-                        )
-                    ) 1 else 0
+                    when {
+                        "重" in it.grade.examCategory -> 2
+                        "补" in it.grade.examCategory -> 1
+                        else -> 0
+                    }
                 }))
         }
-        .filter { group ->
-            (semester == null || group.attempts.any { it.grade.semester.toString() == semester }) &&
-                    (!failedOnly || group.latest.isFailed) && group.attempts.map { it.grade }
-                .filterCourseGradesByKeyword(keyword).isNotEmpty()
-        }
         .sortedByDescending { it.latest.semester }
+    if (keyword.isBlank() && semester == null && !failedOnly) return groups
+    return groups.filterCourses(keyword, semester, failedOnly)
+}
+
+internal fun List<CourseGradeGroup>.filterCourses(
+    keyword: String,
+    semester: String?,
+    failedOnly: Boolean,
+): List<CourseGradeGroup> = filter { group ->
+    (semester == null || group.attempts.any { it.grade.semester.toString() == semester }) &&
+        (!failedOnly || group.latest.isFailed) &&
+        (keyword.isBlank() || group.attempts.map { it.grade }.filterCourseGradesByKeyword(keyword).isNotEmpty())
 }

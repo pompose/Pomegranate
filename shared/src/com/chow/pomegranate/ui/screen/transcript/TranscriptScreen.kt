@@ -50,6 +50,7 @@ import com.chow.pomegranate.score
 import com.chow.pomegranate.search_course_or_course_code
 import com.chow.pomegranate.search_exam_name
 import com.chow.pomegranate.service.academic.affairs.model.LevelGrade
+import com.chow.pomegranate.transcript_point_value
 import com.chow.pomegranate.transcript_switch_to_compact_layout
 import com.chow.pomegranate.transcript_switch_to_full_layout
 import com.chow.pomegranate.ui.component.*
@@ -70,6 +71,7 @@ fun EntryProviderScope<NavKey>.transcriptEntry() {
             sceneKey = "transcript",
             detailPlaceholder = { StudyDetailPlaceholder() })
     ) { TranscriptScreen() }
+    entry<TranscriptGpaRoute> { TranscriptGpaScreen(it) }
     transcriptDetailEntries()
 }
 
@@ -252,13 +254,18 @@ private fun TranscriptScreen(viewModel: TranscriptViewModel = koinViewModel()) {
 
                 is TranscriptUiState.Content -> {
                     val levelItems = current.level?.getOrNull()?.items.orEmpty()
+                    val allGroups = remember(courseItems) { courseItems.courseGradeGroups() }
+                    val cumulative = remember(allGroups) { allGroups.estimateGpa() }
+                    val termGpa = remember(allGroups, filters.semester) {
+                        filters.semester?.let { allGroups.estimateGpa(it) }
+                    }
                     val groups = remember(
-                        courseItems,
+                        allGroups,
                         filters.courseKeyword,
                         filters.semester,
                         filters.failedOnly
                     ) {
-                        courseItems.courseGradeGroups(
+                        allGroups.filterCourses(
                             filters.courseKeyword,
                             filters.semester,
                             filters.failedOnly
@@ -322,19 +329,30 @@ private fun TranscriptScreen(viewModel: TranscriptViewModel = koinViewModel()) {
                                     contentPadding = PaddingValues(
                                         start = 16.dp,
                                         end = 16.dp,
-                                        top = ToolbarContentSpacing,
-                                        bottom = 16.dp + padding.calculateBottomPadding()
+                                        top = if (courses) 0.dp else ToolbarContentSpacing,
+                                        bottom = padding.calculateBottomPadding() + if (courses) 4.dp else 16.dp,
                                     ),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    // 课程行自带下间距，让首行紧跟可点击的绩点摘要。
+                                    verticalArrangement = if (courses) Arrangement.Top else Arrangement.spacedBy(12.dp),
                                     gap = 12.dp
                                 ) {
-                                    if (page == 0) items(groups, key = { it.id }) { group ->
-                                        CourseGradesCard(
-                                            group = group,
-                                            compact = compactCourseGrades == true,
-                                            isSelected = group.attempts.last().id == selectedDetailId,
-                                        ) {
-                                            backStack.openTranscriptDetail(group.detailRoute())
+                                    if (courses) {
+                                        item(key = "transcript:gpa", span = { GridItemSpan(maxLineSpan) }) {
+                                            TranscriptGpaSummary(cumulative, termGpa) {
+                                                dismissDetail()
+                                                backStack.add(allGroups.gpaRoute(cumulative, filters.semester))
+                                            }
+                                        }
+                                        items(groups, key = { it.id }) { group ->
+                                            Box(Modifier.padding(bottom = 12.dp)) {
+                                                CourseGradesCard(
+                                                    group = group,
+                                                    compact = compactCourseGrades == true,
+                                                    isSelected = group.attempts.last().id == selectedDetailId,
+                                                ) {
+                                                    backStack.openTranscriptDetail(group.detailRoute(filters.semester))
+                                                }
+                                            }
                                         }
                                     } else itemsIndexed(
                                         levelGrades,
@@ -421,13 +439,22 @@ private fun CourseGradesCard(
                         }
                     }
                 }
-                Text(
-                    transcriptLabel(grade.score),
-                    Modifier.widthIn(max = 100.dp),
-                    style = typography.bodyLarge,
-                    color = scoreColor,
-                    textAlign = TextAlign.End,
-                )
+                Column(Modifier.widthIn(max = 100.dp), horizontalAlignment = Alignment.End) {
+                    Text(
+                        transcriptLabel(grade.score),
+                        style = typography.bodyLarge,
+                        color = scoreColor,
+                        textAlign = TextAlign.End,
+                    )
+                    grade.gradePoint?.let { points ->
+                        Text(
+                            stringResource(Res.string.transcript_point_value, points.formatGpa(singleCourse = true)),
+                            style = typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                            textAlign = TextAlign.End,
+                        )
+                    }
+                }
             }
         }
     }

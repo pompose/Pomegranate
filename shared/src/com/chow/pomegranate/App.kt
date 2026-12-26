@@ -220,6 +220,8 @@ import com.chow.pomegranate.ui.screen.settings.VersionHistoryRoute
 import com.chow.pomegranate.ui.screen.settings.WeekSettingRoute
 import com.chow.pomegranate.ui.screen.settings.settingsEntry
 import com.chow.pomegranate.ui.screen.transcript.TranscriptDetailRoute
+import com.chow.pomegranate.ui.screen.transcript.TranscriptGpaRoute
+import com.chow.pomegranate.ui.screen.transcript.TranscriptGpaRulesRoute
 import com.chow.pomegranate.ui.screen.transcript.TranscriptOverviewRoute
 import com.chow.pomegranate.ui.screen.transcript.TranscriptRoute
 import com.chow.pomegranate.ui.screen.transcript.transcriptEntry
@@ -319,6 +321,8 @@ internal val savedStateConfiguration = SavedStateConfiguration {
             subclass(CetNoteRoute::class)
             subclass(TranscriptRoute::class)
             subclass(TranscriptDetailRoute::class)
+            subclass(TranscriptGpaRoute::class)
+            subclass(TranscriptGpaRulesRoute::class)
             subclass(TranscriptOverviewRoute::class)
             subclass(CourseSelectionRoute::class)
             subclass(CourseOperationRoute::class)
@@ -446,7 +450,7 @@ fun App(
                     CourseSelectionRoute, is CourseRequestOrderRoute -> true
                     MainRoute, AcademicAlertRoute, ExamRoute, is ExamDetailRoute, is ExamOverlay, TranscriptRoute,
                     ElectricityRoute, MeterSubscriptionsRoute, is MeterSettingsRoute, is ElectricityOverlay,
-                    is TranscriptDetailRoute, is AdaptiveStudyDetailRoute,
+                    is TranscriptDetailRoute, is TranscriptGpaRoute, TranscriptGpaRulesRoute, is AdaptiveStudyDetailRoute,
                     AcademicProgramRoute, AcademicProgramSearchRoute, CampusCalendarRoute,
                     CourseTimetableRoute, EmptyRoomsRoute, is RoomOverlay, AcademicPlanRoute, AcademicProgressRoute, ExtracurricularRoute,
                     GraduationAuditRoute, ExemptionRoute, is ExemptionDeleteRoute,

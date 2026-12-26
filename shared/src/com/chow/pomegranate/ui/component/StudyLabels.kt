@@ -59,6 +59,7 @@ import com.chow.pomegranate.foundation_and_required_courses
 import com.chow.pomegranate.gender
 import com.chow.pomegranate.general_education_courses
 import com.chow.pomegranate.grade_breakdown
+import com.chow.pomegranate.grade_point
 import com.chow.pomegranate.hours
 import com.chow.pomegranate.in_person
 import com.chow.pomegranate.instructor
@@ -196,6 +197,7 @@ private val studyLabels = mapOf(
     "教室" to Res.string.classroom,
     "班级" to Res.string.class_group,
     "学时" to Res.string.hours,
+    "绩点" to Res.string.grade_point,
     "平时成绩" to Res.string.regular_score,
     "实验成绩" to Res.string.lab_score,
     "期末成绩" to Res.string.final_score,
