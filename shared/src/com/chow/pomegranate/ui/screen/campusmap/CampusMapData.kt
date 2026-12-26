@@ -4,8 +4,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.PathParser
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.service.foundation.Campus
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.jetbrains.compose.resources.ExperimentalResourceApi
@@ -47,6 +49,7 @@ internal data class CampusPlace(
     val hintTranslations: Map<String, String> = emptyMap(),
     val label: Boolean = false,
     val additionalGroups: Set<PlaceGroup> = emptySet(),
+    val reportedClosed: Boolean = false,
 ) {
     fun isInGroup(filter: PlaceGroup): Boolean =
         filter == PlaceGroup.All || group == filter || filter in additionalGroups
@@ -73,6 +76,10 @@ internal suspend fun loadCampusMaps(): Map<Campus, CampusMap> = campusMapsMutex.
     cachedCampusMaps ?: Json.decodeFromString<Map<Campus, CampusMap>>(
         Res.readBytes("files/campus-maps.json").decodeToString(),
     ).also { cachedCampusMaps = it }
+}
+
+internal suspend fun prepareCampusMaps(): Map<Campus, CampusMap> = withContext(Dispatchers.Default) {
+    loadCampusMaps().also { maps -> maps.values.forEach { it.layerPaths } }
 }
 
 private val classroomSuffix = Regex("^(?:教室)?([a-z]?[0-9][0-9a-z-]*)室?$")

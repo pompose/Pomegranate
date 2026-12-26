@@ -17,6 +17,7 @@ import com.chow.pomegranate.campus_map_category_bus
 import com.chow.pomegranate.campus_map_category_library
 import com.chow.pomegranate.campus_map_category_medical
 import com.chow.pomegranate.campus_map_category_shop
+import com.chow.pomegranate.campus_map_reported_closed
 import com.chow.pomegranate.i18n.LocalAppLanguage
 import org.jetbrains.compose.resources.stringResource
 
@@ -41,6 +42,12 @@ private val categoryResources = mapOf(
 @Composable
 internal fun campusMapCategoryText(category: String): String =
     categoryResources[category]?.let { stringResource(it) } ?: category
+
+@Composable
+internal fun CampusPlace.categoryWithStatus(): String {
+    val label = campusMapCategoryText(category)
+    return if (reportedClosed) "$label · ${stringResource(Res.string.campus_map_reported_closed)}" else label
+}
 
 @Composable
 internal fun CampusPlace.hintText(): String? = hintTranslations[LocalAppLanguage.current.tag] ?: hint

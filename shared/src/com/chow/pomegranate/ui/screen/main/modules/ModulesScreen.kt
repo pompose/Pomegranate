@@ -36,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -70,6 +71,7 @@ import com.chow.pomegranate.ui.component.LocalSnackbarHostState
 import com.chow.pomegranate.ui.component.scaleBetween
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.ui.screen.campusmap.CampusMapRoute
+import com.chow.pomegranate.ui.screen.campusmap.prepareCampusMaps
 import com.chow.pomegranate.ui.screen.career.CareerTalkRoute
 import com.chow.pomegranate.ui.screen.cet.CetRoute
 import com.chow.pomegranate.ui.screen.contact.ContactRoute
@@ -93,6 +95,7 @@ import com.chow.pomegranate.ui.screen.notice.NoticeRoute
 import com.chow.pomegranate.ui.screen.otp.OtpRoute
 import com.chow.pomegranate.ui.screen.transcript.TranscriptRoute
 import com.chow.pomegranate.ui.screen.websites.WebsitesRoute
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.stringResource
@@ -138,6 +141,15 @@ private val maxColumns = moduleSections.maxOf { it.size }
 
 @Composable
 fun ModulesScreen() {
+    LaunchedEffect(Unit) {
+        try {
+            prepareCampusMaps()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // 预加载失败时由地图页重新加载并提供重试。
+        }
+    }
     val preferences = koinInject<AppPreferenceRepository>()
     val snackbar = LocalSnackbarHostState.current
     val scope = rememberCoroutineScope()

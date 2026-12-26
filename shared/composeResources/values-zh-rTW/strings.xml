@@ -483,6 +483,7 @@
     <string name="campus_map_no_results">找不到該地點，可試試樓名或切換校區</string>
     <string name="campus_map_group_empty">目前分類暫無地點</string>
     <string name="campus_map_room">教室 %1$s</string>
+    <string name="campus_map_reported_closed">疑似關閉</string>
     <string name="campus_map_open_location">開啟位置</string>
     <string name="campus_map_open_vicinity">查看附近</string>
     <string name="campus_map_directory">查看地點（%1$d）</string>

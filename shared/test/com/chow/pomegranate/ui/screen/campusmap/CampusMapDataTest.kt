@@ -6,9 +6,48 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 
 class CampusMapDataTest {
+    @Test
+    fun closureNotesOnlyApplyToTheReportedGuangzhouLocations() = runTest {
+        val maps = loadCampusMaps()
+        val reported = maps.flatMap { (campus, map) ->
+            map.places.filter { it.reportedClosed }.map { campus to it.name }
+        }
+        assertEquals(setOf(Campus.Canton to "博雅轩餐厅", Campus.Canton to "全家便利店"), reported.toSet())
+        for (query in listOf("三饭", "全家")) {
+            assertTrue(maps.searchPlaces(query, Campus.Canton).single().place.reportedClosed)
+        }
+    }
+
+    @Test
+    fun formerCantonFirstCanteenResolvesToEmploymentServices() = runTest {
+        val maps = loadCampusMaps()
+        for (query in listOf("大学生就业服务中心", "就业中心", "一饭", "第一食堂", "原第一饭堂", "大学生就业服务中心（原第一饭堂）")) {
+            val result = maps.searchPlaces(query, Campus.Canton, PlaceGroup.Services, matchLocation = true)
+            assertEquals("大学生就业服务中心", result.uniqueLocation()?.place?.name, query)
+        }
+        assertEquals(emptyList(), maps.searchPlaces("一饭", Campus.Canton, PlaceGroup.Dining))
+        assertEquals("第一食堂", maps.searchPlaces("一饭", Campus.Foshan, PlaceGroup.Dining).single().place.name)
+    }
+
+    @Test
+    fun everyPlaceCanBeFoundAndCenteredOnItsCampus() = runTest {
+        val maps = loadCampusMaps()
+        for ((campus, map) in maps) {
+            val (left, top, right, bottom) = map.extent
+            assertEquals(map.places.size, map.places.distinctBy { it.id }.size)
+            assertTrue(map.places.any { it.id == map.initial })
+            for (place in map.places) {
+                val (x, y) = place.position
+                assertTrue(x in left..right && y in top..bottom, place.name)
+                assertEquals(place, maps.searchPlaces(place.name, campus).first().place, place.name)
+            }
+        }
+    }
+
     @Test
     fun deliverySymbolsDistinguishPickupPointsAndMatchAcrossCampuses() = runTest {
         val maps = loadCampusMaps()

@@ -526,6 +526,7 @@
     <string name="campus_map_no_results">没有找到该地点，可尝试楼名或切换校区</string>
     <string name="campus_map_group_empty">当前分类暂无地点</string>
     <string name="campus_map_room">教室 %1$s</string>
+    <string name="campus_map_reported_closed">疑似关闭</string>
     <string name="campus_map_open_location">打开位置</string>
     <string name="campus_map_open_vicinity">查看附近</string>
     <string name="campus_map_directory">查看地点（%1$d）</string>

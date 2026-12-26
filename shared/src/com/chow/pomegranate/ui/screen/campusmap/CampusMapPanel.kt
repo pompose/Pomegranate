@@ -134,7 +134,7 @@ private fun CampusMapPlaceDetails(place: CampusPlace?, route: CampusMapPanelRout
         } else {
             Text(place.name, style = MaterialTheme.typography.titleLarge)
             Text(
-                (listOf(campusMapCampusText(route.campus), campusMapCategoryText(place.category)) + place.aliases.take(2))
+                (listOf(campusMapCampusText(route.campus), place.categoryWithStatus()) + place.aliases.take(2))
                     .joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

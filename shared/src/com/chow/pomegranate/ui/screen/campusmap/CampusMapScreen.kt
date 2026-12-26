@@ -3,6 +3,7 @@ package com.chow.pomegranate.ui.screen.campusmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -53,7 +54,6 @@ import com.chow.pomegranate.data.local.PreferenceKeys
 import com.chow.pomegranate.repository.AppPreferenceRepository
 import com.chow.pomegranate.service.foundation.Campus
 import com.chow.pomegranate.ui.component.AnimatedLazyColumn
-import com.chow.pomegranate.ui.component.AnimatedLazyRow
 import com.chow.pomegranate.ui.component.BackIconButton
 import com.chow.pomegranate.ui.component.ErrorContent
 import com.chow.pomegranate.ui.component.LoadingContent
@@ -66,12 +66,13 @@ import com.chow.pomegranate.ui.component.ToolbarContentSpacing
 import com.chow.pomegranate.ui.navigation.BottomSheetSceneStrategy
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
+
+// 只在首次进页时分帧布局。切换校区、缩放或从详情返回时直接显示所有图层。
+internal enum class CampusMapStage { Header, Search, Base, Controls, Markers, Labels }
 
 @Serializable
 internal data class CampusMapRoute(
@@ -119,9 +120,7 @@ private fun CampusMapScreen(route: CampusMapRoute) {
     val result by produceState<Result<Pair<Map<Campus, CampusMap>, Campus>>?>(null, retry) {
         value = null
         value = try {
-            val maps = withContext(Dispatchers.Default) {
-                loadCampusMaps().also { maps -> maps.values.forEach { it.layerPaths } }
-            }
+            val maps = prepareCampusMaps()
             val preferred = preferences.get(PreferenceKeys.CAMPUS)?.toIntOrNull()?.let(Campus.entries::getOrNull)
             Result.success(maps to (preferred ?: Campus.Canton))
         } catch (cancelled: CancellationException) {
@@ -246,6 +245,12 @@ private fun CampusMapContent(
             }
         }
     }) { padding ->
+        val stage by produceState(CampusMapStage.Header) {
+            for (next in CampusMapStage.entries.drop(1)) {
+                withFrameNanos { value = next }
+            }
+        }
+        if (stage == CampusMapStage.Header) return@Scaffold
         val searchResults: (@Composable () -> Unit)? =
             if (showingMatches && query.isNotBlank()) {
                 {
@@ -278,7 +283,7 @@ private fun CampusMapContent(
                 )
             },
             filters = { wrap ->
-                CampusMapFilters(group, wrap) { option ->
+                if (stage >= CampusMapStage.Base) CampusMapFilters(group, wrap) { option ->
                     group = option
                     if (selected?.isInGroup(option) == false) {
                         selectedId = null
@@ -287,8 +292,9 @@ private fun CampusMapContent(
                 }
             },
             viewport = { viewportModifier ->
-                CampusMapViewport(
-                    map, places, selected, camera, group,
+                if (stage < CampusMapStage.Base) Spacer(viewportModifier)
+                else CampusMapViewport(
+                    map, places, selected, camera, group, stage,
                     onSelect = { place ->
                         focusManager.clearFocus()
                         if (place.id == selectedId) {
@@ -306,10 +312,10 @@ private fun CampusMapContent(
                 )
             },
             summary = { stacked ->
-                CampusMapSummary(
+                if (stage >= CampusMapStage.Base) CampusMapSummary(
                     title = selected?.name ?: campusMapCampusText(campus),
                     subtitle = room?.let { stringResource(Res.string.campus_map_room, it) }
-                        ?: selected?.let { campusMapCategoryText(it.category) },
+                        ?: selected?.categoryWithStatus(),
                     count = places.size,
                     stacked = stacked,
                     onDetails = selected?.let { place ->
@@ -406,7 +412,7 @@ private fun CampusMapFilters(group: PlaceGroup, wrap: Boolean, onSelect: (PlaceG
             PlaceGroup.entries.forEach { chip(it) }
         }
     } else {
-        AnimatedLazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(PlaceGroup.entries, key = PlaceGroup::name) { chip(it) }
         }
     }
@@ -520,7 +526,7 @@ internal fun CampusPlaceRow(
     ListItem(
         content = { Text(place.name) },
         supportingContent = {
-            Text(listOfNotNull(campus?.let { campusMapCampusText(it) }, campusMapCategoryText(place.category), place.aliases.firstOrNull())
+            Text(listOfNotNull(campus?.let { campusMapCampusText(it) }, place.categoryWithStatus(), place.aliases.firstOrNull())
                 .joinToString(" · "))
         },
         leadingContent = {

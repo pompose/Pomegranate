@@ -483,6 +483,7 @@
     <string name="campus_map_no_results">No matching places. Try a building name or switch campuses.</string>
     <string name="campus_map_group_empty">No places in this category</string>
     <string name="campus_map_room">Room %1$s</string>
+    <string name="campus_map_reported_closed">Reported closed</string>
     <string name="campus_map_open_location">Open location</string>
     <string name="campus_map_open_vicinity">View nearby</string>
     <string name="campus_map_directory">Browse places (%1$d)</string>
