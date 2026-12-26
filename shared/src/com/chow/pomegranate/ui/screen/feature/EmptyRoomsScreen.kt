@@ -19,6 +19,8 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.twotone.DoorFront
+import androidx.compose.material.icons.twotone.SearchOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
@@ -47,7 +49,9 @@ import com.chow.pomegranate.ui.component.AnimatedLazyRow
 import com.chow.pomegranate.ui.component.BackIconButton
 import com.chow.pomegranate.ui.component.BackToTopButton
 import com.chow.pomegranate.ui.component.CachedAcademicTimestamp
+import com.chow.pomegranate.ui.component.EmptyContent
 import com.chow.pomegranate.ui.component.ExpressiveActionCard
+import com.chow.pomegranate.ui.component.FileImportButton
 import com.chow.pomegranate.ui.component.rememberSchoolFilePicker
 import com.chow.pomegranate.ui.component.PomTopAppBar
 import com.chow.pomegranate.ui.component.classroomText
@@ -206,33 +210,15 @@ internal fun RoomBrowser(
                     state.failed -> Res.string.load_failed
                     else -> Res.string.rooms_unavailable
                 }
-                Column(
-                    modifier = (if (hasData) Modifier else Modifier.fillMaxSize().verticalScroll(rememberScrollState()))
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = if (hasData) Alignment.Start else Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        stringResource(message), style = MaterialTheme.typography.bodyMedium,
-                        textAlign = if (hasData) TextAlign.Start else TextAlign.Center,
-                    )
-                    FlowRow(horizontalArrangement = if (hasData) Arrangement.Start else Arrangement.Center) {
-                        if (state.loginRequired) {
-                            TextButton(onClick = { stack.add(LoginRoute) }) { Text(stringResource(Res.string.login)) }
-                        }
-                        if (state.failed) {
-                            TextButton(onClick = refresh) { Text(stringResource(Res.string.retry)) }
-                        }
-                        if (!hasData) {
-                            TextButton(enabled = !state.loading && !state.importing, onClick = importTimetable) {
-                                Text(stringResource(Res.string.school_import))
-                            }
-                        } else {
-                            TextButton(onClick = { stack.add(CourseTimetableRoute) }) {
-                                Text(stringResource(Res.string.course_timetable))
-                            }
-                        }
+                val recoveryActions: @Composable () -> Unit = {
+                    if (state.loginRequired) {
+                        TextButton(onClick = { stack.add(LoginRoute) }) { Text(stringResource(Res.string.login)) }
                     }
+                    if (state.failed) {
+                        TextButton(onClick = refresh) { Text(stringResource(Res.string.retry)) }
+                    }
+                }
+                val importError: @Composable () -> Unit = {
                     state.importError?.let { error ->
                         val reason = when (error) {
                             RoomImportError.InvalidFile -> Res.string.school_import_failed
@@ -243,6 +229,31 @@ internal fun RoomBrowser(
                             stringResource(reason), color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
                         )
+                    }
+                }
+                if (hasData) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Text(stringResource(message), style = MaterialTheme.typography.bodyMedium)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            recoveryActions()
+                            TextButton(onClick = { stack.add(CourseTimetableRoute) }) {
+                                Text(stringResource(Res.string.course_timetable))
+                            }
+                        }
+                        importError()
+                    }
+                } else {
+                    EmptyContent(
+                        message = stringResource(message),
+                    ) {
+                        FileImportButton(
+                            label = stringResource(Res.string.school_import),
+                            enabled = !state.loading,
+                            onClick = importTimetable,
+                            busy = state.importing,
+                        )
+                        recoveryActions()
+                        importError()
                     }
                 }
             }
@@ -386,12 +397,11 @@ private fun RoomResults(
             allDayOnly && rooms.isNotEmpty() -> Res.string.rooms_no_all_day
             else -> Res.string.rooms_none
         }
-        Box(
-            modifier = Modifier.fillMaxSize().padding(bottom = bottomInset).verticalScroll(rememberScrollState()).padding(16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(stringResource(message), textAlign = TextAlign.Center)
-        }
+        EmptyContent(
+            contentPadding = PaddingValues(bottom = bottomInset),
+            message = stringResource(message),
+            icon = if (week == 0) Icons.TwoTone.DoorFront else Icons.TwoTone.SearchOff,
+        )
         return
     }
     val colors = MaterialTheme.colorScheme

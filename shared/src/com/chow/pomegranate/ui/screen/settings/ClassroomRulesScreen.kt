@@ -41,7 +41,6 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.add_replacement_rule
-import com.chow.pomegranate.add_rule
 import com.chow.pomegranate.built_in_rules
 import com.chow.pomegranate.cancel
 import com.chow.pomegranate.classroom
@@ -55,7 +54,6 @@ import com.chow.pomegranate.edit_replacement_rule
 import com.chow.pomegranate.edit_rule
 import com.chow.pomegranate.enabled_rule_count
 import com.chow.pomegranate.name_replacements
-import com.chow.pomegranate.no_custom_rules
 import com.chow.pomegranate.original_classroom_example
 import com.chow.pomegranate.original_course_example
 import com.chow.pomegranate.original_text
@@ -167,7 +165,6 @@ internal fun ClassroomRulesScreen(viewModel: ClassroomRulesViewModel = koinViewM
     val layoutDirection = LocalLayoutDirection.current
     val snackbar = LocalSnackbarHostState.current
     LaunchedEffect(viewModel) { viewModel.messages.collect { snackbar.showSnackbar(it) } }
-    val add = { stack.add(ClassroomRuleEditorRoute(target = target)); Unit }
     var isSelecting by rememberSaveable { mutableStateOf(false) }
     var selectedIds by rememberSaveable(
         stateSaver = listSaver<Set<String>, String>(
@@ -240,7 +237,7 @@ internal fun ClassroomRulesScreen(viewModel: ClassroomRulesViewModel = koinViewM
                             stringResource(Res.string.select_multiple_rules)
                         )
                     }
-                    IconButton(onClick = add) {
+                    IconButton(onClick = { stack.add(ClassroomRuleEditorRoute(target = target)) }) {
                         Icon(
                             Icons.Rounded.Add,
                             stringResource(Res.string.add_replacement_rule)
@@ -311,23 +308,6 @@ internal fun ClassroomRulesScreen(viewModel: ClassroomRulesViewModel = koinViewM
                                 { viewModel.builtinEnabled(target, it) },
                                 enabled = !busy && !isSelecting
                             )
-                        }
-                    }
-                }
-                if (customRules.isEmpty()) item {
-                    Column(
-                        Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Text(
-                            stringResource(Res.string.no_custom_rules),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        FilledTonalButton(onClick = add) {
-                            Icon(Icons.Rounded.Add, null); Spacer(
-                            Modifier.width(8.dp)
-                        ); Text(stringResource(Res.string.add_rule))
                         }
                     }
                 }

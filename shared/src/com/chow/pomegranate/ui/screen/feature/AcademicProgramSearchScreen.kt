@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.twotone.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -162,7 +163,14 @@ internal fun AcademicProgramSearchPage(
                     AcademicProgramUiState.Loading -> LoadingContent(contentPadding = readerPadding)
                     AcademicProgramUiState.NotLoggedIn -> NotLoggedInContent(onLogin = onLogin, contentPadding = readerPadding)
                     null -> EmptyContent(
-                        message = stringResource(Res.string.academic_program_choose_filters),
+                        message = stringResource(when {
+                            filters.options.grades.isEmpty() || filters.options.colleges.isEmpty() ->
+                                Res.string.academic_program_no_options
+                            filters.grade != null && filters.college != null && filters.majors.isEmpty() &&
+                                !filters.loadingMajors && filters.majorsError == null -> Res.string.academic_program_no_majors
+                            else -> Res.string.academic_program_choose_filters
+                        }),
+                        icon = Icons.TwoTone.Tune,
                         contentPadding = readerPadding,
                     )
                 }
@@ -242,22 +250,14 @@ private fun AcademicProgramFilterBar(
                     Text(stringResource(Res.string.academic_program_query))
                 }
             }
-            when {
-                filters.majorsError != null -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        academicProgramErrorMessage(filters.majorsError),
-                        Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    TextButton(onClick = onRetryMajors) { Text(stringResource(Res.string.retry)) }
-                }
-
-                options.grades.isEmpty() || options.colleges.isEmpty() ->
-                    Text(stringResource(Res.string.academic_program_no_options), style = MaterialTheme.typography.bodySmall)
-
-                filters.grade != null && filters.college != null && filters.majors.isEmpty() && !filters.loadingMajors ->
-                    Text(stringResource(Res.string.academic_program_no_majors), style = MaterialTheme.typography.bodySmall)
+            if (filters.majorsError != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    academicProgramErrorMessage(filters.majorsError),
+                    Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                TextButton(onClick = onRetryMajors) { Text(stringResource(Res.string.retry)) }
             }
         }
     }

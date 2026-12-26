@@ -20,6 +20,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.twotone.FavoriteBorder
+import androidx.compose.material.icons.twotone.Inbox
+import androidx.compose.material.icons.twotone.SearchOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -246,6 +249,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
     val selectedSearch = remember(selectedQuery) { CourseKeyword(selectedQuery) }
     val activeFilter = if (isSelecting) work.selectionFilter(favoriteFilter) else favoriteFilter
     val visibleFavorites = filterResults.getValue(activeFilter)
+    val favoritesFiltered = favoriteQuery.isNotBlank() || activeFilter != FavoriteFilter.All
     val showHistory = !isSelecting && activeFilter == FavoriteFilter.All && work.archived.isNotEmpty()
     val batchDrop = if (tab == CourseSelectionTab.Selected) true else activeFilter.drop
         ?: visibleFavorites.mapNotNull { it.record.detail.action?.drop }.distinct().singleOrNull()
@@ -787,15 +791,12 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                     else if (tab == CourseSelectionTab.Select && records.isEmpty() &&
                                         (pageValue.needsFilters || pageValue.hasMore)
                                     ) {
-                                        Column(
-                                            Modifier.align(Alignment.Center).padding(16.dp).verticalScroll(rememberScrollState()),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        EmptyContent(
+                                            contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
+                                            message = stringResource(
+                                                if (pageValue.needsFilters) Res.string.course_filters_required else Res.string.no_course_matches_yet
+                                            ),
                                         ) {
-                                            Text(
-                                                stringResource(if (pageValue.needsFilters) Res.string.course_filters_required else Res.string.no_course_matches_yet),
-                                                textAlign = TextAlign.Center,
-                                            )
                                             if (pageValue.needsFilters) FilledTonalButton(onClick = {
                                                 backStack.add(CourseFiltersRoute(pageValue.category, pageValue.filters, work.preferenceMode))
                                             }) { Text(stringResource(Res.string.filter_courses)) }
@@ -807,19 +808,29 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                             }
                                         }
                                     }
-                                    else if (records.isEmpty() && !(tab == CourseSelectionTab.Favorites && (showHistory || scrollControls))) EmptyContent(
-                                        message = when {
-                                            tab == CourseSelectionTab.Selected -> if (selectedQuery.isBlank()) stringResource(
-                                                Res.string.no_registered_courses
-                                            ) else stringResource(Res.string.no_matching_registered_courses)
-
-                                            tab == CourseSelectionTab.Favorites -> if (favoriteQuery.isBlank() && activeFilter == FavoriteFilter.All) stringResource(
-                                                Res.string.no_favorite_courses
-                                            ) else stringResource(Res.string.no_matching_favorite_courses)
-
-                                            else -> stringResource(Res.string.no_matching_courses)
+                                    else if (records.isEmpty() && !(tab == CourseSelectionTab.Favorites && (showHistory || scrollControls))) {
+                                        val selected = tab == CourseSelectionTab.Selected
+                                        val favorites = tab == CourseSelectionTab.Favorites
+                                        val filtered = when {
+                                            selected -> selectedQuery.isNotBlank()
+                                            favorites -> favoritesFiltered
+                                            else -> true
                                         }
-                                    )
+                                        val label = when {
+                                            selected -> if (filtered) Res.string.no_matching_registered_courses else Res.string.no_registered_courses
+                                            favorites -> if (filtered) Res.string.no_matching_favorite_courses else Res.string.no_favorite_courses
+                                            else -> Res.string.no_matching_courses
+                                        }
+                                        EmptyContent(
+                                            message = stringResource(label),
+                                            icon = when {
+                                                filtered -> Icons.TwoTone.SearchOff
+                                                favorites -> Icons.TwoTone.FavoriteBorder
+                                                else -> Icons.TwoTone.Inbox
+                                            },
+                                            contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
+                                        )
+                                    }
                                     else AnimatedStaggeredCardGrid(
                                         minWidth = minCardWidth,
                                         modifier = Modifier.widthIn(max = 1100.dp).fillMaxSize(),
@@ -843,10 +854,12 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                                 favoriteControls()
                                             }
                                             if (records.isEmpty() && !showHistory) item(span = StaggeredGridItemSpan.FullLine) {
-                                                Text(stringResource(
-                                                    if (favoriteQuery.isBlank() && activeFilter == FavoriteFilter.All)
-                                                        Res.string.no_favorite_courses else Res.string.no_matching_favorite_courses
-                                                ))
+                                                EmptyMessage(
+                                                    message = stringResource(
+                                                        if (favoritesFiltered) Res.string.no_matching_favorite_courses else Res.string.no_favorite_courses
+                                                    ),
+                                                    icon = if (favoritesFiltered) Icons.TwoTone.SearchOff else Icons.TwoTone.FavoriteBorder,
+                                                )
                                             }
                                         }
                                         if (!selectedCourses.isNullOrEmpty() && (work.expired || selectedCourses.all { it.id.isBlank() })) {

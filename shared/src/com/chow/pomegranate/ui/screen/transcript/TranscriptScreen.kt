@@ -15,6 +15,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.twotone.School
+import androidx.compose.material.icons.twotone.SearchOff
 import androidx.compose.material3.*
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
@@ -36,6 +38,8 @@ import com.chow.pomegranate.course_overview
 import com.chow.pomegranate.course_transcript
 import com.chow.pomegranate.credit_count
 import com.chow.pomegranate.level_transcript
+import com.chow.pomegranate.no_course_transcript
+import com.chow.pomegranate.no_level_transcript
 import com.chow.pomegranate.no_matching_course_grades
 import com.chow.pomegranate.no_matching_exam_results
 import com.chow.pomegranate.not_passed
@@ -297,12 +301,21 @@ private fun TranscriptScreen(viewModel: TranscriptViewModel = koinViewModel()) {
                         }
                         Column(Modifier.fillMaxSize()) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                                if (if (page == 0) groups.isEmpty() else levelGrades.isEmpty()) EmptyContent(
-                                    message = if (page == 0) stringResource(Res.string.no_matching_course_grades) else stringResource(
-                                        Res.string.no_matching_exam_results
+                                val courses = tab == TranscriptTab.Course
+                                val empty = if (courses) groups.isEmpty() else levelGrades.isEmpty()
+                                if (empty) {
+                                    val filtered = if (courses) courseItems.isNotEmpty() else levelItems.isNotEmpty()
+                                    EmptyContent(
+                                        icon = if (filtered) Icons.TwoTone.SearchOff else Icons.TwoTone.School,
+                                        message = stringResource(when {
+                                            courses && filtered -> Res.string.no_matching_course_grades
+                                            courses -> Res.string.no_course_transcript
+                                            filtered -> Res.string.no_matching_exam_results
+                                            else -> Res.string.no_level_transcript
+                                        }),
+                                        contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
                                     )
-                                )
-                                else AnimatedCardGrid(
+                                } else AnimatedCardGrid(
                                     minWidth = 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f),
                                     modifier = Modifier.widthIn(max = 1100.dp).fillMaxSize(),
                                     state = if (page == 0) courseGrid else levelGrid,

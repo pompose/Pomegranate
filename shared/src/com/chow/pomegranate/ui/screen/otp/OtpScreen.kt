@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.twotone.Delete
 import androidx.compose.material.icons.twotone.Edit
+import androidx.compose.material.icons.twotone.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -103,6 +104,7 @@ import com.chow.pomegranate.i18n.text
 import com.chow.pomegranate.no_otp_accounts
 import com.chow.pomegranate.otp
 import com.chow.pomegranate.otp_account_actions
+import com.chow.pomegranate.otp_add_hint
 import com.chow.pomegranate.otp_code_copied
 import com.chow.pomegranate.otp_confirm_delete_all
 import com.chow.pomegranate.otp_confirm_delete_selected
@@ -131,6 +133,7 @@ import com.chow.pomegranate.tool.qr.QrScannerScreen
 import com.chow.pomegranate.ui.component.AnimatedCardGrid
 import com.chow.pomegranate.ui.component.BackIconButton
 import com.chow.pomegranate.ui.component.BackToTopButton
+import com.chow.pomegranate.ui.component.EmptyContent
 import com.chow.pomegranate.ui.component.LocalAppCoroutineScope
 import com.chow.pomegranate.ui.component.LocalSnackbarHostState
 import com.chow.pomegranate.ui.component.PomTopAppBar
@@ -527,10 +530,12 @@ private fun OtpAccountGrid(
 ) {
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     if (accounts.isEmpty()) {
-        com.chow.pomegranate.ui.component.EmptyContent(
-            modifier,
-            contentPadding,
-            stringResource(Res.string.no_otp_accounts)
+        EmptyContent(
+            modifier = modifier,
+            contentPadding = contentPadding,
+            message = stringResource(Res.string.no_otp_accounts),
+            icon = Icons.TwoTone.Security,
+            description = stringResource(Res.string.otp_add_hint),
         )
         return
     }

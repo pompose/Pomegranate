@@ -2,6 +2,8 @@ package com.chow.pomegranate.ui.screen.feature
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.twotone.Description
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,8 +29,11 @@ internal fun StudyDetailScreen(
     }
     val backStack = LocalBackStack.current
     val state by viewModel.state.collectAsState()
-    val sections =
-        if (route.teacherId == null && route.eventId == null) route.sections else state.takeIf { it.route == route }?.sections
+    val sections = remember(route, state) {
+        val source = if (route.teacherId == null && route.eventId == null) route.sections
+        else state.takeIf { it.route == route }?.sections
+        source?.filter { it.fields.isNotEmpty() }
+    }
     val error = state.takeIf { it.route == route }?.error
     LaunchedEffect(route) { viewModel.load(route) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -62,6 +67,7 @@ internal fun StudyDetailScreen(
                 sections == null -> LoadingContent(contentPadding = padding)
                 sections.isEmpty() -> EmptyContent(
                     contentPadding = padding,
+                    icon = Icons.TwoTone.Description,
                     message = stringResource(Res.string.no_details_available)
                 )
 
@@ -83,7 +89,7 @@ internal fun StudyDetailScreen(
                             )
                         }
                     }
-                    items(sections.filter { it.fields.isNotEmpty() }) { StudySectionContent(it) }
+                    items(sections) { StudySectionContent(it) }
                 }
             }
         }

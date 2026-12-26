@@ -10,7 +10,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -24,10 +23,8 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -425,39 +422,12 @@ private fun AccountScreen(viewModel: AccountViewModel = koinViewModel()) {
 
 @Composable
 private fun SignedOutContent(bottomInset: Dp, onLogin: () -> Unit) {
-    Column(
-        modifier = Modifier.widthIn(max = 420.dp).fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = bottomInset).padding(horizontal = 24.dp, vertical = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    EmptyContent(
+        contentPadding = PaddingValues(bottom = bottomInset),
+        message = stringResource(Res.string.account_signed_out),
+        description = stringResource(Res.string.account_sign_in_hint),
     ) {
-        Image(
-            painter = painterResource(Res.drawable.ic_logo),
-            contentDescription = null,
-            modifier = Modifier.size(96.dp),
-        )
-        Spacer(Modifier.height(16.dp))
-        Text(
-            stringResource(Res.string.account_signed_out),
-            style = MaterialTheme.typography.headlineSmall,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.semantics { heading() },
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            stringResource(Res.string.account_sign_in_hint),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(24.dp))
-        Button(
-            onClick = onLogin,
-            modifier = Modifier.widthIn(max = 280.dp).fillMaxWidth().heightIn(min = 50.dp),
-        ) {
-            Text(stringResource(Res.string.login))
-        }
+        Button(onClick = onLogin) { Text(stringResource(Res.string.login)) }
     }
 }
 

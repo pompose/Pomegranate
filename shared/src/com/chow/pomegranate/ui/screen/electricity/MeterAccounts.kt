@@ -26,6 +26,7 @@ import com.chow.pomegranate.meter_account_in_use
 import com.chow.pomegranate.meter_account_invalid
 import com.chow.pomegranate.meter_account_remove
 import com.chow.pomegranate.meter_accounts
+import com.chow.pomegranate.meter_accounts_empty
 import com.chow.pomegranate.meter_advanced
 import com.chow.pomegranate.meter_host
 import com.chow.pomegranate.meter_pick_account
@@ -64,6 +65,9 @@ internal fun MeterAccountsSheet(route: MeterAccountsRoute, model: MeterSettingsV
                 )
             }
             model.feedback?.let { item("error") { Text(stringResource(it), color = MaterialTheme.colorScheme.error) } }
+            if (config.accounts.isEmpty()) item("empty") {
+                EmptyMessage(stringResource(Res.string.meter_accounts_empty), icon = null)
+            }
             items(config.accounts, key = { it.id }) { account ->
                 val active = account.id == settings?.accountId
                 val rooms = config.roomsUsing(account.id)

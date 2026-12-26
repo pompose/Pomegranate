@@ -40,7 +40,7 @@
     <string name="career_talks_on_campus">校內宣講會</string>
     <string name="career_talks_off_campus">校外宣講會</string>
     <string name="career_talk_search">搜尋宣講會或單位</string>
-    <string name="career_talks_empty">暫無符合條件的宣講會</string>
+    <string name="career_talks_empty">沒有符合條件的宣講會</string>
     <string name="career_talk_cancelled">已取消</string>
     <string name="career_talk_details">宣講會詳情</string>
     <string name="career_talk_brochure">招聘簡章</string>
@@ -62,8 +62,9 @@
     <string name="search_more">繼續查詢更多匹配結果</string>
     <string name="load_more_results">載入更多結果</string>
     <string name="pull_up_to_load_more">繼續上拉載入更多</string>
-    <string name="notice_not_found">沒有匹配「%1$s」的通知</string>
-    <string name="notice_not_found_in_range">該時間範圍內沒有通知</string>
+    <string name="notice_not_found">找不到相符的通知</string>
+    <string name="no_notices">暫無通知</string>
+    <string name="notice_not_found_in_range">這段時間沒有通知</string>
     <string name="useful_websites">常用網站</string>
     <string name="link_copied">連結已複製。</string>
     <string name="exam_add">新增考試</string>
@@ -160,7 +161,7 @@
     <string name="logo">應用圖示</string>
     <string name="dev_by_chow">由 Chanwing Chow 開發</string>
     <string name="login">登入</string>
-    <string name="login_required">請先登入後再檢視</string>
+    <string name="login_required">登入後即可檢視</string>
     <string name="logging_in">登入中</string>
     <string name="username">學號</string>
     <string name="password">密碼</string>
@@ -200,7 +201,8 @@
     <string name="delete">刪除</string>
     <string name="save">儲存</string>
     <string name="cancel">取消</string>
-    <string name="no_otp_accounts">暫無 OTP 帳戶，點選右下角按鈕新增</string>
+    <string name="no_otp_accounts">暫無 OTP 帳戶</string>
+    <string name="otp_add_hint">點選「＋」新增帳戶</string>
     <string name="otp_issuer">服務名稱</string>
     <string name="otp_account">帳戶名稱</string>
     <string name="otp_code">動態驗證碼</string>
@@ -309,13 +311,13 @@
     <string name="open_link_failed">無法開啟連結，請檢查是否已安裝瀏覽器或相關應用。</string>
 
     <string name="library_search_hint">搜尋館藏</string>
-    <string name="library_search_intro">輸入書名、作者或 ISBN，查看館藏位置和可借狀態。</string>
+    <string name="library_search_intro">輸入書名、作者或 ISBN</string>
     <string name="library_keyword">關鍵字</string>
     <string name="library_title">書名</string>
     <string name="library_author">作者</string>
     <string name="library_isbn">ISBN</string>
     <string name="library_available_count">%1$d 冊可借</string>
-    <string name="library_no_results">找不到相符的館藏。</string>
+    <string name="library_no_results">找不到相關館藏</string>
     <string name="library_load_more">載入更多</string>
     <string name="library_detail">書目詳情</string>
     <string name="library_holdings">紙本館藏</string>
@@ -406,7 +408,7 @@
     <string name="academic_program_college">院系</string>
     <string name="academic_program_major">專業</string>
     <string name="academic_program_choose_option">請選擇</string>
-    <string name="academic_program_choose_filters">選好年級、院系和專業後查詢培養方案</string>
+    <string name="academic_program_choose_filters">請選擇年級、院系和專業</string>
     <string name="academic_program_majors_loading">正在載入專業</string>
     <string name="academic_program_query">查詢</string>
     <string name="academic_program_edit_filters">修改篩選</string>
@@ -416,7 +418,7 @@
     <string name="academic_program_restore_table">恢復原寬</string>
     <string name="academic_data">學業資料</string>
     <string name="academic_record_count">共 %1$d 條記錄，點按卡片檢視完整資訊。</string>
-    <string name="no_academic_data">暫無可展示的資料</string>
+    <string name="no_academic_data">暫無資料</string>
     <string name="view_details">檢視詳情</string>
     <string name="search">搜尋</string>
     <string name="confirm">確認</string>
@@ -448,7 +450,7 @@
     <string name="course_instructor_hint">搜尋教師姓名</string>
     <string name="quick_course_search">教務搜尋 · 課程名或簡稱</string>
     <string name="local_course_campus">校區（本機篩選）</string>
-    <string name="course_filters_required">輸入課程名直接查詢，或先設定課程名、教師等篩選條件</string>
+    <string name="course_filters_required">輸入課程名稱或設定篩選條件</string>
     <string name="no_course_matches_yet">暫未找到符合的課程</string>
     <string name="course_search_progress">已搜尋 %1$d / %2$d 門課程</string>
     <string name="course_search_count">已搜尋 %1$d 門課程</string>
@@ -479,6 +481,7 @@
     <string name="campus_map_show">在地圖中查看</string>
     <string name="campus_map_search">搜尋樓棟、教室或快遞點</string>
     <string name="campus_map_no_results">找不到該地點，可試試樓名或切換校區</string>
+    <string name="campus_map_group_empty">目前分類暫無地點</string>
     <string name="campus_map_room">教室 %1$s</string>
     <string name="campus_map_open_location">開啟位置</string>
     <string name="campus_map_open_vicinity">查看附近</string>
@@ -517,7 +520,7 @@
     <string name="academic_cache_timestamp">本機記錄 · 上次同步 %1$s</string>
     <string name="campus_card">宿舍水電</string>
     <string name="campus_card_connect">連接校園一卡通</string>
-    <string name="campus_card_connect_required">連接校園一卡通後即可查詢宿舍水電餘額。</string>
+    <string name="campus_card_connect_required">連接後可查宿舍水電餘額</string>
     <string name="campus_card_electricity">電量</string>
     <string name="campus_card_water">自來水</string>
     <string name="campus_card_dorm">宿舍</string>
@@ -562,10 +565,9 @@
     <string name="academic_alert_refresh_failed">重新整理失敗，已保留當前預警</string>
     <string name="academic_alert_yellow">黃色預警</string>
     <string name="academic_and_second_classroom">教務系統 · 第二課堂</string>
-    <string name="academic_calendar_unavailable">暫時無法讀取教學週曆，請重新整理重試。</string>
+    <string name="academic_calendar_unavailable">週曆載入失敗，請重新整理再試</string>
     <string name="actual_value">實際值：%1$s</string>
     <string name="add_replacement_rule">新增替換規則</string>
-    <string name="add_rule">新增規則</string>
     <string name="administrator">管理員</string>
     <string name="all_alert_levels">全部等級</string>
     <string name="all_alerts_shown">已顯示全部 %1$s 條預警</string>
@@ -631,6 +633,7 @@
     <string name="classroom_example">例如：實驗樓 A301</string>
     <string name="classroom_short_names">教室簡稱</string>
     <string name="clear_basket">清空清單</string>
+    <string name="course_basket_empty">清單中暫無課程</string>
     <string name="clear_expired_count">清理已過期（%1$s）</string>
     <string name="clear_expired_failed">清理失敗，請重試。</string>
     <string name="clear_search">清除搜尋</string>
@@ -895,7 +898,6 @@
     <string name="no_course_overview">暫無課程概覽</string>
     <string name="no_courses_today">這一天沒有課程</string>
     <string name="no_credit_quota">暫無學分配額資訊</string>
-    <string name="no_custom_rules">暫無自定義規則</string>
     <string name="no_degree_plan">暫無培養方案</string>
     <string name="no_details_available">暫無詳細資料</string>
     <string name="no_dropped_courses">暫無退課記錄</string>
@@ -928,7 +930,7 @@
     <string name="no_minor_graduation_audits">暫無輔修畢業稽核記錄</string>
     <string name="no_notes">暫無備註</string>
     <string name="no_offline_timetables">暫無本地課表</string>
-    <string name="no_public_releases">暫無公開發布的版本。</string>
+    <string name="no_public_releases">暫無公開版本</string>
     <string name="no_records">暫無記錄</string>
     <string name="no_registered_course_schedule">暫無已選課程安排</string>
     <string name="no_registered_courses">還沒有已選課程</string>
@@ -958,7 +960,7 @@
     <string name="school_import_preview">匯入 %1$s 學期的 %2$d 次排課？這會取代本機同學期的全校課表。</string>
     <string name="school_import_failed">匯入失敗，請選擇本應用程式匯出的全校課表 JSON 檔案（最大 16 MB）。</string>
     <string name="school_export_failed">匯出失敗，請檢查儲存位置和可用空間。</string>
-    <string name="school_offline_hint">本機沒有該學期的全校課表。可匯入課表檔案，或登入後從教務系統取得。</string>
+    <string name="school_offline_hint">可匯入課表檔案，或登入取得</string>
     <string name="offline_timetables">本地課表資料</string>
     <string name="online">線上</string>
     <string name="only_conflict_free_courses">只看不衝突</string>
@@ -967,7 +969,7 @@
     <string name="open_notice_pdf">開啟通知 PDF</string>
     <string name="open_paused_update">開啟已暫停的更新下載</string>
     <string name="open_portable_package">開啟免安裝包</string>
-    <string name="open_report_from_account">請從當前帳號的畢業稽核記錄開啟報告</string>
+    <string name="open_report_from_account">請從目前帳號的畢業稽核紀錄開啟</string>
     <string name="open_update_progress">開啟更新下載進度</string>
     <string name="operated_by">操作者</string>
     <string name="optional_student_id_password">預設學號，可留空</string>
@@ -1317,6 +1319,7 @@
     <string name="meter_threshold">提醒閾值</string>
     <string name="meter_account">寄件帳號</string>
     <string name="meter_accounts">管理寄件帳號</string>
+    <string name="meter_accounts_empty">暫無寄件帳號</string>
     <string name="meter_pick_account">選擇寄件帳號</string>
     <string name="meter_account_add">新增寄件帳號</string>
     <string name="meter_account_edit">編輯寄件帳號</string>
@@ -1419,7 +1422,7 @@
     <string name="rooms_count_one">%1$d 間</string>
     <string name="rooms_all_day">全天</string>
     <string name="rooms_free_all_day">全天無課</string>
-    <string name="rooms_no_all_day">沒有全天無課的教室。</string>
+    <string name="rooms_no_all_day">暫無全天空閒的教室</string>
     <string name="rooms_evening">晚上</string>
     <string name="rooms_estimate">按課表推算</string>
     <string name="rooms_guide">按全校課表推算，僅列可辨識的教學樓教室。臨時借用、考試及開放情況請以現場為準。</string>
@@ -1429,12 +1432,12 @@
     <string name="rooms_free">無課至 %1$s</string>
     <string name="rooms_only">只看無課教室</string>
     <string name="rooms_count">%1$d 間</string>
-    <string name="rooms_none">沒有符合條件的教室。</string>
+    <string name="rooms_none">沒有符合條件的教室</string>
     <string name="rooms_unknown">待確認</string>
     <string name="rooms_busy">有課</string>
     <string name="rooms_vacant">無課</string>
     <string name="rooms_week">請選擇教學週</string>
-    <string name="rooms_login">登入取得全校課表，或匯入本學期的課表檔案。</string>
+    <string name="rooms_login">請先取得本學期的全校課表</string>
     <string name="rooms_import_semester">學期不符，請選擇本學期的全校課表。</string>
-    <string name="rooms_unavailable">本學期課表中沒有可辨識的普通教室。</string>
+    <string name="rooms_unavailable">課表中未辨識到普通教室</string>
 </resources>

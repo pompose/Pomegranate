@@ -18,6 +18,7 @@ import com.chow.pomegranate.clear_basket
 import com.chow.pomegranate.clear_expired_count
 import com.chow.pomegranate.clear_expired_failed
 import com.chow.pomegranate.course_and_credits
+import com.chow.pomegranate.course_basket_empty
 import com.chow.pomegranate.course_count
 import com.chow.pomegranate.course_count_and_credits
 import com.chow.pomegranate.course_detail_reopen
@@ -267,6 +268,9 @@ internal fun CourseBasketSheet(route: CourseBasketRoute) {
             Modifier.weight(1f, fill = false),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (items.isEmpty() && work.report == null && work.error == null && !work.running) item {
+                EmptyMessage(stringResource(Res.string.course_basket_empty), icon = null)
+            }
             items(items, key = { it.id }) { item ->
                 Surface(
                     shape = MaterialTheme.shapes.large,

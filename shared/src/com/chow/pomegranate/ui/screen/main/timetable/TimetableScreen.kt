@@ -1,5 +1,6 @@
 package com.chow.pomegranate.ui.screen.main.timetable
 
+import androidx.compose.material.icons.twotone.CalendarMonth
 import com.chow.pomegranate.ui.screen.main.LocalSideNavigation
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateIntAsState
@@ -360,8 +361,10 @@ private fun TimetableContent(
                     contentPadding = padding
                 )
 
-                TimetableUiState.NotSaved -> Column(contentModifier, horizontalAlignment = Alignment.CenterHorizontally) {
-                    EmptyContent(modifier = Modifier.weight(1f), message = stringResource(Res.string.no_offline_timetables))
+                TimetableUiState.NotSaved -> EmptyContent(
+                    contentPadding = padding,
+                    message = stringResource(Res.string.no_offline_timetables),
+                ) {
                     TextButton(onClick = viewModel::refresh) { Text(stringResource(Res.string.refresh_timetable)) }
                 }
 
@@ -1151,7 +1154,12 @@ private fun TimetableDay(
     onClick: (TimetableCourse) -> Unit
 ) {
     if (courses.isEmpty()) {
-        EmptyContent(message = stringResource(Res.string.no_courses_today)); return
+        EmptyContent(
+            message = stringResource(Res.string.no_courses_today),
+            icon = Icons.TwoTone.CalendarMonth,
+            contentPadding = PaddingValues(bottom = bottom),
+        )
+        return
     }
     AnimatedLazyColumn(
         Modifier.fillMaxSize().floatingToolbarVerticalNestedScroll(

@@ -52,6 +52,7 @@ import com.chow.pomegranate.service.update.RELEASES_URL
 import com.chow.pomegranate.service.update.UpdateTarget
 import com.chow.pomegranate.ui.component.AnimatedLazyColumn
 import com.chow.pomegranate.ui.component.BackIconButton
+import com.chow.pomegranate.ui.component.EmptyMessage
 import com.chow.pomegranate.ui.component.PomTopAppBar
 import com.chow.pomegranate.ui.component.rememberExternalLinkOpener
 import com.chow.pomegranate.ui.navigation.LocalBackStack
@@ -103,7 +104,7 @@ internal fun VersionHistoryScreen(target: UpdateTarget?) {
                     )
                 }
                 if (history.releases.isEmpty()) {
-                    item { Text(stringResource(Res.string.no_public_releases)) }
+                    item { EmptyMessage(stringResource(Res.string.no_public_releases)) }
                 }
                 items(history.releases, key = AppRelease::tag) { release ->
                     VersionRow(release, canUpdate = updateAction?.tag == release.tag) {

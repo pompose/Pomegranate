@@ -18,6 +18,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.twotone.Inbox
+import androidx.compose.material.icons.twotone.SearchOff
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -191,6 +193,7 @@ internal fun AcademicAlertScreen(viewModel: AcademicAlertViewModel = koinViewMod
                 page == null -> LoadingContent()
                 filteredItems.isEmpty() && !state.hasMorePages ->
                     EmptyContent(
+                        icon = if (state.filter.isActive) Icons.TwoTone.SearchOff else Icons.TwoTone.Inbox,
                         message = if (state.filter.isActive) stringResource(Res.string.no_matching_academic_alerts) else stringResource(
                             Res.string.no_academic_alerts
                         )

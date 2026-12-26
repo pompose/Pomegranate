@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.twotone.SearchOff
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -167,6 +168,8 @@ private fun MyEventsList(
         TextButton(onClick = records::retry) { Text(stringResource(Res.string.load_failed_retry)) }
     } else if (records.itemCount == 0) {
         EmptyContent(
+            contentPadding = PaddingValues(bottom = bottomPadding),
+            icon = if (query.isNotBlank()) Icons.TwoTone.SearchOff else Icons.Rounded.Groups,
             message = if (query.isNotBlank()) stringResource(Res.string.no_matching_records)
             else stringResource(Res.string.no_events_with_status, stringResource(label)),
         )

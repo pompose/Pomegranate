@@ -40,7 +40,7 @@
     <string name="career_talks_on_campus">On campus</string>
     <string name="career_talks_off_campus">Off campus</string>
     <string name="career_talk_search">Search talks</string>
-    <string name="career_talks_empty">No matching recruitment talks</string>
+    <string name="career_talks_empty">No matching career talks</string>
     <string name="career_talk_cancelled">Cancelled</string>
     <string name="career_talk_details">Talk details</string>
     <string name="career_talk_brochure">Recruitment information</string>
@@ -62,7 +62,8 @@
     <string name="search_more">Keep searching</string>
     <string name="load_more_results">Load more results</string>
     <string name="pull_up_to_load_more">Scroll for more</string>
-    <string name="notice_not_found">No notices match “%1$s”</string>
+    <string name="notice_not_found">No matching notices</string>
+    <string name="no_notices">No notices yet</string>
     <string name="notice_not_found_in_range">No notices in this date range</string>
     <string name="useful_websites">Useful websites</string>
     <string name="link_copied">Link copied.</string>
@@ -200,7 +201,8 @@
     <string name="delete">Delete</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
-    <string name="no_otp_accounts">No OTP accounts yet. Tap Add to get started.</string>
+    <string name="no_otp_accounts">No OTP accounts yet</string>
+    <string name="otp_add_hint">Tap + to add an account</string>
     <string name="otp_issuer">Service name</string>
     <string name="otp_account">Account name</string>
     <string name="otp_code">One-time code</string>
@@ -309,13 +311,13 @@
     <string name="open_link_failed">Couldn’t open the link. Check that a browser or compatible app is installed.</string>
 
     <string name="library_search_hint">Search the catalog</string>
-    <string name="library_search_intro">Search by title, author, or ISBN to see where a book is held and whether it’s available.</string>
+    <string name="library_search_intro">Enter a title, author, or ISBN</string>
     <string name="library_keyword">Keyword</string>
     <string name="library_title">Title</string>
     <string name="library_author">Author</string>
     <string name="library_isbn">ISBN</string>
     <string name="library_available_count">%1$d available</string>
-    <string name="library_no_results">No matching records.</string>
+    <string name="library_no_results">No matching books</string>
     <string name="library_load_more">Load more</string>
     <string name="library_detail">Book details</string>
     <string name="library_holdings">Print holdings</string>
@@ -406,7 +408,7 @@
     <string name="academic_program_college">Department</string>
     <string name="academic_program_major">Major</string>
     <string name="academic_program_choose_option">Select</string>
-    <string name="academic_program_choose_filters">Select an entry year, department, and major to find a degree plan</string>
+    <string name="academic_program_choose_filters">Choose an entry year, department, and major</string>
     <string name="academic_program_majors_loading">Loading majors</string>
     <string name="academic_program_query">Find plan</string>
     <string name="academic_program_edit_filters">Edit filters</string>
@@ -448,7 +450,7 @@
     <string name="course_instructor_hint">Instructor name</string>
     <string name="quick_course_search">Course name or alias</string>
     <string name="local_course_campus">Campus (local filter)</string>
-    <string name="course_filters_required">Enter a course name or filter by course or instructor.</string>
+    <string name="course_filters_required">Enter a course name or set filters</string>
     <string name="no_course_matches_yet">No matching courses yet</string>
     <string name="course_search_progress">Searched %1$d of %2$d courses</string>
     <string name="course_search_count">Searched %1$d courses</string>
@@ -479,6 +481,7 @@
     <string name="campus_map_show">Show on campus map</string>
     <string name="campus_map_search">Places or rooms</string>
     <string name="campus_map_no_results">No matching places. Try a building name or switch campuses.</string>
+    <string name="campus_map_group_empty">No places in this category</string>
     <string name="campus_map_room">Room %1$s</string>
     <string name="campus_map_open_location">Open location</string>
     <string name="campus_map_open_vicinity">View nearby</string>
@@ -517,7 +520,7 @@
     <string name="academic_cache_timestamp">Saved on this device · Last synced %1$s</string>
     <string name="campus_card">Dorm utilities</string>
     <string name="campus_card_connect">Connect campus card</string>
-    <string name="campus_card_connect_required">Connect your campus card to check your dorm utility balances.</string>
+    <string name="campus_card_connect_required">Connect to check dorm utility balances</string>
     <string name="campus_card_electricity">Electricity</string>
     <string name="campus_card_water">Tap water</string>
     <string name="campus_card_dorm">Dorm room</string>
@@ -562,10 +565,9 @@
     <string name="academic_alert_refresh_failed">Couldn’t refresh. Existing alerts are still shown.</string>
     <string name="academic_alert_yellow">Yellow alert</string>
     <string name="academic_and_second_classroom">Academic Affairs · Second Classroom</string>
-    <string name="academic_calendar_unavailable">Couldn’t load the academic calendar. Refresh to try again.</string>
+    <string name="academic_calendar_unavailable">Couldn’t load the calendar. Refresh to try again.</string>
     <string name="actual_value">Actual: %1$s</string>
     <string name="add_replacement_rule">Add replacement rule</string>
-    <string name="add_rule">Add rule</string>
     <string name="administrator">Administrator</string>
     <string name="all_alert_levels">All alert levels</string>
     <string name="all_alerts_shown">Showing all %1$s alerts</string>
@@ -631,6 +633,7 @@
     <string name="classroom_example">For example, Lab Building A301</string>
     <string name="classroom_short_names">Classroom short names</string>
     <string name="clear_basket">Clear list</string>
+    <string name="course_basket_empty">No courses in this list</string>
     <string name="clear_expired_count">Clear expired (%1$s)</string>
     <string name="clear_expired_failed">Couldn’t clear expired items. Try again.</string>
     <string name="clear_search">Clear search</string>
@@ -895,7 +898,6 @@
     <string name="no_course_overview">No course overview</string>
     <string name="no_courses_today">No classes on this day</string>
     <string name="no_credit_quota">No credit quota information</string>
-    <string name="no_custom_rules">No custom rules</string>
     <string name="no_degree_plan">No degree plan</string>
     <string name="no_details_available">No details available</string>
     <string name="no_dropped_courses">No dropped courses</string>
@@ -928,7 +930,7 @@
     <string name="no_minor_graduation_audits">No graduation audits for the minor</string>
     <string name="no_notes">No notes</string>
     <string name="no_offline_timetables">No offline timetables</string>
-    <string name="no_public_releases">No public releases yet.</string>
+    <string name="no_public_releases">No public releases yet</string>
     <string name="no_records">No records</string>
     <string name="no_registered_course_schedule">No schedule for registered courses</string>
     <string name="no_registered_courses">No registered courses yet</string>
@@ -958,7 +960,7 @@
     <string name="school_import_preview">Import %2$d sessions for %1$s? This replaces any local school timetable for that semester.</string>
     <string name="school_import_failed">Import failed. Choose a school timetable JSON file exported by this app (up to 16 MB).</string>
     <string name="school_export_failed">Export failed. Check the destination and available space.</string>
-    <string name="school_offline_hint">No local timetable for this semester. Import a file or sign in to download the timetable.</string>
+    <string name="school_offline_hint">Import a timetable file or sign in to download one</string>
     <string name="offline_timetables">Offline timetables</string>
     <string name="online">Online</string>
     <string name="only_conflict_free_courses">No conflicts only</string>
@@ -967,7 +969,7 @@
     <string name="open_notice_pdf">Open notice PDF</string>
     <string name="open_paused_update">Open paused download</string>
     <string name="open_portable_package">Open portable version</string>
-    <string name="open_report_from_account">Open the report from this account’s graduation audit record</string>
+    <string name="open_report_from_account">Open the report from this account’s graduation audit</string>
     <string name="open_update_progress">Open update progress</string>
     <string name="operated_by">Processed by</string>
     <string name="optional_student_id_password">Optional. Defaults to your student ID.</string>
@@ -1317,6 +1319,7 @@
     <string name="meter_threshold">Alert threshold</string>
     <string name="meter_account">Sender account</string>
     <string name="meter_accounts">Manage sender accounts</string>
+    <string name="meter_accounts_empty">No sender accounts yet</string>
     <string name="meter_pick_account">Choose a sender account</string>
     <string name="meter_account_add">Add sender account</string>
     <string name="meter_account_edit">Edit sender account</string>
@@ -1419,7 +1422,7 @@
     <string name="rooms_count_one">%1$d room</string>
     <string name="rooms_all_day">All day</string>
     <string name="rooms_free_all_day">Free all day</string>
-    <string name="rooms_no_all_day">No rooms are free all day.</string>
+    <string name="rooms_no_all_day">No rooms are free all day</string>
     <string name="rooms_evening">Evening</string>
     <string name="rooms_estimate">Timetable estimate</string>
     <string name="rooms_guide">Based on the school timetable for recognized classrooms. Check access, bookings and exams on site.</string>
@@ -1429,12 +1432,12 @@
     <string name="rooms_free">Free until %1$s</string>
     <string name="rooms_only">Free rooms only</string>
     <string name="rooms_count">%1$d rooms</string>
-    <string name="rooms_none">No matching rooms.</string>
+    <string name="rooms_none">No matching rooms</string>
     <string name="rooms_unknown">Unconfirmed</string>
     <string name="rooms_busy">In use</string>
     <string name="rooms_vacant">Free</string>
     <string name="rooms_week">Choose a teaching week</string>
-    <string name="rooms_login">Sign in or import this semester’s school timetable.</string>
+    <string name="rooms_login">Get this semester’s campus timetable</string>
     <string name="rooms_import_semester">Choose a school timetable for the current semester.</string>
-    <string name="rooms_unavailable">No recognized classrooms in this semester’s timetable.</string>
+    <string name="rooms_unavailable">No classrooms found in this timetable</string>
 </resources>

@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.twotone.Description
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,7 +41,10 @@ internal fun AdaptiveStudyDetailScreen(
     val twoPane = isStudyTwoPane()
     val state by viewModel.state.collectAsState()
     val dynamic = detail.teacherId != null || detail.eventId != null
-    val sections = if (dynamic) state.takeIf { it.route == detail }?.sections else detail.sections
+    val sections = remember(detail, state) {
+        val source = if (dynamic) state.takeIf { it.route == detail }?.sections else detail.sections
+        source?.filter { it.fields.isNotEmpty() }
+    }
     val error = state.takeIf { it.route == detail }?.error
     LaunchedEffect(detail) { viewModel.load(detail) }
     val listState = rememberLazyListState()
@@ -90,13 +94,13 @@ internal fun AdaptiveStudyDetailScreen(
 
                 sections == null -> item { LoadingContent(Modifier.fillMaxWidth().height(160.dp)) }
                 sections.isEmpty() -> item {
-                    EmptyContent(
-                        Modifier.fillMaxWidth().height(160.dp),
+                    EmptyMessage(
+                        icon = Icons.TwoTone.Description,
                         message = stringResource(Res.string.no_details_available)
                     )
                 }
 
-                else -> items(sections.filter { it.fields.isNotEmpty() }) {
+                else -> items(sections) {
                     CompactStudySectionContent(
                         it
                     )
@@ -196,6 +200,9 @@ private fun AcademicPlanDetailContent(detail: StudyDetailRoute) {
             )
         }
 
+        if (metrics.isEmpty() && fields.isEmpty()) {
+            EmptyMessage(stringResource(Res.string.no_details_available), icon = Icons.TwoTone.Description)
+        }
         if (metrics.isNotEmpty()) Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(16.dp),

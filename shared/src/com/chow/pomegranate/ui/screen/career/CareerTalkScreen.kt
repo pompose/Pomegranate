@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.twotone.Campaign
+import androidx.compose.material.icons.twotone.SearchOff
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,6 +64,7 @@ import com.chow.pomegranate.ui.component.AnimatedLazyColumn
 import com.chow.pomegranate.ui.component.AnimatedLazyRow
 import com.chow.pomegranate.ui.component.BackIconButton
 import com.chow.pomegranate.ui.component.BackToTopButton
+import com.chow.pomegranate.ui.component.EmptyMessage
 import com.chow.pomegranate.ui.component.ExpressiveActionCard
 import com.chow.pomegranate.ui.component.ExpressiveIconBadge
 import com.chow.pomegranate.ui.component.InlineLoadingIndicatorSize
@@ -201,10 +203,9 @@ private fun CareerTalkList(viewModel: CareerTalkViewModel, compactHeight: Boolea
                         when {
                             state.isLoading -> LoadingContent()
                             state.failedPage != null -> CareerTalkLoadError(viewModel::retry)
-                            else -> Text(
-                                stringResource(Res.string.career_talks_empty),
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 12.dp),
+                            else -> EmptyMessage(
+                                message = stringResource(Res.string.career_talks_empty),
+                                icon = Icons.TwoTone.SearchOff,
                             )
                         }
                     }

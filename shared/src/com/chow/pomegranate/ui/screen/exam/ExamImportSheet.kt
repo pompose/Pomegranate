@@ -10,6 +10,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.twotone.SearchOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -31,6 +32,8 @@ import com.chow.pomegranate.repository.coveredBy
 import com.chow.pomegranate.service.academic.affairs.model.CourseExam
 import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.ui.component.AnimatedLazyColumn
+import com.chow.pomegranate.ui.component.EmptyMessage
+import com.chow.pomegranate.ui.component.FileImportButton
 import com.chow.pomegranate.ui.component.PomLoadingIndicator
 import com.chow.pomegranate.ui.component.StudySearch
 import com.chow.pomegranate.ui.component.courseNameText
@@ -96,6 +99,42 @@ internal fun ExamDeleteDialog(
 }
 
 @Composable
+internal fun ExamImportButton(
+    model: ExamViewModel,
+    local: ExamViewModel.ImportState?,
+    label: String,
+    onFailure: () -> Unit,
+    onBusyChange: (Boolean) -> Unit = {},
+    onSelect: (ExamSelection) -> Unit,
+) {
+    val picker = rememberSchoolFilePicker(exams = true)
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    FileImportButton(
+        label = label,
+        enabled = local != null,
+        busy = busy,
+        onClick = {
+            if (local != null && !busy) {
+                busy = true
+                onBusyChange(true)
+                scope.launch {
+                    try {
+                        runSuspendCatching {
+                            val bytes = picker.open() ?: return@runSuspendCatching
+                            onSelect(ExamSelection(model.importFile(local, bytes), imported = true))
+                        }.onFailure { onFailure() }
+                    } finally {
+                        busy = false
+                        onBusyChange(false)
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
 internal fun ExamDataSheet(
     model: ExamViewModel,
     local: ExamViewModel.ImportState,
@@ -106,8 +145,6 @@ internal fun ExamDataSheet(
     val available by produceState(emptyList<Semester>(), catalog, local.owner, local.term) {
         value = runSuspendCatching { catalog.semesters(local.term) }.getOrDefault(emptyList())
     }
-    val picker = rememberSchoolFilePicker(exams = true)
-    val scope = rememberCoroutineScope()
     val saved by remember(local.owner, local.manual) { model.savedExams(local.owner) }.collectAsState(null)
     var expandedTerm by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(saved) {
@@ -120,25 +157,17 @@ internal fun ExamDataSheet(
     ExamSheet {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(Res.string.exam_data_manage), Modifier.weight(1f), style = type.titleLarge)
-            TextButton(
-                enabled = !busy,
-                onClick = {
-                    failed = false
-                    busy = true
-                    scope.launch {
-                        runSuspendCatching {
-                            val bytes = picker.open() ?: return@runSuspendCatching
-                            onSelect(ExamSelection(model.importFile(local, bytes), imported = true))
-                        }.onFailure { failed = true }
-                        busy = false
-                    }
+            ExamImportButton(
+                model = model,
+                local = local,
+                label = stringResource(Res.string.school_import_action),
+                onBusyChange = {
+                    busy = it
+                    if (it) failed = false
                 },
-            ) {
-                if (busy) PomLoadingIndicator(size = ButtonDefaults.IconSize)
-                else Icon(Icons.Rounded.FolderOpen, null, Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(stringResource(Res.string.school_import_action))
-            }
+                onFailure = { failed = true },
+                onSelect = onSelect,
+            )
         }
         if (failed) Text(stringResource(Res.string.exam_import_invalid), color = colors.error)
         val current = Semester.now()
@@ -388,7 +417,7 @@ internal fun ExamChoiceSheet(
                 Text(stringResource(hint), style = type.bodyMedium, color = colors.onSurfaceVariant)
             }
             if (groups.isEmpty() && query.isNotBlank()) item {
-                Text(stringResource(Res.string.no_matching_courses), color = colors.onSurfaceVariant)
+                EmptyMessage(stringResource(Res.string.no_matching_courses), icon = Icons.TwoTone.SearchOff)
             }
             items(groups, key = { it.first().exam.courseName }) { group ->
                 ExamChoices(
@@ -489,7 +518,7 @@ internal fun ExamClassesSheet(local: ExamViewModel.ImportState, route: ExamClass
                 }
             }
             if (option != null) examClassGroups(option)
-            else item { Text(stringResource(Res.string.no_matching_records)) }
+            else item { EmptyMessage(stringResource(Res.string.no_matching_records), icon = Icons.TwoTone.SearchOff) }
         }
     }
 }
@@ -497,7 +526,7 @@ internal fun ExamClassesSheet(local: ExamViewModel.ImportState, route: ExamClass
 internal fun LazyListScope.examClassGroups(option: ExamOption) {
     val groups = option.classGroups("")
     val campuses = option.campuses
-    if (groups.isEmpty()) item { Text(stringResource(Res.string.no_matching_records)) }
+    if (groups.isEmpty()) item { EmptyMessage(stringResource(Res.string.no_matching_records), icon = Icons.TwoTone.SearchOff) }
     groups.forEach { (teacher, classes) ->
         stickyHeader {
             val colors = MaterialTheme.colorScheme

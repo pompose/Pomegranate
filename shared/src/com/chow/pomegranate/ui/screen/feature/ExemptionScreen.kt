@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.twotone.SearchOff
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -145,7 +146,11 @@ internal fun ExemptionScreen(viewModel: ExemptionViewModel = koinViewModel()) {
                 if (exemption.items.isEmpty()) {
                     EmptyContent(message = stringResource(Res.string.no_exemptions_this_semester))
                 } else if (results.isEmpty()) {
-                    EmptyContent(message = stringResource(Res.string.no_matching_records))
+                    EmptyContent(
+                        message = stringResource(Res.string.no_matching_records),
+                        contentPadding = PaddingValues(bottom = bottomInset),
+                        icon = Icons.TwoTone.SearchOff,
+                    )
                 } else {
                     val keys = remember(results) {
                         results.occurrenceKeys { "${it.courseId}:${it.teacher}:${it.appliedDate}" }

@@ -1,7 +1,6 @@
 package com.chow.pomegranate.ui.screen.library
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,15 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LocalLibrary
+import androidx.compose.material.icons.twotone.SearchOff
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -34,7 +30,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,6 +53,7 @@ import com.chow.pomegranate.ui.component.AnimatedLazyColumn
 import com.chow.pomegranate.ui.component.AnimatedLazyRow
 import com.chow.pomegranate.ui.component.BackIconButton
 import com.chow.pomegranate.ui.component.BackToTopButton
+import com.chow.pomegranate.ui.component.EmptyContent
 import com.chow.pomegranate.ui.component.ExpressiveActionCard
 import com.chow.pomegranate.ui.component.ExpressiveIconBadge
 import com.chow.pomegranate.ui.component.PomSearchBar
@@ -100,7 +96,8 @@ private fun LibrarySearchScreen(viewModel: LibrarySearchViewModel = koinViewMode
     val listState = rememberLazyListState()
     val detail = backStack.lastOrNull() as? LibraryDetailRoute
     val selectedId = if (isStudyTwoPane()) detail?.id else null
-    val showIntro = state.query == null && state.draft.isBlank()
+    val showIntro = state.query == null
+    val noResults = !state.loading && state.error == null && state.books.isEmpty()
 
     fun submit() {
         focusManager.clearFocus()
@@ -143,12 +140,23 @@ private fun LibrarySearchScreen(viewModel: LibrarySearchViewModel = koinViewMode
                     footer = filters.takeUnless { shortWindow },
                 )
             },
-            floatingActionButton = { if (!showIntro) BackToTopButton(listState) },
+            floatingActionButton = { if (!noResults) BackToTopButton(listState) },
         ) { padding ->
-            if (showIntro) {
+            if (noResults) {
                 Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                     if (shortWindow) filters()
-                    LibrarySearchIntro(Modifier.fillMaxWidth().weight(1f))
+                    if (showIntro) {
+                        EmptyContent(
+                            message = stringResource(Res.string.library_search_hint),
+                            icon = Icons.Outlined.LocalLibrary,
+                            description = stringResource(Res.string.library_search_intro),
+                        )
+                    } else {
+                        EmptyContent(
+                            message = stringResource(Res.string.library_no_results),
+                            icon = Icons.TwoTone.SearchOff,
+                        )
+                    }
                 }
                 return@Scaffold
             }
@@ -178,9 +186,6 @@ private fun LibrarySearchScreen(viewModel: LibrarySearchViewModel = koinViewMode
                         )
                     }
                     state.loading -> item("loading") { LibraryLoading() }
-                    state.query != null && state.books.isEmpty() -> item("empty") {
-                        LibraryNotice(stringResource(Res.string.library_no_results))
-                    }
                     state.books.isNotEmpty() && state.hasMore -> item("more") {
                         TextButton(onClick = viewModel::loadMore) {
                             Text(stringResource(Res.string.library_load_more))
@@ -188,33 +193,6 @@ private fun LibrarySearchScreen(viewModel: LibrarySearchViewModel = koinViewMode
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun LibrarySearchIntro(modifier: Modifier = Modifier) {
-    Box(
-        modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            modifier = Modifier.widthIn(max = 360.dp).padding(horizontal = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                Icons.Outlined.LocalLibrary,
-                contentDescription = null,
-                modifier = Modifier.size(32.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                stringResource(Res.string.library_search_intro),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
         }
     }
 }

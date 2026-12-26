@@ -17,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.runtime.Composable
@@ -34,6 +35,7 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.academic_notice
+import com.chow.pomegranate.no_details_available
 import com.chow.pomegranate.open_in_browser
 import com.chow.pomegranate.open_link_failed
 import com.chow.pomegranate.open_notice_pdf
@@ -42,6 +44,7 @@ import com.chow.pomegranate.repository.NoticeRepository
 import com.chow.pomegranate.service.academic.notice.model.BasicNotice
 import com.chow.pomegranate.ui.component.BackIconButton
 import com.chow.pomegranate.ui.component.DocumentWebView
+import com.chow.pomegranate.ui.component.EmptyMessage
 import com.chow.pomegranate.ui.component.ErrorContent
 import com.chow.pomegranate.ui.component.LoadingContent
 import com.chow.pomegranate.ui.component.LocalSnackbarHostState
@@ -262,7 +265,14 @@ private fun NoticeDetailContent(
             )
         }
 
-        detail.pdfUrlString?.let { pdfUrl ->
+        if (detail.pdfUrlString.isNullOrBlank()) {
+            EmptyMessage(stringResource(Res.string.no_details_available)) {
+                TextButton(onClick = { onOpenInBrowser(detail.urlString) }) {
+                    Text(stringResource(Res.string.open_in_browser))
+                }
+            }
+        } else {
+            val pdfUrl = detail.pdfUrlString
             Text(
                 text = stringResource(Res.string.open_notice_pdf),
                 modifier = Modifier.clickable { onOpenInBrowser(pdfUrl) },

@@ -173,24 +173,10 @@ fun isStudyTwoPane(): Boolean {
 
 @Composable
 fun StudyDetailPlaceholder() {
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Icon(
-                Icons.Rounded.TouchApp,
-                null,
-                Modifier.size(32.dp),
-                tint = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                stringResource(Res.string.select_item_for_details),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
+    EmptyContent(
+        message = stringResource(Res.string.select_item_for_details),
+        icon = Icons.Rounded.TouchApp,
+    )
 }
 
 @Composable

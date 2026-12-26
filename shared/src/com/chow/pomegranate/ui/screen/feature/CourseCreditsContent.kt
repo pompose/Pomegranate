@@ -3,6 +3,9 @@ package com.chow.pomegranate.ui.screen.feature
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.twotone.Inbox
+import androidx.compose.material.icons.twotone.SearchOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -40,6 +43,10 @@ import org.jetbrains.compose.resources.stringResource
 internal fun CourseCreditsContent(
     credits: CreditSummary, state: LazyGridState, bottomPadding: Dp,
 ) {
+    if (credits.progress.isEmpty()) {
+        EmptyContent(message = stringResource(Res.string.no_credit_quota), contentPadding = PaddingValues(bottom = bottomPadding))
+        return
+    }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         AnimatedCardGrid(
             minWidth = 160.dp * LocalDensity.current.fontScale.coerceAtLeast(1f),
@@ -54,15 +61,6 @@ internal fun CourseCreditsContent(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             gap = 12.dp,
         ) {
-            if (credits.progress.isEmpty()) item(
-                key = "no-credit",
-                span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    stringResource(Res.string.no_credit_quota),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
             itemsIndexed(
                 credits.progress,
                 key = { index, _ -> "credit:$index" }) { _, progress -> CreditQuotaCard(progress) }
@@ -79,6 +77,15 @@ internal fun CourseDropLogsContent(
     onRetry: () -> Unit,
 ) {
     val matches = remember(value.logs, query) { value.logs.orEmpty().matchingDropLogs(query) }
+    if (!value.loadingLogs && value.logError == null && matches.isEmpty()) {
+        val filtered = !value.logs.isNullOrEmpty()
+        EmptyContent(
+            message = stringResource(if (filtered) Res.string.no_matching_records else Res.string.no_dropped_courses),
+            icon = if (filtered) Icons.TwoTone.SearchOff else Icons.TwoTone.Inbox,
+            contentPadding = PaddingValues(bottom = bottomPadding),
+        )
+        return
+    }
     val backStack = LocalBackStack.current
     val selected = if (isStudyTwoPane()) backStack.lastOrNull().studyDetailRoute()?.id else null
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -113,17 +120,6 @@ internal fun CourseDropLogsContent(
                         )
                         TextButton(onClick = onRetry) { Text(stringResource(Res.string.retry)) }
                     }
-                }
-
-                matches.isEmpty() -> item(
-                    key = "empty-logs",
-                    span = { GridItemSpan(maxLineSpan) }) {
-                    EmptyContent(
-                        Modifier.height(160.dp),
-                        message = stringResource(
-                            if (value.logs.isNullOrEmpty()) Res.string.no_dropped_courses else Res.string.no_matching_records
-                        )
-                    )
                 }
 
                 else -> matches

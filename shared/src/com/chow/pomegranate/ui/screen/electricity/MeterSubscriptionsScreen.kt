@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.result.ResultEffect
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.electricity_add_room
+import com.chow.pomegranate.electricity_rooms_empty
 import com.chow.pomegranate.meter_accounts
 import com.chow.pomegranate.meter_alerts
 import com.chow.pomegranate.meter_both
@@ -82,6 +83,9 @@ internal fun MeterSubscriptionsScreen(
                     }
                 }
                 item("rooms") { SettingsHeading(Res.string.meter_subscriptions) }
+                if (allRooms.isEmpty()) item("empty") {
+                    EmptyMessage(stringResource(Res.string.electricity_rooms_empty), icon = null)
+                }
                 itemsIndexed(allRooms, key = { _, room -> room.code }) { index, room ->
                     val options = subscriptions[room.code]
                     val status = when {

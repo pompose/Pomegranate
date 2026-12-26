@@ -11,8 +11,10 @@ import androidx.compose.foundation.lazy.staggeredgrid.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.twotone.Notifications
 import androidx.compose.material.icons.twotone.NotificationsActive
 import androidx.compose.material.icons.twotone.OpenInBrowser
+import androidx.compose.material.icons.twotone.SearchOff
 import androidx.compose.material3.*
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
@@ -208,20 +210,17 @@ private fun NoticeContent(
                 uiState.isSearchExhausted && uiState.filteredNotices.isEmpty() ->
                     EmptyContent(
                         contentPadding = innerPadding,
-                        message = if (uiState.query.isBlank()) {
-                            // 只按时间范围筛选时，没有关键词可展示
-                            stringResource(
-                                Res.string.notice_not_found_in_range,
-                            )
-                        } else {
-                            stringResource(
-                                Res.string.notice_not_found,
-                                uiState.query.trim(),
-                            )
-                        },
+                        icon = Icons.TwoTone.SearchOff,
+                        message = stringResource(
+                            if (uiState.query.isBlank()) Res.string.notice_not_found_in_range else Res.string.notice_not_found
+                        ),
                     )
 
-                uiState.filteredNotices.isEmpty() -> EmptyContent(contentPadding = innerPadding)
+                uiState.filteredNotices.isEmpty() -> EmptyContent(
+                    contentPadding = innerPadding,
+                    icon = Icons.TwoTone.Notifications,
+                    message = stringResource(Res.string.no_notices),
+                )
 
                 else -> NoticeList(
                     notices = uiState.filteredNotices,

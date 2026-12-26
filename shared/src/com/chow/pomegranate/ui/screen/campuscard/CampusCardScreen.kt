@@ -115,6 +115,7 @@ import com.chow.pomegranate.ui.component.AcademicRefreshFeedback
 import com.chow.pomegranate.ui.component.BackIconButton
 import com.chow.pomegranate.ui.component.CasFeedbackEffect
 import com.chow.pomegranate.ui.component.CasVerificationForm
+import com.chow.pomegranate.ui.component.EmptyMessage
 import com.chow.pomegranate.ui.component.ErrorContent
 import com.chow.pomegranate.ui.component.ExpressiveActionCard
 import com.chow.pomegranate.ui.component.ExpressiveIconBadge
@@ -606,10 +607,7 @@ private fun DormPicker(
                 when {
                     state.busy -> PomLoadingIndicator(size = 24.dp)
                     state.error != null -> Text(stringResource(state.error), color = MaterialTheme.colorScheme.error)
-                    else -> Text(
-                        stringResource(Res.string.campus_card_empty_choices),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    else -> EmptyMessage(stringResource(Res.string.campus_card_empty_choices))
                 }
             }
         }

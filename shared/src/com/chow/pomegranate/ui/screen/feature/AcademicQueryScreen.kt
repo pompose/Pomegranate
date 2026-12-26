@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -214,6 +215,7 @@ internal fun <T : Any> AcademicQueryResult(
         null -> LoadingContent()
         LocalAcademicLoad.NotLoggedIn -> NotLoggedInContent(
             onLogin = { backStack.add(if (secondClassroom) SecondClassLoginRoute else LoginRoute) },
+            contentPadding = PaddingValues(bottom = bottomInset),
         )
         is LocalAcademicLoad.Failure -> Column(
             Modifier.fillMaxSize().padding(bottom = bottomInset),

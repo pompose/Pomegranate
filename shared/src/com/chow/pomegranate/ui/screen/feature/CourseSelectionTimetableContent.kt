@@ -3,6 +3,8 @@ package com.chow.pomegranate.ui.screen.feature
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.twotone.CalendarMonth
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -53,7 +55,9 @@ internal fun CourseSelectionTimetableContent(
         }
 
         rows.all { row -> row.days.all { it.isEmpty() } } -> EmptyContent(
-            message = stringResource(Res.string.no_registered_course_schedule)
+            message = stringResource(Res.string.no_registered_course_schedule),
+            icon = Icons.TwoTone.CalendarMonth,
+            contentPadding = PaddingValues(bottom = bottomPadding),
         )
 
         else -> BoxWithConstraints(

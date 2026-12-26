@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.twotone.LocalLibrary
 import androidx.compose.material.icons.twotone.OpenInBrowser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,6 +68,7 @@ import com.chow.pomegranate.service.library.LibraryHolding
 import com.chow.pomegranate.tool.clipboard.writePlainText
 import com.chow.pomegranate.ui.component.AnimatedLazyColumn
 import com.chow.pomegranate.ui.component.AppSnackbarHost
+import com.chow.pomegranate.ui.component.EmptyMessage
 import com.chow.pomegranate.ui.component.PomTopAppBar
 import com.chow.pomegranate.ui.component.isStudyTwoPane
 import com.chow.pomegranate.ui.navigation.LocalBackStack
@@ -194,7 +196,7 @@ private fun LibraryDetailContent(
             holdingsError != null -> item("holdings-error") { LibraryLoadError(holdingsError, onRetryHoldings) }
             holdings == null -> item("holdings-loading") { LibraryLoading() }
             holdings.isEmpty() -> item("holdings-empty") {
-                LibraryNotice(stringResource(Res.string.library_no_holdings))
+                EmptyMessage(stringResource(Res.string.library_no_holdings), icon = Icons.TwoTone.LocalLibrary)
             }
             else -> holdings.groupBy(LibraryHolding::campus).entries.sortedBy { it.key?.ordinal ?: Int.MAX_VALUE }
                 .forEach { (campus, copies) ->

@@ -6,6 +6,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.twotone.Map
+import androidx.compose.material.icons.twotone.SearchOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,6 +20,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.campus_map_directory
+import com.chow.pomegranate.campus_map_group_empty
 import com.chow.pomegranate.campus_map_nearby_places
 import com.chow.pomegranate.campus_map_no_results
 import com.chow.pomegranate.campus_map_open_location
@@ -26,6 +29,7 @@ import com.chow.pomegranate.campus_map_room
 import com.chow.pomegranate.retry
 import com.chow.pomegranate.service.foundation.Campus
 import com.chow.pomegranate.ui.component.AnimatedLazyColumn
+import com.chow.pomegranate.ui.component.EmptyMessage
 import com.chow.pomegranate.ui.component.ErrorContent
 import com.chow.pomegranate.ui.component.LoadingContent
 import com.chow.pomegranate.ui.navigation.LocalBackStack
@@ -104,6 +108,9 @@ private fun CampusMapDirectory(map: CampusMap, route: CampusMapPanelRoute) {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (places.isEmpty()) item {
+                EmptyMessage(stringResource(Res.string.campus_map_group_empty), icon = Icons.TwoTone.Map)
+            }
             items(places, key = CampusPlace::id) { place ->
                 CampusPlaceRow(place) {
                     results.sendResult(CampusMapPlaceSelection(route.campus, place.id))
@@ -123,7 +130,7 @@ private fun CampusMapPlaceDetails(place: CampusPlace?, route: CampusMapPanelRout
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (place == null) {
-            Text(stringResource(Res.string.campus_map_no_results))
+            EmptyMessage(stringResource(Res.string.campus_map_no_results), icon = Icons.TwoTone.SearchOff)
         } else {
             Text(place.name, style = MaterialTheme.typography.titleLarge)
             Text(

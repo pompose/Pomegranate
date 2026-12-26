@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.twotone.SearchOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -186,8 +187,8 @@ internal fun AcademicProgressDetailScreen(route: StudyDetailRoute) {
                     }
                 }
                 if (rows.isEmpty()) item(key = "empty") {
-                    EmptyContent(
-                        Modifier.fillMaxWidth().height(240.dp),
+                    EmptyMessage(
+                        icon = Icons.TwoTone.SearchOff,
                         message = stringResource(Res.string.no_matching_courses)
                     )
                 }

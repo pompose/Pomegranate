@@ -131,10 +131,9 @@ internal fun RoomPicker(
                 }
             }
             if (rooms.isEmpty()) item("empty") {
-                Text(
-                    stringResource(Res.string.electricity_rooms_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                EmptyMessage(
+                    message = stringResource(Res.string.electricity_rooms_empty),
+                    icon = null,
                 )
             }
             item("add") {

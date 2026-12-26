@@ -15,11 +15,11 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.twotone.DateRange
+import androidx.compose.material.icons.twotone.SearchOff
 import androidx.compose.material3.*
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
@@ -60,6 +60,7 @@ import com.chow.pomegranate.ended
 import com.chow.pomegranate.exam_add
 import com.chow.pomegranate.delete
 import com.chow.pomegranate.edit
+import com.chow.pomegranate.exam_import_invalid
 import com.chow.pomegranate.exam_manual_badge
 import com.chow.pomegranate.exam_classroom
 import com.chow.pomegranate.exam_data_manage
@@ -201,7 +202,7 @@ private fun ExamScreen(viewModel: ExamViewModel = koinViewModel()) {
         if (backStack.lastOrNull() != ExamRoute) return
         backStack.add(ExamDataRoute(active.ownerKey))
     }
-    ResultEffect<ExamSelection> { result ->
+    fun selectExams(result: ExamSelection) {
         if (result.imported) scope.launch {
             snackbar.showSnackbar(language.text(Res.string.exam_import_done, result.term.toString()))
         }
@@ -210,6 +211,7 @@ private fun ExamScreen(viewModel: ExamViewModel = koinViewModel()) {
         gridState.requestScrollToItem(0)
         viewModel.selectSemester(result.term)
     }
+    ResultEffect<ExamSelection> { selectExams(it) }
     Scaffold(
         topBar = {
             PomTopAppBar(
@@ -318,20 +320,18 @@ private fun ExamScreen(viewModel: ExamViewModel = koinViewModel()) {
         ) {
             when (val current = state) {
                 ExamUiState.Loading -> LoadingContent(contentPadding = padding)
-                ExamUiState.NotLoggedIn -> Column(
-                    Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                ExamUiState.NotLoggedIn -> EmptyContent(
+                    contentPadding = padding,
+                    message = stringResource(Res.string.exam_import_guest),
                 ) {
-                    Text(
-                        stringResource(Res.string.exam_import_guest),
-                        style = MaterialTheme.typography.bodyLarge,
+                    val invalidFile = stringResource(Res.string.exam_import_invalid)
+                    ExamImportButton(
+                        model = viewModel,
+                        local = active,
+                        label = stringResource(Res.string.exam_import),
+                        onFailure = { scope.launch { snackbar.showSnackbar(invalidFile) } },
+                        onSelect = ::selectExams,
                     )
-                    FilledTonalButton(enabled = active != null, onClick = { openImports() }) {
-                        Icon(Icons.Rounded.FolderOpen, null, Modifier.size(ButtonDefaults.IconSize))
-                        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                        Text(stringResource(Res.string.exam_import))
-                    }
                     TextButton(onClick = { backStack.add(LoginRoute) }) { Text(stringResource(Res.string.login)) }
                 }
 
@@ -378,6 +378,7 @@ private fun ExamScreen(viewModel: ExamViewModel = koinViewModel()) {
                     ) {
                         if (exams.isEmpty()) EmptyContent(
                             contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
+                            icon = if (query.isNotBlank()) Icons.TwoTone.SearchOff else Icons.TwoTone.DateRange,
                             message = if (query.isNotBlank()) stringResource(Res.string.no_matching_records) else when (filter) {
                                 1 -> stringResource(Res.string.no_upcoming_exams); 2 -> stringResource(
                                     Res.string.no_ended_exams

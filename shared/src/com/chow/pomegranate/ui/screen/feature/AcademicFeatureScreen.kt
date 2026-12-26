@@ -14,6 +14,8 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.twotone.Inbox
+import androidx.compose.material.icons.twotone.SearchOff
 import androidx.compose.material3.*
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
@@ -47,6 +49,8 @@ import com.chow.pomegranate.i18n.LocalAppLanguage
 import com.chow.pomegranate.instructor
 import com.chow.pomegranate.load_failed_retry
 import com.chow.pomegranate.manage_local_timetables
+import com.chow.pomegranate.no_offline_timetables
+import com.chow.pomegranate.school_import
 import com.chow.pomegranate.school_offline_hint
 import com.chow.pomegranate.login
 import com.chow.pomegranate.my_events
@@ -339,7 +343,7 @@ private fun StudyCatalogScreen(
             gridStates[0]?.requestScrollToItem(0)
         }
     }
-    if (feature == AcademicFeature.CourseTimetable) ResultEffect<SchoolSemesterSelection> { result ->
+    fun selectSchoolSemester(result: SchoolSemesterSelection) {
         if (result.imported || result.semester != state.semester.toString()) {
             if (result.imported) {
                 query = ""
@@ -358,6 +362,9 @@ private fun StudyCatalogScreen(
                 imported = result.imported,
             )
         }
+    }
+    if (feature == AcademicFeature.CourseTimetable) {
+        ResultEffect<SchoolSemesterSelection> { selectSchoolSemester(it) }
     }
     var previousExtracurricularPage by rememberSaveable { mutableIntStateOf(pager.settledPage) }
     LaunchedEffect(pager.settledPage) {
@@ -563,16 +570,14 @@ private fun StudyCatalogScreen(
                         return@HorizontalPager
                     }
                     when {
-                        pageState.notLoggedIn && feature == AcademicFeature.CourseTimetable -> Column(
-                            Modifier.fillMaxSize().padding(horizontal = 24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
+                        pageState.notLoggedIn && feature == AcademicFeature.CourseTimetable -> EmptyContent(
+                            message = stringResource(Res.string.no_offline_timetables),
+                            description = stringResource(Res.string.school_offline_hint),
                         ) {
-                            Text(stringResource(Res.string.school_offline_hint))
-                            Spacer(Modifier.height(16.dp))
-                            Button(onClick = { backStack.add(SchoolTimetableDataRoute) }) {
-                                Text(stringResource(Res.string.manage_local_timetables))
-                            }
+                            SchoolTimetableImportButton(
+                                label = stringResource(Res.string.school_import),
+                                onImported = ::selectSchoolSemester,
+                            )
                             TextButton(onClick = { backStack.add(LoginRoute) }) { Text(stringResource(Res.string.login)) }
                         }
                         pageState.notLoggedIn -> NotLoggedInContent(onLogin = { backStack.add(if (feature == AcademicFeature.Extracurricular) SecondClassLoginRoute else LoginRoute) })
@@ -604,14 +609,18 @@ private fun StudyCatalogScreen(
                             }
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                                 val moreEvents = secondClassroom && page == 1 && pageState.catalog?.hasMore == true
-                                if (records.isEmpty() && pageState.error == null && !moreEvents) EmptyContent(
-                                    message = if (feature == AcademicFeature.CourseTimetable && (auditedOnly || schoolFilters.isActive || query.isNotBlank())) stringResource(
-                                        Res.string.no_matching_sessions
-                                    ) else if (query.isNotBlank()) stringResource(Res.string.no_matching_records) else stringResource(
-                                        Res.string.no_records
+                                if (records.isEmpty() && pageState.error == null && !moreEvents) {
+                                    val filtered = query.isNotBlank() || feature == AcademicFeature.CourseTimetable &&
+                                        (auditedOnly || schoolFilters.isActive)
+                                    EmptyContent(
+                                        icon = if (filtered) Icons.TwoTone.SearchOff else Icons.TwoTone.Inbox,
+                                        message = stringResource(when {
+                                            !filtered -> Res.string.no_records
+                                            feature == AcademicFeature.CourseTimetable -> Res.string.no_matching_sessions
+                                            else -> Res.string.no_matching_records
+                                        }),
                                     )
-                                )
-                                else AnimatedCardGrid(
+                                } else AnimatedCardGrid(
                                     minWidth = 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f),
                                     modifier = Modifier.widthIn(max = 1100.dp).fillMaxSize(),
                                     state = pageGridState,
