@@ -37,6 +37,8 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import com.chow.pomegranate.LocalTodayNavigation
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -242,6 +244,10 @@ private fun MainContent(
     val onNavigate: (NavKey) -> Unit = { destination ->
         if (destination != TimetableRoute && appBackStack.lastOrNull() is TimetableCourseRoute) appBackStack.removeLastOrNull()
         backStack.selectTopLevel(destination)
+    }
+    val todayRequest = LocalTodayNavigation.current
+    LaunchedEffect(todayRequest?.pending) {
+        if (todayRequest?.pending == true) onNavigate(TimetableRoute)
     }
     val sideNavigation = LocalSideNavigation.current
     if (sideNavigation != null && appBackStack.lastOrNull() == MainRoute) {

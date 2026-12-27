@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小石榴 · 今日课表预览</title>
+<style>
+*{box-sizing:border-box}
+:root{
+ --ink:#1a2031;--sub:#606779;--quiet:#747c8e;--accent:#3753bd;--soft:#e6ebff;
+ --paper:#fff;--line:#d8dde8;--mint:#36ac92;--gold:#ea9a53;--shadow:0 15px 38px #33356216,0 3px 8px #28367908;
+ --glass:#ffffff82;--sky:#dae4fb;--mist:#f9f7fc;--blush:#ffe4dc;--foam:#d2eee9
+}
+body.dark{
+ --ink:#f0f2fb;--sub:#b1b9ce;--quiet:#929bb0;--accent:#b3c4ff;--soft:#2b3964;
+ --paper:#1c2030;--line:#414a62;--mint:#6bd4be;--gold:#ffb47f;--shadow:0 16px 32px #07091738,0 2px 4px #0001;
+ --glass:#ffffff12;--sky:#283459;--mist:#161a2a;--blush:#422c41;--foam:#19343f
+}
+body{margin:0;font:15px -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",sans-serif;
+  font-variant-numeric:tabular-nums;color:var(--ink);min-height:100vh;display:grid;place-items:center;
+  background:radial-gradient(ellipse at -4% 106%,var(--blush),transparent 54%),
+  radial-gradient(ellipse at 107% 108%,var(--foam),transparent 51%),linear-gradient(145deg,var(--mist) 8%,var(--sky) 107%);background-attachment:fixed}
+main{width:min(1100px,94vw);margin:40px auto}
+header,nav,.row,.title,.place,.compact,.heading,.tools,.stamp,.top,.bottom{display:flex;align-items:center}
+header,.title,.heading,.top,.bottom{justify-content:space-between}
+header{margin-bottom:42px;flex-wrap:wrap;gap:18px}
+.logo{width:50px;margin-left:-6px}
+h1{margin:0;font-size:26px;font-weight:700;letter-spacing:-.7px}
+.brand{display:flex;align-items:center;gap:10px}
+.brand small{font-size:13px;font-weight:500;display:block;color:var(--sub);margin-bottom:2px;letter-spacing:1px}
+nav{gap:10px;flex-wrap:wrap}.switch{padding:4px;background:var(--glass);border-radius:24px;display:flex;flex-wrap:wrap}
+button{font:inherit;cursor:pointer;color:var(--sub);background:transparent;border:0;display:inline-grid;place-items:center}
+.switch button{border-radius:20px;padding:8px 16px;font-size:14px}
+button:hover{color:var(--accent)}button[aria-pressed=true]{background:var(--paper);box-shadow:0 2px 6px #182d610f;color:var(--accent);font-weight:600}
+#mode{background:var(--glass);border-radius:50%;height:42px;width:42px}
+svg{width:18px;height:18px;flex:none;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+section{display:grid;grid-template-columns:repeat(3,1fr);gap:32px}
+article{min-width:0}
+.heading{height:22px;margin:0 5px 15px;font-size:16px;font-weight:650}
+.heading small{font-size:13px;color:var(--sub);font-weight:450}
+.card{border-radius:28px;padding:15px;background:var(--paper);color:var(--ink);box-shadow:var(--shadow);height:366px;display:flex;flex-direction:column}
+.title{font-weight:650;font-size:16px;line-height:26px;letter-spacing:-.2px;margin:0 4px 6px}
+.stamp{gap:6px}.stamp img{width:27px;margin-left:-4px}
+.date,.bottom{font-size:12px;font-weight:450;color:var(--sub);letter-spacing:0}
+.rows{display:flex;flex-direction:column;flex:1;gap:2px}
+.row{flex:1;max-height:68px;gap:10px;padding:0 10px;border-radius:12px}
+.times{font-size:15px;font-weight:600;display:grid;gap:3px;text-align:center;min-width:43px}
+.times small{font-size:12px;color:var(--sub);font-weight:450}
+.bar{width:4px;background:var(--c);height:36px;border-radius:6px;flex:none}
+.course{font-weight:650;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.15px}
+.place{color:var(--sub);font-size:13px;margin-top:3px;font-weight:450;gap:4px}
+.place svg{width:13px;height:13px}
+.row.done,.compact.done{color:var(--quiet)}.done .bar{background:var(--line)}
+.done .place,.done small{color:inherit}
+.end{margin-left:auto;display:flex;align-items:center;white-space:nowrap}
+.live{font-weight:550;font-size:12px;background:var(--paper);color:var(--accent);padding:5px 9px;border-radius:18px}
+.middle{display:grid;grid-template-rows:172px 172px;gap:22px}
+.short{height:auto;padding:14px 16px;border-radius:25px}
+.short .title{margin-bottom:4px}
+.android .short .empty img{display:none}
+.compact{flex:1;font-weight:600;gap:8px;padding:0 8px;border-radius:10px;font-size:14px}
+.compact .bar{height:16px;width:4px}
+.compact .course{font-size:14px;font-weight:600}
+.compact .end{font-weight:450;font-size:13px;color:var(--sub)}.compact.done .end{color:inherit}
+.focus{background:var(--soft);color:var(--accent)}
+.compact.focus .end,.focus .place,.focus small{color:var(--accent)}
+.twins{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.mini{height:172px;padding:16px;border-radius:25px}
+.mini .top{font-size:13px;font-weight:550;color:var(--accent)}
+.mini .top span{color:var(--sub);font-size:12px;font-weight:400}
+.mini h2{font-size:18px;margin:17px 0 0;white-space:nowrap;letter-spacing:-.4px}
+.mini .place{margin-top:4px}
+.mini .range{font-size:14px;font-weight:600;margin-top:auto}
+.track{height:4px;background:var(--line);border-radius:4px;margin-top:9px;overflow:hidden}
+.track div{height:100%;background:var(--accent)}
+.empty{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:5px}
+.empty img{width:54px;margin-bottom:1px}
+.empty strong{font-size:16px}.empty small{font-size:12px;color:var(--sub)}
+.desktop{border-radius:19px;padding:16px 13px 13px}
+.desktop .title{margin:0 5px 10px;font-size:16px}
+.tools{gap:13px;color:var(--sub)}.tools svg{width:16px}.tools svg:nth-of-type(2){color:var(--accent);transform:rotate(35deg)}
+.desktop .bottom{margin:9px 6px 0;border-top:1px solid var(--line);padding-top:11px;font-size:12px}
+footer{display:flex;justify-content:center;gap:9px;font-size:13px;color:var(--sub);margin-top:34px;align-items:center}
+footer svg{width:15px}
+@media(max-width:1080px){section{grid-template-columns:repeat(auto-fit,minmax(min(337px,100%),1fr));gap:30px}article{max-width:420px;width:100%;justify-self:center}main{max-width:860px}}
+@media(max-width:740px){main{max-width:390px;margin:24px auto}header{margin-bottom:28px}.switch button{padding:8px 10px}nav{width:100%;justify-content:space-between}.twins{gap:10px}h1{font-size:22px}.mini{padding:15px}.mini h2{font-size:17px}}
+</style>
+<main>
+ <header>
+  <div class="brand"><img class="logo" alt="小石榴" src="../../shared/composeResources/drawable/ic_logo.png"><h1><small>小石榴</small>今日课表</h1></div>
+  <nav><div class="switch" id="size" aria-label="组件尺寸"></div><div class="switch" id="state" aria-label="课表状态"></div><button id="mode" aria-label="切换深浅色"></button></nav>
+ </header>
+ <section aria-live="polite"></section>
+ <footer></footer>
+</main>
+<script>
+const logo = document.querySelector('.logo').getAttribute('src')
+const icons = {
+ open:'M14 3h7v7 M21 3L11 13 M10 4H4v16h16v-6',
+ pin:'M15 3H9l1 8-4 3v2h12v-2l-4-3z M12 16v6 M7 3h10',
+ close:'M5 5l14 14 M5 19L19 5', min:'M4 12h16',
+ room:'M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 1116 0 M15 10a3 3 0 11-6 0 3 3 0 016 0',
+ done:'M5 12l4 4L19 6',
+ moon:'M20 14A9 9 0 0110 3a9 9 0 1010 11Z',
+ sun:'M17 12a5 5 0 11-10 0 5 5 0 0110 0 M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
+ clock:'M21 12a9 9 0 11-18 0 9 9 0 0118 0 M12 7v5l3 2'
+}
+const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[k]+'"/></svg>'
+const lessons = [
+ ['08:00','09:40','大学英语','北四 206'],
+ ['10:00','11:40','数据结构','一教 409'],
+ ['14:10','15:50','计算机网络','北三 503'],
+ ['16:10','17:50','经济学导论','北二 402']
+]
+const states=['课前','上课中','课间','已结束','无课','冲突']
+const clocks=['07:45','10:35','13:50','18:00','10:35','10:35']
+let compact=new URLSearchParams(location.search).has('compact')
+let state=Math.max(0,states.indexOf(new URLSearchParams(location.search).get('state') || '上课中'))
+document.body.classList.toggle('dark',location.search.includes('dark'))
+const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3))
+function render(){
+ const dark=document.body.classList.contains('dark')
+ document.querySelector('#mode').innerHTML=icon(dark?'sun':'moon')
+ document.querySelector('#size').innerHTML=['大号','紧凑'].map((s,i)=>'<button aria-pressed="'+(compact===!!i)+'" onclick="compact='+!!i+';render()">'+s+'</button>').join('')
+ document.querySelector('#state').innerHTML=states.map((s,i)=>'<button aria-pressed="'+(state===i)+'" onclick="state='+i+';render()">'+s+'</button>').join('')
+ const now=clocks[state], none=state===4, conflict=state===5
+ const events=none?[]:conflict?lessons.map((c,i)=>i===2?['10:30','11:50',c[2],c[3]]:c):lessons
+ const index=events.findIndex(c=>c[1]>now)
+ const current=events[index], active=current&&current[0]<=now, status=active?'上课中':'下一节'
+ const date=none?'10月25日 周日':'10月21日 周三'
+ const stamp='<div class="stamp"><img src="'+logo+'" alt="">今日课表</div>'
+ const title='<div class="title">'+(conflict?stamp.replace('今日课表','时间冲突'):stamp)+'<span class="date">'+date+' · 第 8 周</span></div>'
+ const empty=(finished=false)=>'<div class="empty"><img src="'+logo+'" alt=""><strong>'+(finished?'今天的课上完了':'今天没有课')+'</strong><small>'+(finished?date:'享受自由时间吧')+'</small></div>'
+ const place=room=>'<div class="place">'+icon('room')+room+'</div>'
+ const rows=(compact=false)=>events.map(([start,end,name,room],i)=>{
+  const focus=!conflict&&i===index, done=end<=now
+  const bar='<div class="bar"></div>'
+  const info='<div class="course">'+name+(compact?'':place(room))+'</div>'
+  const detail=compact?start+bar+info:'<div class="times">'+start+'<small>'+end+'</small></div>'+bar+info
+  const label=compact?room:focus?'<span class="live">'+status+'</span>':done?icon('done'):''
+  return '<div style="--c:var(--'+(focus?'accent':i%2===0?'mint':'gold')+')" class="'+(compact?'compact':'row')+(focus?' focus':done?' done':'')+'">'+detail+'<div class="end">'+label+'</div></div>'
+ }).join('')||empty()
+ function mini(){
+  if(!current)return empty(!none).replace('享受自由时间吧',date)
+  const [start,end,name,room]=current
+  const progress=active?Math.round((minutes(now)-minutes(start))/(minutes(end)-minutes(start))*100):0
+  return '<div class="top">'+(conflict?'时间冲突':status)+'<span>10/21</span></div><h2>'+name+'</h2>'+place(room)+'<div class="range">'+start+' – '+end+'</div>'+(active?'<div class="track"><div style="width:'+progress+'%"></div></div>':'')
+ }
+ const panel=(name,size,body)=>'<article><div class="heading">'+name+'<small>'+size+'</small></div>'+body+'</article>'
+ const large='<div class="card">'+title+'<div class="rows">'+rows()+'</div></div>'
+ const short='<div class="card short">'+title+'<div class="rows">'+rows(true)+'</div></div>'
+ const setup='<div class="empty"><img src="'+logo+'" alt=""><strong>今日课表</strong><small>打开小石榴同步课表</small></div>'
+ const android=compact?'<div class="middle android">'+short+'<div class="card short">'+(none?setup:title.replace(date,'10月25日 周日').replace('时间冲突','今日课表')+empty())+'</div></div>':large
+ const ios=compact?'<div class="middle">'+short+'<div class="twins"><div class="card mini">'+mini()+'</div><div class="card mini">'+(none?setup:empty())+'</div></div></div>':large
+ const desktop='<div class="card desktop"><div class="title">'+stamp+'<div class="tools">'+icon('open')+icon('pin')+icon('min')+icon('close')+'</div></div><div class="rows">'+rows()+'</div><div class="bottom">'+date+' · 第 8 周<span>'+(none?'':conflict?'时间冲突':'共 4 次 · 未开始 '+events.filter(c=>c[0]>now).length+' 次')+'</span></div></div>'
+ document.querySelector('section').innerHTML=panel('Android',compact?'横向 · 两种状态':'桌面组件 · 4 × 4',android)+panel('iPhone / iPad',compact?'中号 · 小号':'大号',ios)+panel('电脑小窗','Windows / macOS / Linux',desktop)
+ document.querySelector('footer').innerHTML=icon('clock')+'广州校区 · '+now+'　 /　示例课表'
+}
+document.querySelector('#mode').onclick=()=>{document.body.classList.toggle('dark');render()}
+render()
+</script>
+</html>

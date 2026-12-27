@@ -61,6 +61,9 @@ import com.chow.pomegranate.service.academic.affairs.internal.parser.TimetableFo
 import com.chow.pomegranate.back_to_current_week
 import com.chow.pomegranate.back_to_today
 import com.chow.pomegranate.classroom
+import com.chow.pomegranate.LocalOpenToday
+import com.chow.pomegranate.LocalTodayNavigation
+import com.chow.pomegranate.today_window
 import com.chow.pomegranate.export_timetable_image
 import com.chow.pomegranate.instructor
 import com.chow.pomegranate.next_day
@@ -169,6 +172,16 @@ private fun TimetableContent(
     val today = rememberCurrentDate()
     LaunchedEffect(today) { viewModel.updateDate(today) }
     var viewingSelectedDay by rememberSaveable { mutableStateOf(false) }
+    val todayRequest = LocalTodayNavigation.current
+    LaunchedEffect(todayRequest?.pending) {
+        if (todayRequest?.pending == true) {
+            viewModel.updateDate(today)
+            if (historical) viewModel.selectSemester(Semester.now())
+            viewModel.returnToToday()
+            viewingSelectedDay = false
+            todayRequest.pending = false
+        }
+    }
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val useDayView = viewingSelectedDay || (savedDayView ?: (density.fontScale > 1.5f))
@@ -516,6 +529,13 @@ private fun TimetableHeader(
                     text = { Text(stringResource(Res.string.refresh_timetable)) },
                     leadingIcon = { Icon(Icons.Rounded.Refresh, null) },
                     onClick = { menu = false; onRefresh() })
+                LocalOpenToday.current?.let { open ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.today_window)) },
+                        leadingIcon = { Icon(Icons.Rounded.Today, null) },
+                        onClick = { menu = false; open() },
+                    )
+                }
                 if (showReturn) DropdownMenuItem(
                     text = {
                         Text(

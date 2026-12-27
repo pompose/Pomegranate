@@ -1,0 +1,6 @@
+<resources>
+    <color name="today_card">#1C2030</color>
+    <color name="today_text">#F0F2FB</color>
+    <color name="today_sub">#B1B9CE</color>
+    <color name="today_active">#2B3964</color>
+</resources>

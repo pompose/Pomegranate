@@ -4,6 +4,8 @@ import com.chow.pomegranate.data.local.PreferenceKeys
 import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.utils.campusZone
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import com.chow.pomegranate.session.LocalAccount
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
@@ -37,8 +39,8 @@ internal fun LocalDate.firstTeachingMonday(): LocalDate =
 
 @Serializable
 internal data class AcademicWeekAnchor(val week: Int, val monday: LocalDate) {
-    fun weekOn(date: LocalDate): Int =
-        (week + monday.daysUntil(date.monday()) / 7).coerceIn(0, MAX_ACADEMIC_WEEK)
+    fun elapsedWeek(date: LocalDate): Int = week + monday.daysUntil(date.monday()) / 7
+    fun weekOn(date: LocalDate): Int = elapsedWeek(date).coerceIn(0, MAX_ACADEMIC_WEEK)
 }
 
 internal data class AcademicWeekSelection(val week: Int? = null, val manual: Boolean = false)
@@ -69,6 +71,28 @@ class AcademicWeekRepository(
         if (preferences.get(key) == null) preferences.set(key, Json.encodeToString(anchor))
         preferences.remove(PreferenceKeys.WEEK)
         preferences.remove(PreferenceKeys.WEEK_ANCHOR)
+    }
+
+    /** 小组件只读取本地校历，不能因添加组件而触发登录或联网。 */
+    internal fun savedWeeks(account: LocalAccount, today: LocalDate) = flow {
+        migrateLegacy(today)
+        val term = Semester.at(today)
+        emitAll(combine(
+            preferences.observe(manualKey(term)),
+            calendars?.observeSaved(account, term) ?: flowOf(null),
+        ) { value, dates ->
+            val manual = decode(value)
+            val anchor = manual ?: dates?.let { AcademicWeekAnchor(1, it.start.firstTeachingMonday()) }
+            WidgetWeeks(anchor, dates.takeIf { manual == null })
+        })
+    }
+
+    internal data class WidgetWeeks(val anchor: AcademicWeekAnchor?, val dates: CampusCalendarRepository.Dates?) {
+        fun week(date: LocalDate): Int? {
+            if (dates != null && date !in dates.range()) return 0
+            // The pager clamps its index. A widget must not repeat the final teaching week.
+            return anchor?.elapsedWeek(date)?.takeIf { it in 0..MAX_ACADEMIC_WEEK }
+        }
     }
 
     suspend fun get(date: LocalDate = currentLocalDate()): Int =

@@ -19,9 +19,19 @@ fun main() {
 
 private fun launchDesktop() = application {
     var appTitle by remember { mutableStateOf("") }
-    Window(onCloseRequest = ::exitApplication, title = appTitle) {
+    var mainVisible by remember { mutableStateOf(true) }
+    val today = remember { DesktopToday() }
+    Window(
+        visible = mainVisible,
+        onCloseRequest = { if (today.visible) mainVisible = false else exitApplication() },
+        title = appTitle,
+    ) {
         CompositionLocalProvider(LocalExitForUpdate provides ::exitApplication) {
-            App(onTitleResolved = { appTitle = it })
+            today.Host(onTitle = { appTitle = it }, onOpenMain = {
+                mainVisible = true
+                window.extendedState = java.awt.Frame.NORMAL
+                window.toFront()
+            })
         }
     }
 }

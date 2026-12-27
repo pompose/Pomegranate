@@ -1,5 +1,6 @@
 package com.chow.pomegranate
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,14 +13,24 @@ import androidx.core.view.WindowCompat
 import org.koin.android.ext.koin.androidContext
 
 class MainActivity : ComponentActivity() {
+    private val todayNavigation = TodayNavigation()
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == OPEN_TODAY) todayNavigation.open()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         WindowCompat.enableEdgeToEdge(window)
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && intent.action == OPEN_TODAY) todayNavigation.open()
 
         setContent {
             App(
                 platformKoinConfiguration = { androidContext(this@MainActivity) },
                 onThemeResolved = ::applyThemeToWindow,
+                todayNavigation = todayNavigation,
+                onTodayChanged = { TodayWidget.publish(applicationContext, it) },
             )
         }
     }

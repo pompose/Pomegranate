@@ -61,6 +61,9 @@ class TimetableRepository(
     internal fun observeSaved(account: LocalAccount, semester: Semester) =
         snapshots.observe(account, "$storagePrefix$semester", Timetable.serializer())
 
+    internal fun observeSavedSnapshot(account: LocalAccount, semester: Semester) =
+        snapshots.observeSnapshot(account, "$storagePrefix$semester", Timetable.serializer())
+
     internal suspend fun cachedTimetable(account: LocalAccount, semester: Semester): SavedAcademicData<Timetable>? =
         snapshots.readSnapshot(account, "$storagePrefix$semester", Timetable.serializer())
             ?.takeIf { session.localAccount.first() == account }

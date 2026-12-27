@@ -63,6 +63,14 @@ class AcademicSnapshotRepository(
             payload?.let { withContext(codecDispatcher) { json.decodeFromString(serializer, it) } }
         }
 
+    internal fun <T> observeSnapshot(account: LocalAccount, key: String, serializer: KSerializer<T>) =
+        dao.observeSnapshot(account.userId, key, account.isDemo).distinctUntilChanged().map { snapshot ->
+            snapshot?.let {
+                val value = withContext(codecDispatcher) { json.decodeFromString(serializer, it.payload) }
+                SavedAcademicData(value, it.syncedAtMillis)
+            }
+        }
+
     internal suspend fun <T> readSnapshot(
         account: LocalAccount,
         key: String,

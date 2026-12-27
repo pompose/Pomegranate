@@ -1470,4 +1470,22 @@
     <string name="rooms_login">請先取得本學期的全校課表</string>
     <string name="rooms_import_semester">學期不符，請選擇本學期的全校課表。</string>
     <string name="rooms_unavailable">課表中未辨識到普通教室</string>
+    <string name="today_window">開啟今日課表小窗</string>
+    <string name="today_title">今日課表</string>
+    <string name="today_empty">今天沒有課</string>
+    <string name="today_sync">開啟小石榴同步課表</string>
+    <string name="today_live">上課中</string>
+    <string name="today_next">下一節</string>
+    <string name="today_done">今天的課上完了</string>
+    <string name="today_count">共 %1$d 次 · 未開始 %2$d 次</string>
+    <string name="today_pin">置頂</string>
+    <string name="today_minimize">最小化</string>
+    <string name="today_open">開啟主視窗</string>
+    <string name="today_check">請核對課表</string>
+    <string name="today_partial">僅部分課表</string>
+    <string name="today_conflict">時間衝突</string>
+    <string name="today_demo">範例課表</string>
+    <string name="today_saved">%1$s 同步</string>
+    <string name="today_selection">選課</string>
+    <string name="today_free">享受自由時間吧</string>
 </resources>

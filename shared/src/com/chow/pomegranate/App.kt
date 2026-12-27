@@ -370,6 +370,8 @@ fun App(
     platformKoinConfiguration: KoinAppDeclaration? = null,
     onThemeResolved: ((background: Color, isDark: Boolean) -> Unit)? = null,
     onTitleResolved: ((String) -> Unit)? = null,
+    onTodayChanged: ((TodaySchedule) -> Unit)? = null,
+    todayNavigation: TodayNavigation? = null,
 ) {
     KoinApplication(
         configuration = koinConfiguration {
@@ -408,9 +410,15 @@ fun App(
             }
 
             if (!isPreview && demoEnabled == false) MeterPolling()
+            if (!isPreview && onTodayChanged != null) PublishTodaySchedule(onTodayChanged)
 
             // 模式切换保留所在页面、滚动位置与主页选中项。
             val backStack = rememberNavBackStack(configuration = savedStateConfiguration, MainRoute)
+            LaunchedEffect(todayNavigation?.pending) {
+                if (todayNavigation?.pending == true) {
+                    while (backStack.size > 1) backStack.removeLastOrNull()
+                }
+            }
             val imagePreviewActive = backStack.lastOrNull() is CareerTalkImageRoute
             val saveableEntryDecorator = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
 
@@ -493,6 +501,7 @@ fun App(
             CompositionLocalProvider(
                 LocalAppCoroutineScope provides feedbackScope,
                 LocalBackStack provides backStack,
+                LocalTodayNavigation provides todayNavigation,
                 LocalSnackbarHostState provides snackbarHostState,
                 LocalModuleStyle provides moduleStyle,
                 LocalClassroomReplacements provides classrooms,

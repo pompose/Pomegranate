@@ -43,6 +43,9 @@ class CampusCalendarRepository(
     private val synced = MutableStateFlow<Map<Key, ClosedRange<LocalDate>>>(emptyMap())
     private val requests = Mutex()
 
+    internal fun observeSaved(account: LocalAccount, semester: Semester) =
+        snapshots.observe(account, storageKey(semester), Dates.serializer())
+
     internal suspend fun readSaved(account: LocalAccount, semester: Semester): ClosedRange<LocalDate>? =
         synced.value[Key(account, semester)]
             ?: snapshots.read(account, storageKey(semester), Dates.serializer())?.range()

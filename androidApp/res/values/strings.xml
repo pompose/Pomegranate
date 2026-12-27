@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">小石榴</string>
+    <string name="today_widget">今日课表</string>
+    <string name="today_setup">打开小石榴同步课表</string>
 </resources>

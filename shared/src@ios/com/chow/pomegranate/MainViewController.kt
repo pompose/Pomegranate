@@ -9,7 +9,13 @@ import com.chow.pomegranate.ui.screen.main.LocalSideNavigation
 import com.chow.pomegranate.ui.screen.main.SideNavigation
 
 /** One bridge per window. The Compose back stack remains the source of truth. */
-class MainTabs(private val onChange: (Int, List<String>) -> Unit) {
+class MainTabs(
+    private val onToday: (String) -> Unit,
+    private val onChange: (Int, List<String>) -> Unit,
+) {
+    private val today = TodayNavigation()
+    fun openToday() = today.open()
+
     private var vertical by mutableStateOf(false)
     private val navigation = SideNavigation(onChange)
 
@@ -23,7 +29,7 @@ class MainTabs(private val onChange: (Int, List<String>) -> Unit) {
 
     fun controller() = ComposeUIViewController {
         CompositionLocalProvider(LocalSideNavigation provides navigation.takeIf { vertical }) {
-            App()
+            App(todayNavigation = today, onTodayChanged = { onToday(it.encode()) })
         }
     }
 }

@@ -1470,4 +1470,22 @@
     <string name="rooms_login">Get this semester’s campus timetable</string>
     <string name="rooms_import_semester">Choose a school timetable for the current semester.</string>
     <string name="rooms_unavailable">No classrooms found in this timetable</string>
+    <string name="today_window">Open today’s timetable window</string>
+    <string name="today_title">Today</string>
+    <string name="today_empty">No classes today</string>
+    <string name="today_sync">Open Pomegranate to sync</string>
+    <string name="today_live">In class</string>
+    <string name="today_next">Next</string>
+    <string name="today_done">All classes finished</string>
+    <string name="today_count">%1$d total · %2$d upcoming</string>
+    <string name="today_pin">Keep on top</string>
+    <string name="today_minimize">Minimize</string>
+    <string name="today_open">Open main window</string>
+    <string name="today_check">Check schedule</string>
+    <string name="today_partial">Partial schedule</string>
+    <string name="today_conflict">Clash</string>
+    <string name="today_demo">Demo</string>
+    <string name="today_saved">Synced %1$s</string>
+    <string name="today_selection">Selected</string>
+    <string name="today_free">Enjoy your free time</string>
 </resources>

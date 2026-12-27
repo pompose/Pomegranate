@@ -1,5 +1,6 @@
 import UIKit
 import SwiftUI
+import WidgetKit
 import KotlinModules
 
 @MainActor
@@ -7,7 +8,12 @@ private final class TabSelection: ObservableObject {
     @Published var selected = 1
     @Published private(set) var labels: [String] = []
 
-    lazy var tabs = MainTabs { [weak self] index, labels in
+    lazy var tabs = MainTabs(onToday: { json in
+        guard let store = UserDefaults(suiteName: "group.com.chow.pomegranate"),
+              store.string(forKey: "today.v1") != json else { return }
+        store.set(json, forKey: "today.v1")
+        WidgetCenter.shared.reloadTimelines(ofKind: "TodayTimetable")
+    }) { [weak self] index, labels in
         guard let self else { return }
         if self.labels != labels { self.labels = labels }
         if labels.indices.contains(index.intValue), self.selected != index.intValue {
@@ -79,6 +85,12 @@ struct ContentView: View {
     @StateObject private var selection = TabSelection()
 
     var body: some View {
+        content.onOpenURL { url in
+            if url.absoluteString == "pomegranate://today" { selection.tabs.openToday() }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         #if compiler(>=6.4)
         if #available(iOS 27.1, *) {
             AdaptiveContent(selection: selection)

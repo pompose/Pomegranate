@@ -189,6 +189,10 @@ internal fun memoryAcademicSnapshots() = AcademicSnapshotRepository(object : Aca
         values[Triple(userId, key, isDemo)]?.payload
     }
 
+    override fun observeSnapshot(userId: String, key: String, isDemo: Boolean) = entries.map { values ->
+        values[Triple(userId, key, isDemo)]
+    }
+
     override suspend fun save(snapshot: AcademicSnapshotEntity) {
         entries.value = entries.value + (Triple(snapshot.userId, snapshot.key, snapshot.isDemo) to snapshot)
     }

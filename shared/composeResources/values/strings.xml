@@ -1513,4 +1513,22 @@
     <string name="rooms_login">请先获取本学期的全校课表</string>
     <string name="rooms_import_semester">学期不符，请选择本学期的全校课表。</string>
     <string name="rooms_unavailable">课表中未识别到普通教室</string>
+    <string name="today_window">打开今日课表小窗</string>
+    <string name="today_title">今日课表</string>
+    <string name="today_empty">今天没有课</string>
+    <string name="today_sync">打开小石榴同步课表</string>
+    <string name="today_live">上课中</string>
+    <string name="today_next">下一节</string>
+    <string name="today_done">今天的课上完了</string>
+    <string name="today_count">共 %1$d 次 · 未开始 %2$d 次</string>
+    <string name="today_pin">置顶</string>
+    <string name="today_minimize">最小化</string>
+    <string name="today_open">打开主窗口</string>
+    <string name="today_check">请核对课表</string>
+    <string name="today_partial">仅部分课表</string>
+    <string name="today_conflict">时间冲突</string>
+    <string name="today_demo">示例课表</string>
+    <string name="today_saved">%1$s 同步</string>
+    <string name="today_selection">选课</string>
+    <string name="today_free">享受自由时间吧</string>
 </resources>

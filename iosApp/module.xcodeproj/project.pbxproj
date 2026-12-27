@@ -6,8 +6,31 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXCopyFilesBuildPhase section */
+		ABCDEF010203040506070822 /* Embed App Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (ABCDEF010203040506070810, ); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		ABCDEF010203040506070821 = {isa = PBXTargetDependency; target = ABCDEF010203040506070830; targetProxy = ABCDEF010203040506070820; };
+/* End PBXTargetDependency section */
+
+/* Begin PBXContainerItemProxy section */
+		ABCDEF010203040506070820 = {isa = PBXContainerItemProxy; containerPortal = 3E137B5374928F8B33597E6C; proxyType = 1; remoteGlobalIDString = ABCDEF010203040506070830; remoteInfo = TodayWidget; };
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXBuildFile section */
+		ABCDEF010203040506070810 = {isa = PBXBuildFile; fileRef = ABCDEF010203040506070801; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		ABCDEF010203040506070811 = {isa = PBXBuildFile; fileRef = ABCDEF010203040506070802; };
+		ABCDEF010203040506070812 = {isa = PBXBuildFile; fileRef = ABCDEF010203040506070803; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		1DCDCE5E5FDFF3F2FFA0554F /* Pomegranate.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pomegranate.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		ABCDEF010203040506070801 /* TodayWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TodayWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		ABCDEF010203040506070802 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayWidget/TodayWidget.swift; sourceTree = "<group>"; };
+		ABCDEF010203040506070803 = {isa = PBXFileReference; lastKnownFileType = image.png; path = ../shared/composeResources/drawable/ic_logo.png; sourceTree = "<group>"; };
+		ABCDEF010203040506070804 = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Today.entitlements; sourceTree = "<group>"; };
+		ABCDEF010203040506070805 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = TodayWidget/Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -60,6 +83,7 @@
 			children = (
 				89FCE6ECA7592A37E69700C8 /* Configuration */,
 				C27F113D821E71C1C5E8E715 /* src */,
+				ABCDEF010203040506070802, ABCDEF010203040506070803, ABCDEF010203040506070804, ABCDEF010203040506070805,
 				D65BDE488B37C79163CE7267 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -68,6 +92,7 @@
 			isa = PBXGroup;
 			children = (
 				1DCDCE5E5FDFF3F2FFA0554F /* Pomegranate.app */,
+				ABCDEF010203040506070801 /* TodayWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -83,10 +108,12 @@
 				30E39F570E7FFC8CC82FA813 /* Sources */,
 				229309877AC365602519C903 /* Frameworks */,
 				A8BBAD92E9ABA975C6AF869B /* Resources */,
+				ABCDEF010203040506070822 /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				ABCDEF010203040506070821,
 			);
 			fileSystemSynchronizedGroups = (
 				C27F113D821E71C1C5E8E715 /* src */,
@@ -97,6 +124,17 @@
 			productName = iosApp;
 			productReference = 1DCDCE5E5FDFF3F2FFA0554F /* Pomegranate.app */;
 			productType = "com.apple.product-type.application";
+		};
+		ABCDEF010203040506070830 /* TodayWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ABCDEF010203040506070831;
+			buildPhases = (ABCDEF010203040506070823, ABCDEF010203040506070824, );
+			buildRules = ();
+			dependencies = ();
+			name = TodayWidget;
+			productName = TodayWidget;
+			productReference = ABCDEF010203040506070801;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -127,6 +165,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				ABCDEF010203040506070830 /* TodayWidget */,
 				75B18CE591CE66E3745A91AE /* iosApp */,
 			);
 		};
@@ -140,6 +179,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		ABCDEF010203040506070824 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (ABCDEF010203040506070812, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
@@ -172,6 +212,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		ABCDEF010203040506070823 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (ABCDEF010203040506070811, ); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
@@ -304,6 +345,7 @@
 				ARCHS = arm64;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Today.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_ASSET_PATHS = "\"src/Preview Content\"";
@@ -334,6 +376,7 @@
 				ARCHS = arm64;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Today.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_ASSET_PATHS = "\"src/Preview Content\"";
@@ -358,6 +401,40 @@
 			};
 			name = Debug;
 		};
+		ABCDEF010203040506070832 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Today.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "$(TEAM_ID)";
+				INFOPLIST_FILE = TodayWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.chow.pomegranate.TodayWidget;
+				PRODUCT_NAME = TodayWidget;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		ABCDEF010203040506070833 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Today.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "$(TEAM_ID)";
+				INFOPLIST_FILE = TodayWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.chow.pomegranate.TodayWidget;
+				PRODUCT_NAME = TodayWidget;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -379,6 +456,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		ABCDEF010203040506070831 = {isa = XCConfigurationList; buildConfigurations = (ABCDEF010203040506070832, ABCDEF010203040506070833, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 	};
 	rootObject = 3E137B5374928F8B33597E6C /* Project object */;
