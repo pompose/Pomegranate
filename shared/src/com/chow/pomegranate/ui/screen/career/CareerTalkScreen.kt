@@ -61,7 +61,6 @@ import com.chow.pomegranate.service.career.CareerTalkCampus
 import com.chow.pomegranate.service.career.CareerTalkSchedule
 import com.chow.pomegranate.service.career.CareerTalkStatus
 import com.chow.pomegranate.ui.component.AnimatedLazyColumn
-import com.chow.pomegranate.ui.component.AnimatedLazyRow
 import com.chow.pomegranate.ui.component.BackIconButton
 import com.chow.pomegranate.ui.component.BackToTopButton
 import com.chow.pomegranate.ui.component.EmptyMessage
@@ -75,6 +74,8 @@ import com.chow.pomegranate.ui.component.PomSearchBar
 import com.chow.pomegranate.ui.component.PomSearchTopBar
 import com.chow.pomegranate.ui.component.StudyDetailPlaceholder
 import com.chow.pomegranate.ui.component.StudyTabs
+import com.chow.pomegranate.ui.component.ToolbarContentSpacing
+import com.chow.pomegranate.ui.component.ToolbarFilterRow
 import com.chow.pomegranate.ui.component.classroomText
 import com.chow.pomegranate.ui.navigation.AlertDialogSceneStrategy
 import com.chow.pomegranate.ui.navigation.LocalBackStack
@@ -122,7 +123,7 @@ private fun CareerTalkList(viewModel: CareerTalkViewModel, compactHeight: Boolea
     val filters: @Composable () -> Unit = {
         CareerTalkFilters(
             state = state,
-            showDivider = !compactHeight,
+            inToolbar = !compactHeight,
             onCampusSelected = { campus ->
                 if (campus != state.campus) listState.requestScrollToItem(0)
                 viewModel.selectCampus(campus)
@@ -161,7 +162,6 @@ private fun CareerTalkList(viewModel: CareerTalkViewModel, compactHeight: Boolea
                             if (query != state.query) listState.requestScrollToItem(0)
                             viewModel.updateQuery(query)
                         },
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                         placeholder = stringResource(Res.string.career_talk_search),
                         onSearch = {
                             focusManager.clearFocus()
@@ -183,7 +183,9 @@ private fun CareerTalkList(viewModel: CareerTalkViewModel, compactHeight: Boolea
             AnimatedLazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = innerPadding + PaddingValues(16.dp),
+                contentPadding = innerPadding + PaddingValues(
+                    start = 16.dp, end = 16.dp, top = if (compactHeight) 0.dp else ToolbarContentSpacing, bottom = 16.dp,
+                ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (compactHeight) item(key = "filters") { filters() }
@@ -227,7 +229,7 @@ private fun CareerTalkList(viewModel: CareerTalkViewModel, compactHeight: Boolea
 @Composable
 private fun CareerTalkFilters(
     state: CareerTalkUiState,
-    showDivider: Boolean,
+    inToolbar: Boolean,
     onCampusSelected: (CareerTalkCampus) -> Unit,
     onStatusSelected: (CareerTalkStatus) -> Unit,
 ) {
@@ -237,13 +239,10 @@ private fun CareerTalkFilters(
             stringResource(Res.string.career_talks_off_campus),
         ),
         selected = state.campus.ordinal,
-        showDivider = showDivider,
+        showDivider = inToolbar,
         onSelect = { onCampusSelected(CareerTalkCampus.entries[it]) },
     )
-    AnimatedLazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    ToolbarFilterRow(horizontalPadding = if (inToolbar) 16.dp else 0.dp) {
         items(CareerTalkStatus.entries, key = { it.name }) { status ->
             val label = when (status) {
                 CareerTalkStatus.All -> Res.string.notice_filter_all

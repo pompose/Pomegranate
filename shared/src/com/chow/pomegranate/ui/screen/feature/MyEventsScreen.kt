@@ -42,7 +42,6 @@ import com.chow.pomegranate.no_events_with_status
 import com.chow.pomegranate.load_failed_retry
 import com.chow.pomegranate.service.extracurricular.api.EVENT_PAGE_SIZE
 import com.chow.pomegranate.ui.component.AnimatedCardGrid
-import com.chow.pomegranate.ui.component.AnimatedLazyRow
 import com.chow.pomegranate.ui.component.InlineLoadingIndicatorSize
 import com.chow.pomegranate.ui.component.PomLoadingIndicator
 import com.chow.pomegranate.repository.StudyCatalogRepository
@@ -53,6 +52,7 @@ import com.chow.pomegranate.ui.component.StudyRecordCard
 import com.chow.pomegranate.ui.component.openAdaptiveStudyDetail
 import com.chow.pomegranate.ui.component.studyDetailRoute
 import com.chow.pomegranate.ui.component.ToolbarContentSpacing
+import com.chow.pomegranate.ui.component.ToolbarFilterRow
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import kotlinx.coroutines.CancellationException
 import androidx.paging.LoadState
@@ -96,11 +96,7 @@ internal fun MyEventsContent(
     var selected by rememberSaveable { mutableIntStateOf(0) }
     val (state, label) = eventFilters[selected]
     Column(Modifier.fillMaxSize()) {
-        AnimatedLazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        ToolbarFilterRow(Modifier.fillMaxWidth()) {
             itemsIndexed(eventFilters) { index, (_, text) ->
                 FilterChip(
                     selected = selected == index,

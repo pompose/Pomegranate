@@ -512,12 +512,7 @@ private fun StudyCatalogScreen(
                                 AcademicFeature.Teachers -> stringResource(Res.string.search_instructor_name)
                                 else -> stringResource(Res.string.search_teaching_plan)
                             },
-                            Modifier.padding(
-                                start = 16.dp,
-                                top = 16.dp,
-                                end = 16.dp,
-                                bottom = 8.dp
-                            )
+                            Modifier.padding(toolbarSearchPadding(hasFilters = false))
                         )
                     }
                     key(account, if (secondClassroom) pager.currentPage else null) {

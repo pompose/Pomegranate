@@ -75,7 +75,6 @@ import com.chow.pomegranate.semester_load_failed
 import com.chow.pomegranate.service.academic.affairs.model.AcademicAlertItem
 import com.chow.pomegranate.service.academic.affairs.model.AcademicAlertLevel
 import com.chow.pomegranate.ui.component.AnimatedCardGrid
-import com.chow.pomegranate.ui.component.AnimatedLazyRow
 import com.chow.pomegranate.ui.component.BackToTopButton
 import com.chow.pomegranate.ui.component.CachedAcademicTimestamp
 import com.chow.pomegranate.ui.component.EmptyContent
@@ -87,6 +86,7 @@ import com.chow.pomegranate.ui.component.NotLoggedInContent
 import com.chow.pomegranate.ui.component.PomLoadingIndicator
 import com.chow.pomegranate.ui.component.PomPullToRefreshBox
 import com.chow.pomegranate.ui.component.ToolbarContentSpacing
+import com.chow.pomegranate.ui.component.ToolbarFilterRow
 import com.chow.pomegranate.ui.component.occurrenceKeys
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.ui.screen.login.LoginRoute
@@ -259,10 +259,7 @@ private fun AcademicAlertFilters(
     onRetry: () -> Unit,
 ) {
     val semesters = state.page?.items.orEmpty().map { it.semester }.distinct().sortedDescending()
-    AnimatedLazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    ToolbarFilterRow {
         item {
             Box {
                 AssistChip(

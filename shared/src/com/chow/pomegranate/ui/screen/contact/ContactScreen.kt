@@ -251,7 +251,7 @@ private fun DirectorySearch(visible: Boolean, query: String, onQueryChange: (Str
         PomSearchBar(
             query = query,
             onQueryChange = onQueryChange,
-            modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 4.dp).focusRequester(focus),
+            modifier = Modifier.padding(toolbarSearchPadding(hasFilters = true)).focusRequester(focus),
             placeholder = stringResource(Res.string.contact_search),
             onSearch = { manager.clearFocus() },
         )

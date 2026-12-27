@@ -1,19 +1,13 @@
 package com.chow.pomegranate.ui.screen.notice
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.twotone.Notifications
 import androidx.compose.material.icons.twotone.NotificationsActive
-import androidx.compose.material.icons.twotone.OpenInBrowser
 import androidx.compose.material.icons.twotone.SearchOff
 import androidx.compose.material3.*
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
@@ -22,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,7 +47,6 @@ import com.chow.pomegranate.service.academic.notice.model.BasicNotice
 import com.chow.pomegranate.ui.component.*
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.ui.theme.PomegranateExpressiveTheme
-import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -127,7 +121,6 @@ private fun NoticeContent(
     val snackbarHostState = LocalSnackbarHostState.current
     val loadFailedMessage = stringResource(Res.string.load_failed)
     val uriHandler = LocalUriHandler.current
-    val scope = rememberCoroutineScope()
     val gridState = rememberLazyStaggeredGridState()
 
     LaunchedEffect(uiState.initialError) {
@@ -214,7 +207,6 @@ private fun NoticeContent(
                 )
 
                 else -> NoticeList(
-                    notices = uiState.filteredNotices,
                     uiState = uiState,
                     gridState = gridState,
                     contentPadding = innerPadding,
@@ -262,14 +254,10 @@ private fun NoticeTopBar(
                 query = query,
                 onQueryChange = onQueryChange,
                 placeholder = stringResource(Res.string.notice_search),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
         },
         footer = {
-            AnimatedLazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            ) {
+            ToolbarFilterRow {
                 items(NoticeFilter.entries, key = { it.name }) { option ->
                     val label = when (option) {
                         NoticeFilter.All -> stringResource(Res.string.notice_filter_all)
@@ -313,8 +301,7 @@ private fun SearchingContent(
 }
 
 @Composable
-private fun NoticeList(
-    notices: List<BasicNotice>,
+internal fun NoticeList(
     uiState: NoticeUiState,
     gridState: LazyStaggeredGridState,
     contentPadding: PaddingValues,
@@ -322,20 +309,29 @@ private fun NoticeList(
     onContinueSearch: () -> Unit,
     onOpenInBrowser: (String) -> Unit,
     onOpenNotice: (BasicNotice) -> Unit,
-) {
+) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val minColumnWidth = 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val padding = contentPadding + PaddingValues(
+        start = 16.dp, end = 16.dp, top = ToolbarContentSpacing, bottom = 16.dp,
+    )
+    // 单列仍放不下最小列宽时，把图标的位置留给标题。
+    val direction = LocalLayoutDirection.current
+    val gridWidth = maxWidth - padding.calculateLeftPadding(direction) - padding.calculateRightPadding(direction)
+    val showBadge = gridWidth >= minColumnWidth
     AnimatedStaggeredCardGrid(
-        minWidth = 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f),
-        modifier = Modifier.fillMaxSize(), state = gridState,
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            top = contentPadding.calculateTopPadding() + 16.dp,
-            end = 16.dp,
-            bottom = contentPadding.calculateBottomPadding() + 16.dp,
-        ),
-        verticalItemSpacing = 10.dp, gap = 10.dp,
+        minWidth = minColumnWidth,
+        modifier = Modifier.fillMaxSize(),
+        state = gridState,
+        contentPadding = padding,
+        verticalItemSpacing = 8.dp,
     ) {
-        items(notices, key = BasicNotice::urlString) { notice ->
-            NoticeCard(notice, { onOpenInBrowser(notice.urlString) }, { onOpenNotice(notice) })
+        items(uiState.filteredNotices, key = BasicNotice::urlString) { notice ->
+            NoticeCard(
+                notice = notice,
+                showBadge = showBadge,
+                onOpenInBrowser = { onOpenInBrowser(notice.urlString) },
+                onClick = { onOpenNotice(notice) },
+            )
         }
 
         // 搜索有结果但可能还有更多匹配时，给一个继续查找的入口
@@ -405,45 +401,45 @@ private fun LoadMoreFooter(
 @Composable
 private fun NoticeCard(
     notice: BasicNotice,
+    showBadge: Boolean,
     onOpenInBrowser: () -> Unit,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val selected =
         (LocalBackStack.current.lastOrNull() as? NoticeDetailRoute)?.urlString == notice.urlString
     ExpressiveActionCard(onClick, modifier = modifier, selected = selected) { pressed ->
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                ExpressiveIconBadge(
-                    Icons.TwoTone.NotificationsActive,
-                    notice.title.hashCode().and(Int.MAX_VALUE),
-                    pressed,
-                    Modifier.size(36.dp),
-                    20.dp
-                )
-                Text(
-                    notice.date,
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                IconButton(onClick = onOpenInBrowser, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        Icons.TwoTone.OpenInBrowser,
-                        stringResource(Res.string.open_in_browser),
-                        Modifier.size(20.dp)
-                    )
-                }
-            }
-            Text(
-                notice.title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (showBadge) ExpressiveIconBadge(
+                Icons.TwoTone.NotificationsActive,
+                notice.title.hashCode().and(Int.MAX_VALUE),
+                pressed,
+                modifier = Modifier.padding(end = 12.dp),
             )
+            Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    notice.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (notice.date.isNotBlank()) Text(
+                    notice.date,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = onOpenInBrowser) {
+                Icon(
+                    Icons.Rounded.Language,
+                    stringResource(Res.string.open_in_browser),
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
     }
 }

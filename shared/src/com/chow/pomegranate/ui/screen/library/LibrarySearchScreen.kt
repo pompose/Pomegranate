@@ -50,7 +50,6 @@ import com.chow.pomegranate.service.library.LibraryBook
 import com.chow.pomegranate.service.library.LibraryCatalog
 import com.chow.pomegranate.service.library.LibrarySearchField
 import com.chow.pomegranate.ui.component.AnimatedLazyColumn
-import com.chow.pomegranate.ui.component.AnimatedLazyRow
 import com.chow.pomegranate.ui.component.BackIconButton
 import com.chow.pomegranate.ui.component.BackToTopButton
 import com.chow.pomegranate.ui.component.EmptyContent
@@ -59,6 +58,8 @@ import com.chow.pomegranate.ui.component.ExpressiveIconBadge
 import com.chow.pomegranate.ui.component.PomSearchBar
 import com.chow.pomegranate.ui.component.PomSearchTopBar
 import com.chow.pomegranate.ui.component.StudyDetailPlaceholder
+import com.chow.pomegranate.ui.component.ToolbarContentSpacing
+import com.chow.pomegranate.ui.component.ToolbarFilterRow
 import com.chow.pomegranate.ui.component.isStudyTwoPane
 import com.chow.pomegranate.ui.navigation.BottomSheetSceneStrategy
 import com.chow.pomegranate.ui.navigation.LocalBackStack
@@ -117,7 +118,7 @@ private fun LibrarySearchScreen(viewModel: LibrarySearchViewModel = koinViewMode
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val shortWindow = maxHeight < 400.dp
         val filters: @Composable () -> Unit = {
-            LibrarySearchFilters(state.field) { field ->
+            LibrarySearchFilters(state.field, inList = shortWindow && !noResults) { field ->
                 if (state.field != field && state.query != null) listState.requestScrollToItem(0)
                 viewModel.selectField(field)
             }
@@ -132,7 +133,6 @@ private fun LibrarySearchScreen(viewModel: LibrarySearchViewModel = koinViewMode
                             query = state.draft,
                             onQueryChange = viewModel::edit,
                             placeholder = stringResource(Res.string.library_search_hint),
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                             showSearchButton = true,
                             onSearch = { submit() },
                         )
@@ -163,7 +163,9 @@ private fun LibrarySearchScreen(viewModel: LibrarySearchViewModel = koinViewMode
             AnimatedLazyColumn(
                 modifier = Modifier.fillMaxSize().consumeWindowInsets(padding),
                 state = listState,
-                contentPadding = padding + PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                contentPadding = padding + PaddingValues(
+                    start = 16.dp, end = 16.dp, top = if (shortWindow) 0.dp else ToolbarContentSpacing, bottom = 24.dp,
+                ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (shortWindow) item("filters") { filters() }
@@ -198,11 +200,12 @@ private fun LibrarySearchScreen(viewModel: LibrarySearchViewModel = koinViewMode
 }
 
 @Composable
-private fun LibrarySearchFilters(selected: LibrarySearchField, onSelect: (LibrarySearchField) -> Unit) {
-    AnimatedLazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+private fun LibrarySearchFilters(
+    selected: LibrarySearchField,
+    inList: Boolean,
+    onSelect: (LibrarySearchField) -> Unit,
+) {
+    ToolbarFilterRow(horizontalPadding = if (inList) 0.dp else 16.dp) {
         items(LibrarySearchField.entries, key = { it.name }) { field ->
             val label = when (field) {
                 LibrarySearchField.Keyword -> Res.string.library_keyword
