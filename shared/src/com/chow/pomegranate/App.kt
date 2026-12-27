@@ -557,7 +557,7 @@ fun App(
                             loginEntry()
                             // OTP 页
                             otpEntry()
-                            // 紧急电话页
+                            // 校园通讯录页
                             contactEntry()
                             // 教学通知页
                             noticeEntry()

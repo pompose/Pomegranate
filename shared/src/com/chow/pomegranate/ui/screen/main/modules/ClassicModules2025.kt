@@ -18,7 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.ContactPhone
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -78,7 +78,7 @@ internal fun ClassicModules2025(onOpen: (Module) -> Unit) {
 @Composable
 private fun ClassicModuleCard(module: Module, compact: Boolean, onClick: () -> Unit) {
     val icon = when (module) {
-        Module.EmergencyContact -> Icons.Outlined.Call
+        Module.EmergencyContact -> Icons.Outlined.ContactPhone
         Module.UsefulWebsites -> Icons.Outlined.StarOutline
         Module.ExamSchedule -> Icons.AutoMirrored.Outlined.Assignment
         Module.Transcript -> Icons.AutoMirrored.Outlined.ReceiptLong

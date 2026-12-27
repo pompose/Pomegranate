@@ -41,7 +41,7 @@
         <item>12月</item>
     </string-array>
     <string name="otp">OTP</string>
-    <string name="emergency_contact">紧急电话</string>
+    <string name="emergency_contact">校园通讯录</string>
     <string name="academic_notice">教学通知</string>
     <string name="career_talks">宣讲会</string>
     <string name="career_talks_on_campus">校内宣讲会</string>
@@ -288,7 +288,7 @@
     <string name="module_style_stickers">贴纸网格</string>
     <string name="module_style_index">分组列表</string>
     <string name="module_style_cards">经典卡片</string>
-    <string name="module_short_emergency_contact">紧急电话</string>
+    <string name="module_short_emergency_contact">校园联系</string>
     <string name="module_short_academic_notice">教学通知</string>
     <string name="module_short_useful_websites">常用网站</string>
     <string name="module_short_campus_map">校园地图</string>
@@ -313,17 +313,72 @@
 
     <string name="contact_dial">打开%1$s的拨号界面</string>
     <string name="contact_dial_failed">无法打开拨号界面。</string>
-    <string name="contact_hours">工作时间 %1$s</string>
     <string name="website_copy">复制%1$s的链接</string>
     <string name="website_open">在浏览器打开%1$s</string>
     <string name="websites_campus_services">校园服务</string>
     <string name="websites_learning">学习与教务</string>
 
-    <!-- 紧急电话页 -->
+    <!-- 校园通讯录 -->
     <string name="outpatient_department">门诊部急救</string>
     <string name="campus_alarm">校园报警</string>
+    <string name="contact_hours">工作时间 %1$s</string>
     <string name="campus_police_station">校区警务室</string>
     <string name="guanzhou_police_station">官洲派出所</string>
+    <string name="contact_website">网站</string>
+    <string name="contact_search">搜索服务、电话或邮箱</string>
+    <string name="contact_empty">没有找到匹配的联系方式，试试其他关键词或切换校区。</string>
+    <string name="contact_copy">复制%1$s</string>
+    <string name="contact_copied">联系方式已复制</string>
+    <string name="contact_mail">发邮件给%1$s</string>
+    <string name="contact_mail_failed">无法打开邮件应用，可复制邮箱地址。</string>
+    <string name="contact_urgent">紧急求助</string>
+    <string name="contact_life">校园生活</string>
+    <string name="contact_study">学习与教务</string>
+    <string name="contact_student">学生服务</string>
+    <string name="contact_health">医疗与心理健康</string>
+    <string name="contact_feedback">意见反馈</string>
+    <string name="contact_network">校园网报修</string>
+    <string name="contact_network_gz">实验楼 602</string>
+    <string name="contact_network_fs">拓新楼 111</string>
+    <string name="contact_hours_gz">周一至周五 8:00–11:40、14:10–16:45</string>
+    <string name="contact_hours_fs">周一至周五 8:30–11:50、14:00–17:20</string>
+    <string name="contact_wechat_account">微信公众号</string>
+    <string name="contact_it">信息服务</string>
+    <string name="contact_vpn">VPN 与学校邮箱</string>
+    <string name="contact_portal">统一身份认证与融合门户</string>
+    <string name="contact_card">校园卡（一卡通）</string>
+    <string name="contact_repairs">物业与宿舍</string>
+    <string name="contact_property">物业报修</string>
+    <string name="contact_dorm">学生宿舍</string>
+    <string name="contact_logistics">后勤报修</string>
+    <string name="contact_repairs_help">报修咨询</string>
+    <string name="contact_shuttle">两校区班车</string>
+    <string name="contact_lost">调度与失物查询</string>
+    <string name="contact_dining">餐饮服务</string>
+    <string name="contact_dining_supervision">饮食监管</string>
+    <string name="contact_courses">本科选课</string>
+    <string name="contact_course_duty">选课期间值班电话</string>
+    <string name="contact_records">学籍管理科</string>
+    <string name="contact_loans">借阅咨询</string>
+    <string name="contact_resources">资源咨询</string>
+    <string name="contact_tech">技术咨询</string>
+    <string name="contact_faculty">教工咨询</string>
+    <string name="contact_fees">学费缴纳</string>
+    <string name="contact_qq_group">学费咨询 QQ 群（任选一个）</string>
+    <string name="contact_payment_site">财务收费系统（仅限电脑）</string>
+    <string name="contact_payment_mobile">手机缴费 · 学生收费 → 财务收费系统</string>
+    <string name="contact_aid">学生资助</string>
+    <string name="contact_aid_review">家庭经济困难认定</string>
+    <string name="contact_registration">户籍咨询</string>
+    <string name="contact_switchboard">学校总机</string>
+    <string name="contact_clinic">门诊部值班室</string>
+    <string name="contact_counselling">心理咨询中心</string>
+    <string name="contact_booking">QQ 预约咨询</string>
+    <string name="contact_feedback_mail">部门信箱</string>
+    <string name="contact_academics">教务部处长信箱</string>
+    <string name="contact_affairs">学生工作部意见箱</string>
+    <string name="contact_clinic_feedback">门诊部投诉与意见</string>
+    <string name="contact_complaints">后勤服务投诉</string>
 
     <!-- 常用网站页 -->
     <string name="campus_direct_hint">请连接校园网或学校 VPN，在「连接方式」中选择「直连」。</string>

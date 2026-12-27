@@ -8,6 +8,7 @@ import androidx.compose.material.icons.twotone.Badge
 import androidx.compose.material.icons.twotone.CalendarMonth
 import androidx.compose.material.icons.twotone.Campaign
 import androidx.compose.material.icons.twotone.ContactPage
+import androidx.compose.material.icons.twotone.ContactPhone
 import androidx.compose.material.icons.twotone.DateRange
 import androidx.compose.material.icons.twotone.Description
 import androidx.compose.material.icons.twotone.DoorFront
@@ -16,7 +17,6 @@ import androidx.compose.material.icons.twotone.Groups
 import androidx.compose.material.icons.twotone.LocalLibrary
 import androidx.compose.material.icons.twotone.Map
 import androidx.compose.material.icons.twotone.NotificationsActive
-import androidx.compose.material.icons.twotone.Phone
 import androidx.compose.material.icons.twotone.RocketLaunch
 import androidx.compose.material.icons.twotone.School
 import androidx.compose.material.icons.twotone.Security
@@ -89,11 +89,11 @@ enum class Module(
         icon = Icons.TwoTone.Security,
     ),
 
-    /** 紧急电话 */
+    /** 校园通讯录 */
     EmergencyContact(
         label = Res.string.emergency_contact,
         compactLabel = Res.string.module_short_emergency_contact,
-        icon = Icons.TwoTone.Phone,
+        icon = Icons.TwoTone.ContactPhone,
     ),
 
     /** 教学通知 */
