@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material3.ButtonDefaults
@@ -67,6 +66,7 @@ import com.chow.pomegranate.modules_daily_academic
 import com.chow.pomegranate.modules_tools
 import com.chow.pomegranate.repository.AppPreferenceRepository
 import com.chow.pomegranate.save_failed
+import com.chow.pomegranate.ui.component.FitLabelSize
 import com.chow.pomegranate.ui.component.LocalSnackbarHostState
 import com.chow.pomegranate.ui.component.scaleBetween
 import com.chow.pomegranate.ui.navigation.LocalBackStack
@@ -115,12 +115,7 @@ internal fun moduleTileWidth(windowWidth: Dp, fontScale: Float): Dp {
     return maxOf(minimum, preferred)
 }
 
-private val CardLabelSize = TextAutoSize.StepBased(10.sp, 12.sp)
-private val StickerLabelSize = TextAutoSize.StepBased(10.sp, 14.sp)
-// 将行间的一部分留白移进按钮内，避免贴纸阴影被按钮轮廓截断。
-private val StickerPadding = 6.dp
-private val StickerRowGap = 14.dp - StickerPadding * 2
-private val SectionSpacing = 32.dp
+private val CardLabelSize = FitLabelSize(10.sp, 12.sp)
 
 internal val moduleSections = listOf(
     listOf(
@@ -172,19 +167,13 @@ internal fun ModulesContent(style: ModuleStyle = ModuleStyle.Default, onOpen: (M
     }
     val colors = MaterialTheme.colorScheme
     val dark = colors.surface.luminance() < colors.onSurface.luminance()
-    val stickers = style == ModuleStyle.Stickers
     val indexLayout = style == ModuleStyle.Index
-    val rowSpacing = when {
-        indexLayout -> 0.dp
-        stickers -> StickerRowGap
-        else -> 6.dp
-    }
+    val rowSpacing = if (indexLayout) 0.dp else 6.dp
     val density = LocalDensity.current
     val fontScale = density.fontScale.coerceAtLeast(1f)
     val layoutDirection = LocalLayoutDirection.current
     Scaffold { innerPadding ->
-        val background = if (stickers) Modifier.notebookDots(dark) else Modifier
-        BoxWithConstraints(background.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             // 侧栏展开时预留其最终宽度，避免同一次拖动中网格先变宽、再变窄。
             val sideNavigation = LocalSideNavigation.current != null
             // 系统竖栏占用的是安全区，入口按实际可用宽度缩放。
@@ -197,13 +186,11 @@ internal fun ModulesContent(style: ModuleStyle = ModuleStyle.Default, onOpen: (M
             val tileWidth = moduleTileWidth(windowWidth, fontScale)
             val spacing = windowWidth.scaleBetween(400.dp, 680.dp, 6.dp, 8.dp)
             val sidePadding = windowWidth.scaleBetween(400.dp, 680.dp, 12.dp, 16.dp)
-            // 贴纸按钮已含上下留白，避免在网格边缘重复计算。
-            val edgePadding = if (stickers) 16.dp - StickerPadding else 16.dp
             val contentPadding = innerPadding + PaddingValues(
                 start = sidePadding,
-                top = edgePadding,
+                top = 16.dp,
                 end = sidePadding,
-                bottom = if (sideNavigation) edgePadding else 104.dp,
+                bottom = if (sideNavigation) 16.dp else 104.dp,
             )
             val padding = contentPadding.calculateStartPadding(layoutDirection) +
                 contentPadding.calculateEndPadding(layoutDirection)
@@ -233,11 +220,11 @@ internal fun ModulesContent(style: ModuleStyle = ModuleStyle.Default, onOpen: (M
             ) {
                 moduleSections.forEachIndexed { index, modules ->
                     if (index > 0 || style == ModuleStyle.Cards) {
-                        item(key = "gap-$index", span = { GridItemSpan(maxLineSpan) }) {
+                        item(key = "gap-$index", contentType = "section", span = { GridItemSpan(maxLineSpan) }) {
                             ModuleSectionBreak(style, index)
                         }
                     }
-                    items(modules, key = { it.name }) { module ->
+                    items(modules, key = { it.name }, contentType = { "module" }) { module ->
                         ModuleItem(
                             module = module,
                             onClick = { onOpen(module) },
@@ -284,8 +271,7 @@ private fun ModuleSectionBreak(style: ModuleStyle, section: Int) {
                 )
             })
         }
-        // 网格在占位行的上下各加一次行距。
-        else -> Spacer(Modifier.height(SectionSpacing - StickerPadding * 2 - StickerRowGap * 2))
+        ModuleStyle.Classic2025 -> Unit
     }
 }
 
@@ -318,11 +304,7 @@ private fun ModuleItem(
         ),
         contentPadding = PaddingValues(
             horizontal = 4.dp,
-            vertical = when {
-                cards -> 8.dp
-                style == ModuleStyle.Stickers -> StickerPadding
-                else -> 0.dp
-            },
+            vertical = if (cards) 8.dp else 0.dp,
         ),
         interactionSource = interactions,
     ) {
@@ -354,9 +336,9 @@ private fun ModuleItem(
                         label,
                         modifier = labelModifier,
                         maxLines = 1,
-                        autoSize = if (cards) CardLabelSize else StickerLabelSize,
+                        autoSize = CardLabelSize,
                         textAlign = TextAlign.Center,
-                        style = if (cards) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium,
                     )
                 }
             }

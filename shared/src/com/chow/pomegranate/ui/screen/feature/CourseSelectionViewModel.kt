@@ -393,11 +393,19 @@ class CourseSelectionViewModel(
     /** 滑动经过的相邻页只读缓存，不发起搜索或中断当前页。 */
     internal fun categoryPage(
         current: CourseSelectionUiState.Success, category: CourseSelectCategory,
-    ): CourseSelectionUiState.Success? {
+    ): CourseSelectionUiState.Success {
         if (category == current.category) return current
         val target = current.withFilters(category, preferenceMode = workspace.state.value.preferenceMode)
-        val saved = categories[target] ?: return null
-        return target.withResults(saved)
+        // 待输入筛选条件的分类不会发请求，直接显示提示。其他未缓存页与停稳后的搜索共用加载状态。
+        if (!target.needsFilters) categories[target]?.let { return target.withResults(it) }
+        return target.copy(
+            searchResults = emptyList(),
+            hasMore = false,
+            searchProgress = CourseSearchProgress(),
+            isSearching = !target.needsFilters,
+            appendError = false,
+            notice = null,
+        )
     }
 
     private fun CourseSelectionUiState.Success.withResults(matches: CourseMatches) = copy(

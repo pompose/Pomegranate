@@ -20,6 +20,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -34,6 +35,18 @@ class NoticeViewModelTest {
     @AfterTest
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun filteredResultsAreReusedOnlyWithinTheSameNoticeSnapshot() {
+        val notices = listOf(notice("考试"), notice("选课"))
+        val all = NoticeUiState(notices = notices)
+        assertSame(notices, all.filteredNotices)
+        val search = all.copy(query = "考试")
+        assertSame(search.filteredNotices, search.filteredNotices)
+        assertEquals(listOf(notices.first()), search.filteredNotices)
+        assertEquals(listOf(notices.last()), search.copy(query = "选课").filteredNotices)
+        assertEquals(2, search.copy(notices = notices + notice("期末考试")).filteredNotices.size)
     }
 
     @Test

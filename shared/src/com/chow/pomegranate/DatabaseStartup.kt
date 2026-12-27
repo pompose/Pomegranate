@@ -10,12 +10,14 @@ import androidx.compose.ui.unit.dp
 import com.chow.pomegranate.data.local.AppDatabase
 import com.chow.pomegranate.data.local.DatabaseFailure
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.currentKoinScope
 
 /** 语言、主题和账号都依赖数据库。先完成一次只读访问，失败时不启动下游订阅。 */
 @Composable
-internal fun DatabaseStartup(content: @Composable () -> Unit) {
+internal fun DatabaseStartup(onFailureShown: () -> Unit, content: @Composable () -> Unit) {
     if (LocalInspectionMode.current) {
         content()
         return
@@ -26,7 +28,9 @@ internal fun DatabaseStartup(content: @Composable () -> Unit) {
     var failure by remember(scope, attempt) { mutableStateOf<DatabaseFailure?>(null) }
     LaunchedEffect(scope, attempt) {
         try {
-            scope.get<AppDatabase>().preferenceDao().checkReady()
+            withContext(Dispatchers.Default) {
+                scope.get<AppDatabase>().preferenceDao().checkReady()
+            }
             ready = true
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -38,6 +42,8 @@ internal fun DatabaseStartup(content: @Composable () -> Unit) {
         content()
         return
     }
+    val reason = failure ?: return
+    SideEffect(onFailureShown)
     MaterialTheme {
         Surface(Modifier.fillMaxSize()) {
             Column(
@@ -45,20 +51,15 @@ internal fun DatabaseStartup(content: @Composable () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val reason = failure
-                if (reason == null) {
-                    CircularProgressIndicator()
-                } else {
-                    Text(stringResource(Res.string.database_unavailable), style = MaterialTheme.typography.titleLarge)
-                    Text(stringResource(when (reason) {
-                        DatabaseFailure.Storage -> Res.string.database_storage
-                        DatabaseFailure.Busy -> Res.string.database_busy
-                        DatabaseFailure.Migration -> Res.string.database_migration
-                        DatabaseFailure.Corrupt -> Res.string.database_corrupt
-                        DatabaseFailure.Unknown -> Res.string.database_unknown
-                    }))
-                    Button(onClick = { attempt++ }) { Text(stringResource(Res.string.retry)) }
-                }
+                Text(stringResource(Res.string.database_unavailable), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(when (reason) {
+                    DatabaseFailure.Storage -> Res.string.database_storage
+                    DatabaseFailure.Busy -> Res.string.database_busy
+                    DatabaseFailure.Migration -> Res.string.database_migration
+                    DatabaseFailure.Corrupt -> Res.string.database_corrupt
+                    DatabaseFailure.Unknown -> Res.string.database_unknown
+                }))
+                Button(onClick = { attempt++ }) { Text(stringResource(Res.string.retry)) }
             }
         }
     }

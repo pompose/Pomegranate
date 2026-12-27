@@ -53,6 +53,9 @@ import org.jetbrains.compose.resources.stringResource
 internal actual val documentViewAppliesContentPadding: Boolean = true
 
 @Composable
+internal actual fun rememberDocumentEngine(): Result<Unit>? = Result.success(Unit)
+
+@Composable
 internal actual fun PlatformDocumentWebView(
     html: String,
     onOpenLink: (String) -> Unit,

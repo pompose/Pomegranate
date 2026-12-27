@@ -285,7 +285,6 @@
     <string name="otp_secret_hint">填写服务提供的 Base32 密钥</string>
     <string name="otp_defaults">%1$s 位 · %2$s 秒</string>
     <string name="module_style">模块页风格</string>
-    <string name="module_style_stickers">贴纸网格</string>
     <string name="module_style_index">分组列表</string>
     <string name="module_style_cards">经典卡片</string>
     <string name="module_short_emergency_contact">校园联系</string>

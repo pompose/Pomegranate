@@ -18,9 +18,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * 融合搜索栏的顶部导航。
  *
- * 标题栏、搜索栏和 [footer] 共用同一层毛玻璃容器（调用方在 `modifier` 上挂
- * `cloudy`/`liquid` 之类的效果），因此搜索栏看起来是导航的一部分，
- * 而不是飘在内容区的一块独立控件。
+ * 标题栏、搜索栏和 [footer] 共用同一层顶栏背景。
  *
  * @param title 标题
  * @param searchBar 搜索栏，`null` 表示不展示

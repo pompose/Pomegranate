@@ -1,7 +1,6 @@
 package com.chow.pomegranate.ui.component
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -10,6 +9,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.toPath
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -27,6 +27,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
+import androidx.graphics.shapes.RoundedPolygon
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private enum class BadgeVariant(val polygon: RoundedPolygon) {
+    Cookie(MaterialShapes.Cookie4Sided),
+    Clover(MaterialShapes.Clover4Leaf),
+    Gem(MaterialShapes.Gem),
+    Scallop(MaterialShapes.Cookie9Sided);
+
+    // 同一轮廓只在第一次按压时计算一次变形路径的对应关系。
+    val morph by lazy { Morph(polygon, MaterialShapes.Circle) }
+}
 
 /** 共享的小型标识：主题配色、Material 形状、按压时平滑变圆。 */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -39,20 +51,17 @@ fun ExpressiveIconBadge(
     iconSize: Dp = 22.dp,
     containerColor: Color? = null,
     contentColor: Color? = null,
-    border: BorderStroke? = null,
-    shadowElevation: Dp = 0.dp,
 ) {
-    val polygon = when (variant % 4) {
-        0 -> MaterialShapes.Cookie4Sided
-        1 -> MaterialShapes.Clover4Leaf
-        2 -> MaterialShapes.Gem
-        else -> MaterialShapes.Cookie9Sided
-    }
-    val morph = remember(polygon) { Morph(polygon, MaterialShapes.Circle) }
+    val badge = BadgeVariant.entries[variant.mod(BadgeVariant.entries.size)]
     val progress by animateFloatAsState(
         if (pressed) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "Icon shape",
     )
-    val shape = remember(morph, progress) { BadgeShape(morph, progress.coerceIn(0f, 1f)) }
+    val fraction = progress.coerceIn(0f, 1f)
+    val shape = if (fraction == 0f) {
+        badge.polygon.toShape()
+    } else {
+        remember(badge, fraction) { BadgeShape(badge.morph, fraction) }
+    }
     val colors = MaterialTheme.colorScheme
     val (container, content) = when (variant % 3) {
         0 -> colors.primaryContainer to colors.onPrimaryContainer
@@ -64,8 +73,6 @@ fun ExpressiveIconBadge(
         shape = shape,
         color = containerColor ?: container,
         contentColor = contentColor ?: content,
-        border = border,
-        shadowElevation = shadowElevation,
     ) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(iconSize)) }
     }

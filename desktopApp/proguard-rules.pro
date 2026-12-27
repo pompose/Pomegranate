@@ -56,6 +56,3 @@
 # Signature-polymorphic MethodHandle calls are resolved by the JVM at runtime.
 -dontwarn com.conamobile.pdfkmp.viewer.TrackpadMagnify_jvmKt
 -dontwarn org.apache.pdfbox.io.IOUtils
-
-# Unused Cloudy backend compiled against another Skia overload.
--dontwarn com.skydoves.cloudy.internal.MirageBackendProgram**

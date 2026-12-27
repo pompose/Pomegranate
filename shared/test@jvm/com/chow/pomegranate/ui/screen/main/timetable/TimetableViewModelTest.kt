@@ -228,8 +228,18 @@ class TimetableViewModelTest {
                 suspend fun settled() = screen.uiState.first {
                     it is CourseSelectionUiState.Success && !it.isSearching && !screen.isRefreshing.value
                 } as CourseSelectionUiState.Success
-                val _ = screen.uiState.first { it is CourseSelectionUiState.Success && it.searchResults.isNotEmpty() }
+                val general = screen.uiState.first {
+                    it is CourseSelectionUiState.Success && it.searchResults.isNotEmpty()
+                } as CourseSelectionUiState.Success
                 val category = CourseSelectCategory.CrossGrade
+                val preview = screen.categoryPage(general, category)
+                assertTrue(preview.needsFilters)
+                assertFalse(preview.isSearching)
+                assertTrue(preview.searchResults.isEmpty())
+                val uncached = screen.categoryPage(general, CourseSelectCategory.Optional)
+                assertTrue(uncached.isSearching)
+                assertTrue(uncached.searchResults.isEmpty())
+                assertSame(general, screen.uiState.value)
                 screen.submitKeyword(CourseSelectCategory.General, "只在本地")
                 screen.search(category = category)
                 assertTrue(settled().needsFilters)

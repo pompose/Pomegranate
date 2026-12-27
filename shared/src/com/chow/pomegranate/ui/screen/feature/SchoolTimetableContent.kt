@@ -14,12 +14,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.chow.pomegranate.Res
@@ -221,50 +220,25 @@ internal fun SchoolTimetableRow(
                     )
                 }
             } else if (selection != null) SchoolAuditCheckbox(selection, available, record.title)
-            BoxWithConstraints(Modifier.weight(1f)) {
-                val width = maxWidth
-                val density = LocalDensity.current
-                val scale = density.fontScale.coerceAtLeast(1f)
-                val labelStyle = MaterialTheme.typography.labelLarge
-                val measurer = rememberTextMeasurer()
-                val labelWidth = remember(measurer, schedule, labelStyle, density) {
-                    with(density) { measurer.measure(schedule, labelStyle, softWrap = false).size.width.toDp() }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SchoolCourseHeading(courseNameText(record.title), schedule)
+                if (available.any { it.isAudited }) {
+                    InTimetableBadge(label = stringResource(Res.string.audit_batch_audited, available.count { it.isAudited }))
+                } else if (inTimetable) {
+                    InTimetableBadge()
+                } else if (unavailable) {
+                    Text(stringResource(Res.string.audit_course_no_periods), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                 }
-                // 按实际文案给右侧课次留位，课名至少保留约六个汉字的宽度。
-                val stacked = width < labelWidth + 10.dp + 96.dp * scale
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            courseNameText(record.title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis,
+                if (record.subtitle.isNotBlank() || locations.isNotBlank()) {
+                    SchoolCourseInfo {
+                        if (record.subtitle.isNotBlank()) SchoolTimetableInfo(
+                            Icons.Rounded.PersonOutline, stringResource(Res.string.instructor),
+                            record.subtitle,
                         )
-                        if (!stacked) Text(schedule, style = labelStyle, color = colors.primary)
-                    }
-                    if (stacked) Text(schedule, style = labelStyle, color = colors.primary)
-                    if (available.any { it.isAudited }) {
-                        InTimetableBadge(label = stringResource(Res.string.audit_batch_audited, available.count { it.isAudited }))
-                    } else if (inTimetable) {
-                        InTimetableBadge()
-                    } else if (unavailable) {
-                        Text(stringResource(Res.string.audit_course_no_periods), style = labelStyle, color = colors.onSurfaceVariant)
-                    }
-                    if (record.subtitle.isNotBlank() || locations.isNotBlank()) {
-                        val split = width >= 240.dp * scale
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            maxItemsInEachRow = if (split) 2 else 1,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            if (record.subtitle.isNotBlank()) SchoolTimetableInfo(
-                                Icons.Rounded.PersonOutline, stringResource(Res.string.instructor),
-                                record.subtitle, Modifier.weight(1f),
-                            )
-                            if (locations.isNotBlank()) SchoolTimetableInfo(
-                                Icons.Outlined.LocationOn, stringResource(Res.string.classroom),
-                                locations, Modifier.weight(1f),
-                            )
-                        }
+                        if (locations.isNotBlank()) SchoolTimetableInfo(
+                            Icons.Outlined.LocationOn, stringResource(Res.string.classroom),
+                            locations,
+                        )
                     }
                 }
             }
@@ -272,10 +246,55 @@ internal fun SchoolTimetableRow(
     }
 }
 
+// 直接用课次的测量结果排版，避免滚动时为每张卡额外排版一次相同文字。
 @Composable
-private fun SchoolTimetableInfo(icon: ImageVector, label: String, value: String, modifier: Modifier) {
+private fun SchoolCourseHeading(title: String, schedule: String) {
+    Layout(content = {
+        Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(schedule, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    }) { children, constraints ->
+        val gap = 10.dp.roundToPx()
+        val time = children[1].measure(constraints)
+        val remaining = constraints.maxWidth - time.width - gap
+        // 课名至少保留约六个汉字的宽度。
+        val stacked = remaining < (96.dp * fontScale.coerceAtLeast(1f)).roundToPx()
+        val name = children[0].measure(if (stacked) constraints else constraints.copy(maxWidth = remaining))
+        val height = if (stacked) name.height + 4.dp.roundToPx() + time.height else maxOf(name.height, time.height)
+        layout(constraints.maxWidth, height) {
+            name.placeRelative(0, if (stacked) 0 else (height - name.height) / 2)
+            time.placeRelative(
+                if (stacked) 0 else constraints.maxWidth - time.width,
+                if (stacked) height - time.height else (height - time.height) / 2,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SchoolCourseInfo(content: @Composable () -> Unit) {
+    Layout(content = content) { children, constraints ->
+        val width = constraints.maxWidth
+        val split = children.size == 2 && width >= (240.dp * fontScale.coerceAtLeast(1f)).roundToPx()
+        val column = if (split) (width - 12.dp.roundToPx()) / 2 else width
+        val cell = constraints.copy(minWidth = column, maxWidth = column)
+        val first = children.first().measure(cell)
+        val second = children.getOrNull(1)?.measure(cell)
+        val height = when {
+            second == null -> first.height
+            split -> maxOf(first.height, second.height)
+            else -> first.height + 2.dp.roundToPx() + second.height
+        }
+        layout(width, height) {
+            first.placeRelative(0, 0)
+            if (second != null) second.placeRelative(if (split) width - column else 0, if (split) 0 else height - second.height)
+        }
+    }
+}
+
+@Composable
+private fun SchoolTimetableInfo(icon: ImageVector, label: String, value: String) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, label, Modifier.size(14.dp), tint = color)
         Text(
             value, style = MaterialTheme.typography.bodySmall, color = color,

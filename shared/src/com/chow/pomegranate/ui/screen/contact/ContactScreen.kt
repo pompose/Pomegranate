@@ -224,7 +224,7 @@ internal fun ContactGrid(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (emergency.isNotEmpty()) {
-                item(key = "emergency", span = { GridItemSpan(maxLineSpan) }) {
+                item(key = "emergency", span = { GridItemSpan(maxLineSpan) }, contentType = "emergency") {
                     EmergencyRows(emergency, actions)
                 }
             }

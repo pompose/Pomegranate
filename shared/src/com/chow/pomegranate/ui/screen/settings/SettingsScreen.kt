@@ -128,9 +128,6 @@ import com.chow.pomegranate.week_number
 import com.chow.pomegranate.week_tooltip
 import com.chow.pomegranate.week_twenty
 import com.chow.pomegranate.week_zero
-import com.skydoves.cloudy.cloudy
-import com.skydoves.cloudy.rememberSky
-import com.skydoves.cloudy.sky
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -235,9 +232,6 @@ private fun SettingsContent(
 
     val updates = LocalAppUpdateViewModel.current
 
-    // 高斯模糊
-    val sky = rememberSky()
-
     // 主题模式
     val themeMode = viewModel?.themeMode?.collectAsState()?.value ?: ThemeMode.Auto
 
@@ -258,13 +252,12 @@ private fun SettingsContent(
                 onBack = {
                     backStack.removeLastOrNull()
                 },
-                modifier = Modifier.cloudy(sky = sky),
             )
         },
     ) { innerPadding ->
         AnimatedLazyColumn(
             modifier = Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = 720.dp)
-                .fillMaxWidth().sky(sky = sky),
+                .fillMaxWidth(),
             contentPadding = innerPadding + PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

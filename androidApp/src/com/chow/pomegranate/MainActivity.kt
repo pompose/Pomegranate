@@ -2,6 +2,7 @@ package com.chow.pomegranate
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
@@ -25,9 +26,20 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null && intent.action == OPEN_TODAY) todayNavigation.open()
 
+        // 让系统启动窗口直接交给首页或数据库错误页，不绘制中间的空白帧。
+        val decor = window.decorView
+        var startupReady = false
+        decor.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (!startupReady) return false
+                decor.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
         setContent {
             App(
                 platformKoinConfiguration = { androidContext(this@MainActivity) },
+                onStartupReady = { startupReady = true },
                 onThemeResolved = ::applyThemeToWindow,
                 todayNavigation = todayNavigation,
                 onTodayChanged = { TodayWidget.publish(applicationContext, it) },

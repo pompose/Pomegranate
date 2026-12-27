@@ -265,7 +265,6 @@
     <string name="otp_secret_hint">填寫服務提供的 Base32 金鑰</string>
     <string name="otp_defaults">%1$s 位 · %2$s 秒</string>
     <string name="module_style">模組頁風格</string>
-    <string name="module_style_stickers">貼紙網格</string>
     <string name="module_style_index">分組清單</string>
     <string name="module_style_cards">經典卡片</string>
     <string name="module_short_emergency_contact">校園聯繫</string>

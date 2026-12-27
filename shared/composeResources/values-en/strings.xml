@@ -265,7 +265,6 @@
     <string name="otp_secret_hint">Enter the Base32 secret from the service</string>
     <string name="otp_defaults">%1$s digits · %2$s seconds</string>
     <string name="module_style">Module layout</string>
-    <string name="module_style_stickers">Sticker grid</string>
     <string name="module_style_index">Grouped list</string>
     <string name="module_style_cards">Classic cards</string>
     <string name="module_short_emergency_contact">Directory</string>

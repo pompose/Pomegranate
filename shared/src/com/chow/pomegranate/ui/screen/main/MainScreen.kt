@@ -48,7 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -226,7 +226,7 @@ private fun MainContent(
 
     // 性别："我"的图标需要跟随它变化
     val preferenceRepository = koinInject<AppPreferenceRepository>()
-    val gender = preferenceRepository.observe(PreferenceKeys.GENDER)
+    val gender = remember(preferenceRepository) { preferenceRepository.observe(PreferenceKeys.GENDER) }
         .collectAsState(initial = null)
         .value
         ?.toIntOrNull()
@@ -414,13 +414,13 @@ private fun FloatingToolbar(
     val glass = if (liquidState != null) {
         Modifier.liquid(liquidState) {
             shape = CircleShape
-            tint = colors.surface.copy(alpha = if (darkSurface) 0.50f else 0.32f)
-            frost = 4.dp
-            refraction = 0.22f
-            // 减小边缘向内的采样偏移，让刚滑过边缘的内容也能透出来。
-            curve = 0.10f
-            dispersion = 0.04f
-            saturation = 1.12f
+            tint = if (darkSurface) colors.surfaceContainerHigh.copy(alpha = 0.46f) else Color.White.copy(alpha = 0.42f)
+            frost = 0.6.dp
+            refraction = 0.32f
+            curve = 0.30f
+            dispersion = 0.055f
+            edge = if (darkSurface) 0.045f else 0.018f
+            saturation = 1.10f
         }
     } else {
         Modifier.background(
@@ -430,16 +430,19 @@ private fun FloatingToolbar(
             shape = CircleShape,
         )
     }
+    val rim = remember(darkSurface) {
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = if (darkSurface) 0.35f else 0.95f),
+            0.48f to Color.White.copy(alpha = 0.08f),
+            1f to Color.White.copy(alpha = if (darkSurface) 0.18f else 0.65f),
+        )
+    }
     HorizontalFloatingToolbar(
         expanded = expanded,
         modifier = modifier
-            .clip(CircleShape)
+            .shadow(1.dp, CircleShape, clip = true)
             .then(glass)
-            .border(
-                width = 0.2.dp,
-                color = colors.outlineVariant,
-                shape = CircleShape,
-            ),
+            .border(0.7.dp, rim, CircleShape),
         colors = FloatingToolbarDefaults.standardFloatingToolbarColors(toolbarContainerColor = Color.Transparent),
         shape = CircleShape,
         leadingContent = {

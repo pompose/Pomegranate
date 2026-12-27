@@ -46,6 +46,7 @@ import com.chow.pomegranate.*
 import com.chow.pomegranate.repository.MAX_ACADEMIC_WEEK
 import com.chow.pomegranate.service.foundation.Campus
 import com.chow.pomegranate.ui.component.AnimatedLazyRow
+import com.chow.pomegranate.ui.component.FitLabelSize
 import com.chow.pomegranate.ui.component.BackIconButton
 import com.chow.pomegranate.ui.component.BackToTopButton
 import com.chow.pomegranate.ui.component.CachedAcademicTimestamp
@@ -412,7 +413,7 @@ private fun RoomResults(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
+        item(key = "room-summary", contentType = "summary", span = { GridItemSpan(maxLineSpan) }) {
             FlowRow(
                 Modifier.fillMaxWidth().padding(bottom = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -442,7 +443,7 @@ private fun RoomResults(
                 }
             }
         }
-        items(results, key = { it.schedule.room.label }) { result ->
+        items(results, key = { it.schedule.room.label }, contentType = { "room" }) { result ->
             val room = result.schedule.room
             val availability = result.availability(start, end)
             val status = when {
@@ -576,6 +577,8 @@ private fun RoomSlot.background() = with(MaterialTheme.colorScheme) {
     }
 }
 
+private val PeriodNumberSize = FitLabelSize(8.sp, 11.sp)
+
 @Composable
 private fun RoomPeriods(slots: List<RoomSlot>, range: IntRange) {
     val shape = MaterialTheme.shapes.extraSmall
@@ -612,7 +615,7 @@ private fun RoomPeriods(slots: List<RoomSlot>, range: IntRange) {
                 Text(
                     if (slot == RoomSlot.Unknown) "?" else period.toString(),
                     color = contentColorFor(background), style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1, autoSize = TextAutoSize.StepBased(8.sp, 11.sp),
+                    maxLines = 1, autoSize = PeriodNumberSize,
                 )
             }
         }

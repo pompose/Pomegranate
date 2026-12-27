@@ -1,7 +1,11 @@
 package com.chow.pomegranate.ui.screen.feature
 
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
@@ -28,7 +32,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
@@ -230,15 +233,9 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
     val categoryGrids = CourseSelectCategory.entries.map { category ->
         key(work.key, category, current?.queryFor(category), current?.filtersFor(category)) { rememberLazyStaggeredGridState() }
     }
-    val tabAlpha = remember { Animatable(1f) }
-    val categoryAlpha = remember { Animatable(1f) }
-    fun selectPage(state: PagerState, index: Int, alpha: Animatable<Float, *>) {
-        if (index == state.currentPage && !state.isScrollInProgress) return
-        state.requestScrollToPage(index)
-        fallbackScope.launch {
-            alpha.snapTo(.55f)
-            alpha.animateTo(1f, tween(180))
-        }
+    // 点击分类直接定位，拖动则由 Pager 自身过渡，避免整页先变淡再恢复。
+    fun selectPage(state: PagerState, index: Int) {
+        if (index != state.currentPage || state.isScrollInProgress) state.requestScrollToPage(index)
     }
 
     val searchGridState = categoryGrids[categoryPager.currentPage]
@@ -564,7 +561,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                             Box(contentAlignment = Alignment.BottomCenter) {
                                 Tab(
                                     selected = active,
-                                    onClick = { selectPage(pager, index, tabAlpha) },
+                                    onClick = { selectPage(pager, index) },
                                     modifier = Modifier.widthIn(min = 90.dp),
                                     selectedContentColor = MaterialTheme.colorScheme.primary,
                                     unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -589,23 +586,30 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                 Row(
                                     Modifier.padding(horizontal = 16.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
+                                    // 滑动期间继续绑定已选分类。停稳后随查询一起切换，避免禁用输入框导致失焦。
                                     CourseSearchField(
                                         query = current.query,
-                                        enabled = !refreshing && !categoryPager.isScrollInProgress &&
-                                            categoryPager.currentPage == current.category.ordinal,
+                                        enabled = !refreshing,
                                         onQueryChange = { viewModel.submitKeyword(current.category, it) },
                                         quickSearch = current.quickSearch,
                                         compact = paneWidth < 358.dp * LocalDensity.current.fontScale.coerceAtLeast(1f),
                                         onSearch = { viewModel.submitKeyword(current.category, current.query, retry = true) },
                                         modifier = Modifier.weight(1f),
                                     )
-                                    if (current.category.supportsCourseFilters) {
+                                    AnimatedVisibility(
+                                        visible = current.category.supportsCourseFilters,
+                                        enter = expandHorizontally(tween(180), expandFrom = Alignment.End) + fadeIn(tween(150)),
+                                        exit = shrinkHorizontally(tween(180), shrinkTowards = Alignment.End) + fadeOut(tween(150)),
+                                    ) {
                                         FilledTonalIconButton(
-                                            enabled = !refreshing && !categoryPager.isScrollInProgress &&
-                                                categoryPager.currentPage == current.category.ordinal,
+                                            modifier = Modifier.padding(start = 12.dp),
+                                            enabled = !refreshing,
                                             onClick = {
+                                                // 拖动中或按钮退出时，不打开上一分类的筛选页。
+                                                if (!current.category.supportsCourseFilters || categoryPager.isScrollInProgress ||
+                                                    categoryPager.currentPage != current.category.ordinal
+                                                ) return@FilledTonalIconButton
                                                 backStack.add(
                                                     CourseFiltersRoute(
                                                         current.category, current.filters, work.preferenceMode,
@@ -624,7 +628,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                 ) { index, active ->
                                     FilterChip(
                                         selected = active,
-                                        onClick = { selectPage(categoryPager, index, categoryAlpha) },
+                                        onClick = { selectPage(categoryPager, index) },
                                         label = { Text(stringResource(CourseSelectCategory.entries[index].label)) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = MaterialTheme.colorScheme.primary,
@@ -732,7 +736,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
 
                 is CourseSelectionUiState.Success -> HorizontalPager(
                     pager,
-                    Modifier.fillMaxSize().padding(padding.withoutBottom()).graphicsLayer { alpha = tabAlpha.value },
+                    Modifier.fillMaxSize().padding(padding.withoutBottom()),
                     verticalAlignment = Alignment.Top
                 ) { page ->
                     val tab = CourseSelectionTab.entries[page]
@@ -888,7 +892,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                                 if (tab == CourseSelectionTab.Selected) null else candidates[index]
                                             SelectionCourseCard(
                                                 record,
-                                                workspace,
+                                                work,
                                                 enabled = !refreshing && !work.running,
                                                 source = source,
                                                 selectedCourse = selectedCourses?.get(index),
@@ -963,14 +967,13 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                             if (tab == CourseSelectionTab.Select) {
                                 HorizontalPager(
                                     state = categoryPager,
-                                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = categoryAlpha.value },
+                                    modifier = Modifier.fillMaxSize(),
                                     key = { CourseSelectCategory.entries[it].name },
                                     verticalAlignment = Alignment.Top,
                                 ) { index ->
                                     val category = CourseSelectCategory.entries[index]
                                     val pageValue = viewModel.categoryPage(value, category)
-                                    if (pageValue == null) LoadingContent()
-                                    else courseList(pageValue, categoryGrids[index])
+                                    courseList(pageValue, categoryGrids[index])
                                 }
                             } else {
                                 courseList(value, if (tab == CourseSelectionTab.Selected) selectedGridState else favoriteGridState)
@@ -1110,7 +1113,7 @@ internal fun courseStatusText(status: String): String =
 @Composable
 private fun SelectionCourseCard(
     record: StudyRecord,
-    workspace: CourseSelectionWorkspace,
+    work: CourseWorkspaceState,
     enabled: Boolean,
     source: FavoriteCourse?,
     selectedCourse: SelectedCourse?,
@@ -1125,7 +1128,6 @@ private fun SelectionCourseCard(
     val action = record.detail.action
     val selected = isStudyTwoPane() &&
         LocalBackStack.current.lastOrNull().studyDetailRoute()?.id == record.id
-    val work by workspace.state.collectAsState()
     val item = record.detail.cartItem()
     val queued =
         item?.let { c ->

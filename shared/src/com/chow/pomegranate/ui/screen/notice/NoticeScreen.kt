@@ -52,9 +52,6 @@ import com.chow.pomegranate.service.academic.notice.model.BasicNotice
 import com.chow.pomegranate.ui.component.*
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.ui.theme.PomegranateExpressiveTheme
-import com.skydoves.cloudy.cloudy
-import com.skydoves.cloudy.rememberSky
-import com.skydoves.cloudy.sky
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.stringResource
@@ -132,7 +129,6 @@ private fun NoticeContent(
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val gridState = rememberLazyStaggeredGridState()
-    val sky = rememberSky()
 
     LaunchedEffect(uiState.initialError) {
         uiState.initialError?.let {
@@ -168,15 +164,10 @@ private fun NoticeContent(
                 onFilterChange = onFilterChange,
                 onRefresh = onRefresh,
                 onBack = { backStack.removeLastOrNull() },
-                modifier = Modifier.cloudy(sky = sky),
             )
         },
         floatingActionButton = { BackToTopButton(gridState) },
     ) { innerPadding ->
-        // 不能把 innerPadding 加在外层容器上：那样列表的绘制区域会从顶栏下方开始，
-        // 毛玻璃背后没有任何内容可采样，模糊效果就会画错位。
-        // 这里沿用其他页面的做法——滚动区域铺满（含顶栏后方），由列表自己的
-        // contentPadding 让内容避开顶栏。
         PomPullToRefreshBox(
             uiState.isInitialLoading && uiState.notices.isNotEmpty(), onRefresh,
             contentPadding = innerPadding, enabled = !uiState.isInitialLoading
@@ -226,7 +217,6 @@ private fun NoticeContent(
                     notices = uiState.filteredNotices,
                     uiState = uiState,
                     gridState = gridState,
-                    modifier = Modifier.sky(sky = sky),
                     contentPadding = innerPadding,
                     onRetryLoadMore = onRetryLoadMore,
                     onContinueSearch = onContinueSearch,
@@ -243,8 +233,7 @@ private fun NoticeContent(
 /**
  * 顶部导航。
  *
- * 搜索栏与筛选标签都并进同一层毛玻璃容器，和标签行一样的观感，不再是内容区里
- * 单独一块输入框。
+ * 搜索栏和筛选标签与标题共用顶栏背景。
  */
 @Composable
 private fun NoticeTopBar(
@@ -328,7 +317,6 @@ private fun NoticeList(
     notices: List<BasicNotice>,
     uiState: NoticeUiState,
     gridState: LazyStaggeredGridState,
-    modifier: Modifier,
     contentPadding: PaddingValues,
     onRetryLoadMore: () -> Unit,
     onContinueSearch: () -> Unit,
@@ -337,7 +325,7 @@ private fun NoticeList(
 ) {
     AnimatedStaggeredCardGrid(
         minWidth = 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f),
-        modifier = modifier.fillMaxSize(), state = gridState,
+        modifier = Modifier.fillMaxSize(), state = gridState,
         contentPadding = PaddingValues(
             start = 16.dp,
             top = contentPadding.calculateTopPadding() + 16.dp,
@@ -352,7 +340,7 @@ private fun NoticeList(
 
         // 搜索有结果但可能还有更多匹配时，给一个继续查找的入口
         if (uiState.hasActiveSearch && !uiState.isLoadingMore && uiState.canLoadMoreResults && !uiState.isSearchExhausted) {
-            item(span = StaggeredGridItemSpan.FullLine) {
+            item(key = "continue-search", span = StaggeredGridItemSpan.FullLine, contentType = "search") {
                 TextButton(
                     onClick = onContinueSearch,
                     modifier = Modifier.fillMaxWidth(),
@@ -362,7 +350,7 @@ private fun NoticeList(
             }
         }
 
-        item(span = StaggeredGridItemSpan.FullLine) {
+        item(key = "load-more", span = StaggeredGridItemSpan.FullLine, contentType = "footer") {
             LoadMoreFooter(
                 uiState = uiState,
                 onRetryLoadMore = onRetryLoadMore,

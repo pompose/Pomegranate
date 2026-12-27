@@ -55,9 +55,9 @@ class ModulesLayoutTest {
     }
 
     @Test
-    fun savedStylesHaveStableIdsAndFallbackToStickers() {
-        assertEquals(ModuleStyle.Stickers, ModuleStyle.fromId(null))
-        assertEquals(ModuleStyle.Stickers, ModuleStyle.fromId("grid"))
+    fun savedStylesHaveStableIdsAndFallbackToCards() {
+        assertEquals(ModuleStyle.Cards, ModuleStyle.fromId(null))
+        assertEquals(ModuleStyle.Cards, ModuleStyle.fromId("grid"))
         for (style in ModuleStyle.entries) {
             assertEquals(style, ModuleStyle.fromId(style.id))
         }
@@ -106,7 +106,7 @@ class ModulesLayoutTest {
                 val last = when (style) {
                     ModuleStyle.Index -> Module.Teachers
                     ModuleStyle.Classic2025 -> Module.AcademicNotice
-                    else -> Module.EmergencyContact
+                    ModuleStyle.Cards -> Module.EmergencyContact
                 }
                 assertEquals(listOf(last), opened, style.id)
             }
@@ -114,20 +114,9 @@ class ModulesLayoutTest {
     }
 
     @Test
-    fun stickersKeepTheShortRowLeftAlignedAndTheLastRowWithinSixRows() {
-        val opened = mutableListOf<Module>()
-        ImageComposeScene(366, 800) {
-            ProvideAppLanguage(AppLanguage.SimplifiedChinese) {
-                MaterialTheme { ModulesContent(ModuleStyle.Stickers) { opened.add(it) } }
-            }
-        }.use { scene ->
-            scene.render().close()
-            for (point in listOf(Offset(40f, 310f), Offset(310f, 520f))) {
-                scene.sendPointerEvent(PointerEventType.Press, point, type = PointerType.Touch)
-                scene.sendPointerEvent(PointerEventType.Release, point, type = PointerType.Touch)
-            }
-            assertEquals(listOf(Module.AcademicAlert, Module.EmptyRooms), opened)
-        }
+    fun removedStyleFallsBackToCardsAndIsNotOffered() {
+        assertEquals(ModuleStyle.Cards, ModuleStyle.fromId("stickers"))
+        assertEquals(listOf("index", "cards", "classic_2025"), ModuleStyle.entries.map { it.id })
     }
 
     @Test

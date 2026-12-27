@@ -99,9 +99,10 @@ internal class AnimatedGridScope(private val grid: LazyGridScope) {
     fun item(
         key: Any? = null,
         span: (LazyGridItemSpanScope.() -> GridItemSpan)? = null,
+        contentType: Any? = null,
         content: @Composable () -> Unit,
     ) {
-        grid.item(key = key, span = span) { MovingCard(content) }
+        grid.item(key = key, span = span, contentType = contentType) { MovingCard(content) }
     }
 
     fun <T> items(
@@ -137,9 +138,10 @@ internal class AnimatedStaggeredScope(private val grid: LazyStaggeredGridScope) 
     fun item(
         key: Any? = null,
         span: StaggeredGridItemSpan? = null,
+        contentType: Any? = null,
         content: @Composable () -> Unit,
     ) {
-        grid.item(key = key, span = span) { MovingCard(content) }
+        grid.item(key = key, span = span, contentType = contentType) { MovingCard(content) }
     }
 
     fun <T> items(

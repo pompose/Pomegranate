@@ -51,6 +51,9 @@ internal expect fun PlatformDocumentWebView(
 
 internal expect val documentViewAppliesContentPadding: Boolean
 
+@Composable
+internal expect fun rememberDocumentEngine(): Result<Unit>?
+
 internal fun isExternalDocumentLink(url: String): Boolean =
     url.linkScheme() in setOf("http", "https", "mailto", "tel")
 
@@ -182,6 +185,8 @@ internal fun DocumentWebView(
             restore = stringResource(Res.string.academic_program_restore_table),
         )
     } else null
+    // 在后台整理 HTML 的同时准备阅读器，避免首次创建时阻塞页面转场。
+    val engine = rememberDocumentEngine()
     val document by produceState<ReaderDocument?>(
         null, html, baseUrl, title, subtitle, style, useNoticeTypography, useAcademicProgramLayout, darkSurface,
         previewImages, tableFitLabels,
@@ -195,7 +200,10 @@ internal fun DocumentWebView(
     }
     val reader = document
     val scrollPosition = rememberSaveable(html, baseUrl, saver = ReaderScrollPositionSaver) { ReaderScrollPosition() }
-    if (reader == null) {
+    val failure = engine?.exceptionOrNull()
+    if (failure != null) {
+        ErrorContent(failure, modifier, contentPadding)
+    } else if (reader == null || engine == null) {
         LoadingContent(modifier, contentPadding = contentPadding)
     } else {
         PlatformDocumentWebView(

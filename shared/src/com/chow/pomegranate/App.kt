@@ -65,6 +65,7 @@ import com.chow.pomegranate.repository.ClassroomReplacementRepository
 import com.chow.pomegranate.repository.ClassroomReplacements
 import com.chow.pomegranate.repository.DemoModeRepository
 import com.chow.pomegranate.repository.NameReplacementTarget
+import com.chow.pomegranate.repository.TimetableRepository
 import com.chow.pomegranate.service.update.rememberUpdateInstaller
 import com.chow.pomegranate.session.SessionManager
 import com.chow.pomegranate.session.SessionState
@@ -75,7 +76,6 @@ import com.chow.pomegranate.ui.component.LocalAppCoroutineScope
 import com.chow.pomegranate.ui.component.LocalClassroomReplacements
 import com.chow.pomegranate.ui.component.LocalCourseNameReplacements
 import com.chow.pomegranate.ui.component.LocalSnackbarHostState
-import com.chow.pomegranate.ui.component.PomLoadingIndicator
 import com.chow.pomegranate.ui.component.StudyDetailRoute
 import com.chow.pomegranate.ui.navigation.AlertDialogSceneStrategy
 import com.chow.pomegranate.ui.navigation.BottomSheetSceneStrategy
@@ -228,12 +228,15 @@ import com.chow.pomegranate.ui.screen.transcript.transcriptEntry
 import com.chow.pomegranate.ui.screen.websites.WebsitesRoute
 import com.chow.pomegranate.ui.screen.websites.websitesEntry
 import com.chow.pomegranate.ui.theme.PomegranateExpressiveTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 import kotlinx.serialization.modules.subclass
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.KoinApplication
+import org.koin.compose.currentKoinScope
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.dsl.KoinAppDeclaration
@@ -241,7 +244,9 @@ import org.koin.dsl.koinConfiguration
 import org.koin.plugin.module.dsl.modules
 
 /** 序列化配置 */
-internal val savedStateConfiguration = SavedStateConfiguration {
+internal val savedStateConfiguration by lazy(::createSavedStateConfiguration)
+
+private fun createSavedStateConfiguration() = SavedStateConfiguration {
     serializersModule = SerializersModule {
         polymorphic(NavKey::class) {
             subclass(ThemeColorRoute::class)
@@ -372,6 +377,7 @@ fun App(
     onTitleResolved: ((String) -> Unit)? = null,
     onTodayChanged: ((TodaySchedule) -> Unit)? = null,
     todayNavigation: TodayNavigation? = null,
+    onStartupReady: () -> Unit = {},
 ) {
     KoinApplication(
         configuration = koinConfiguration {
@@ -379,7 +385,7 @@ fun App(
             modules(AppModule::class)
         },
     ) {
-        LocalizedAppTheme(onThemeResolved, onTitleResolved) {
+        LocalizedAppTheme(onThemeResolved, onTitleResolved, onStartupReady) {
             val moduleStyle = koinViewModel<ModuleStyleViewModel>().style.collectAsState().value
             val demoModeRepository = koinInject<DemoModeRepository>()
             val classroomRepository = koinInject<ClassroomReplacementRepository>()
@@ -392,6 +398,18 @@ fun App(
                 )
             }
             val demoEnabled by demoModeRepository.enabled.collectAsState()
+            val scope = currentKoinScope()
+            // 只等待决定首屏的本地偏好。课表依赖和路由在后台准备，不另设等待页。
+            LaunchedEffect(scope) {
+                withContext(Dispatchers.Default) {
+                    demoModeRepository.isEnabled()
+                    scope.get<TimetableRepository>()
+                    savedStateConfiguration
+                }
+            }
+            if (demoEnabled == null || moduleStyle == null) return@LocalizedAppTheme
+            SideEffect(onStartupReady)
+
             val updateViewModel = koinViewModel<AppUpdateViewModel>()
             val updateInstaller = rememberUpdateInstaller()
             val isPreview = LocalInspectionMode.current
@@ -401,14 +419,6 @@ fun App(
             val snackbarHostState = remember { SnackbarHostState() }
             val mainNavigationInsets = remember { MutableWindowInsets() }
             val feedbackScope = rememberCoroutineScope()
-            LaunchedEffect(Unit) { demoModeRepository.isEnabled() }
-            if (demoEnabled == null || moduleStyle == null) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    PomLoadingIndicator()
-                }
-                return@LocalizedAppTheme
-            }
-
             if (!isPreview && demoEnabled == false) MeterPolling()
             if (!isPreview && onTodayChanged != null) PublishTodaySchedule(onTodayChanged)
 
@@ -667,9 +677,10 @@ fun App(
 private fun LocalizedAppTheme(
     onThemeResolved: ((Color, Boolean) -> Unit)?,
     onTitleResolved: ((String) -> Unit)?,
+    onStartupReady: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    DatabaseStartup {
+    DatabaseStartup(onFailureShown = onStartupReady) {
         val language by koinInject<AppLanguageSettings>().language.collectAsState(AppLanguage.SimplifiedChinese)
         ProvideAppLanguage(language) {
             if (onTitleResolved != null) {

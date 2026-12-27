@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -40,8 +39,13 @@ import androidx.compose.ui.unit.sp
 import com.chow.pomegranate.*
 import com.chow.pomegranate.ui.component.ExpressiveActionCard
 import com.chow.pomegranate.ui.component.ExpressiveIconBadge
+import com.chow.pomegranate.ui.component.FitLabelSize
 import com.chow.pomegranate.ui.component.StudyTabs
 import org.jetbrains.compose.resources.stringResource
+
+private val EmergencyNameSize = FitLabelSize(11.sp, 14.sp)
+private val EmergencyNumberSize = FitLabelSize(11.sp, 20.sp)
+private val PhoneNumberSize = FitLabelSize(11.sp, 16.sp)
 
 @Composable
 internal fun EmergencyRows(contacts: List<CampusContact>, actions: ContactActions) {
@@ -92,7 +96,7 @@ internal fun EmergencyCard(contact: CampusContact, actions: ContactActions, modi
                         color = accent,
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 2,
-                        autoSize = TextAutoSize.StepBased(11.sp, 14.sp),
+                        autoSize = EmergencyNameSize,
                     )
                     contact.hours?.let { hours ->
                         val description = stringResource(Res.string.contact_hours, hours)
@@ -127,7 +131,7 @@ private fun PhoneNumber(
             value,
             style = MaterialTheme.typography.titleMedium,
             maxLines = 1,
-            autoSize = TextAutoSize.StepBased(11.sp, if (emergency) 20.sp else 16.sp),
+            autoSize = if (emergency) EmergencyNumberSize else PhoneNumberSize,
         )
     }
 }

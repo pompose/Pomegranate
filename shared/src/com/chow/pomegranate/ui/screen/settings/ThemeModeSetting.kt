@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -49,7 +50,9 @@ internal fun ThemeModeSetting(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val accent = rememberDynamicMaterialThemeState(
+    // 预览统一使用浅色主色，浅色模式下直接复用当前色板。
+    val accent = if (colors.surface.luminance() > colors.onSurface.luminance()) colors.primary
+    else rememberDynamicMaterialThemeState(
         primary = LocalThemePrimary.current, isDark = false,
     ).colorScheme.primary
     val description = stringResource(Res.string.theme_mode)

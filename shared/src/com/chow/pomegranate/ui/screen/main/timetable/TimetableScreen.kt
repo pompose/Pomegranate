@@ -3,7 +3,7 @@ package com.chow.pomegranate.ui.screen.main.timetable
 import androidx.compose.material.icons.twotone.CalendarMonth
 import com.chow.pomegranate.ui.screen.main.LocalSideNavigation
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,6 +36,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -47,9 +48,11 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.NavKey
@@ -108,6 +111,7 @@ import com.chow.pomegranate.utils.campusZone
 import com.chow.pomegranate.week_number
 import kotlin.math.roundToInt
 import kotlin.time.Clock
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.datetime.*
@@ -368,7 +372,14 @@ private fun TimetableContent(
             enabled = canRefresh,
         ) {
             when (val value = state) {
-                TimetableUiState.Loading -> LoadingContent(contentPadding = padding)
+                TimetableUiState.Loading -> {
+                    // 本地课表通常很快返回。只有持续加载时才在标题下方显示进度。
+                    val showProgress by produceState(false) {
+                        delay(500)
+                        this.value = true
+                    }
+                    if (showProgress) LinearProgressIndicator(Modifier.padding(padding).fillMaxWidth())
+                }
                 TimetableUiState.NotLoggedIn -> NotLoggedInContent(
                     onLogin = { backStack.add(LoginRoute) },
                     contentPadding = padding
@@ -419,17 +430,18 @@ private fun TimetableContent(
                                 pageWeek,
                                 showOtherWeeks, customizations,
                             ) { TimetableDisplay.of(value.timetable.courses, pageWeek, showOtherWeeks, customizations) }
-                            val courses =
+                            val courses = remember(display, pageDay, pageWeek) {
                                 display.courses.values.flatMap { it[DayOfWeek.entries[pageDay]].orEmpty() }
                                     .distinct()
                                     .sortedWith(compareBy<TimetableCourse> { !it.isInWeek(pageWeek) }.thenBy {
                                         it.sections.minOrNull() ?: 0
                                     })
+                            }
                             Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                                 TimetableDay(
                                     courses,
                                     value.timetable,
-                                    remember(display) { display.displayCustomizations(customizations) },
+                                    remember(display, customizations) { display.displayCustomizations(customizations) },
                                     courseColors,
                                     pageWeek,
                                     campus,
@@ -756,54 +768,47 @@ private fun ViewModeToggle(
         (with(density) { labelStyle.lineHeight.toDp() } + 8.dp).coerceAtLeast(if (compact) 28.dp else 36.dp)
     val minWidth = if (compact) 40.dp else 52.dp
     val contentPadding = PaddingValues(horizontal = if (narrow) 6.dp else 8.dp)
-    var weekWidth by remember { mutableIntStateOf(0) }
-    var dayWidth by remember { mutableIntStateOf(0) }
-    val indicatorWidth by animateIntAsState(
-        if (dayView) dayWidth else weekWidth,
-        MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "Timetable mode width",
-    )
-    val indicatorStart by animateIntAsState(
-        if (dayView) weekWidth else 0,
-        MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "Timetable mode offset",
+    val progress by animateFloatAsState(
+        if (dayView) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "Timetable mode",
     )
 
     Surface(shape = shape, color = colors.surfaceContainerHigh) {
-        Box(Modifier.padding(horizontal = 2.dp)) {
-            Box(Modifier.matchParentSize()) {
-                Box(
-                    Modifier.offset { IntOffset(indicatorStart, 0) }
-                        .width(with(density) { indicatorWidth.toDp() })
-                        .fillMaxHeight().background(colors.primary, shape),
-                )
-            }
-            Row(Modifier.selectableGroup()) {
-                listOf(
-                    false to stringResource(Res.string.timetable_week_view),
-                    true to stringResource(Res.string.timetable_day_view)
-                ).forEach { (value, label) ->
+        Layout(
+            modifier = Modifier.padding(horizontal = 2.dp).selectableGroup(),
+            content = {
+                Spacer(Modifier.background(colors.primary, shape))
+                repeat(2) { index ->
+                    val value = index == 1
                     val selected = dayView == value
                     val contentColor by animateColorAsState(
                         if (selected) colors.onPrimary else colors.onSurfaceVariant,
                         MaterialTheme.motionScheme.defaultEffectsSpec(),
-                        label = "Timetable mode label"
+                        label = "Timetable mode label",
                     )
                     Box(
-                        Modifier.onSizeChanged {
-                            if (value) dayWidth = it.width else weekWidth = it.width
-                        }
-                            .sizeIn(minWidth = minWidth, minHeight = height).clip(shape)
-                            .selectable(
-                                selected,
-                                role = Role.RadioButton,
-                                onClick = { onChange(value) })
+                        Modifier.sizeIn(minWidth = minWidth, minHeight = height).clip(shape)
+                            .selectable(selected, role = Role.RadioButton, onClick = { onChange(value) })
                             .padding(contentPadding),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(label, style = style, color = contentColor, maxLines = 1)
+                        val label = if (value) Res.string.timetable_day_view else Res.string.timetable_week_view
+                        Text(stringResource(label), style = style, color = { contentColor }, maxLines = 1)
                     }
                 }
+            },
+        ) { children, constraints ->
+            // 当帧按两个按钮的实际宽度放置指示器，首次显示时无需从零宽度补动画。
+            val loose = constraints.copy(minWidth = 0, minHeight = 0)
+            val week = children[1].measure(loose)
+            val day = children[2].measure(loose.copy(maxWidth = loose.maxWidth - week.width))
+            val barHeight = constraints.constrainHeight(maxOf(week.height, day.height))
+            val position = progress.coerceIn(0f, 1f)
+            val width = week.width + ((day.width - week.width) * position).roundToInt()
+            val indicator = children[0].measure(Constraints.fixed(width, barHeight))
+            layout(constraints.constrainWidth(week.width + day.width), barHeight) {
+                indicator.placeRelative((week.width * position).roundToInt(), 0)
+                week.placeRelative(0, 0)
+                day.placeRelative(week.width, 0)
             }
         }
     }

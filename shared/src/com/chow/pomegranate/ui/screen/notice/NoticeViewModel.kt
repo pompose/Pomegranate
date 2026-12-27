@@ -38,8 +38,9 @@ data class NoticeUiState(
     val today: LocalDate = currentLocalDate(),
 ) {
     /** 应用本地关键词和时间范围筛选后的通知。 */
-    val filteredNotices: List<BasicNotice>
-        get() = notices.filter { notice -> notice.matchesKeyword(query, filter, today) }
+    val filteredNotices: List<BasicNotice> by lazy {
+        if (!hasActiveSearch) notices else notices.filter { it.matchesKeyword(query, filter, today) }
+    }
 
     /** 是否存在会影响结果集的关键词或筛选条件。 */
     val hasActiveSearch: Boolean
@@ -87,8 +88,9 @@ internal fun BasicNotice.matchesKeyword(
     val trimmed = keyword.trim()
     if (trimmed.isEmpty()) return true
 
-    return listOf(title, date, urlString)
-        .any { it.contains(trimmed, ignoreCase = true) }
+    return title.contains(trimmed, ignoreCase = true) ||
+        date.contains(trimmed, ignoreCase = true) ||
+        urlString.contains(trimmed, ignoreCase = true)
 }
 
 /**

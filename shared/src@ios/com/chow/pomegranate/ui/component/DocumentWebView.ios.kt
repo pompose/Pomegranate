@@ -1,11 +1,15 @@
 package com.chow.pomegranate.ui.component
 
+import androidx.compose.runtime.Composable
 import com.multiplatform.webview.web.NativeWebView
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.delay
 import platform.CoreGraphics.CGPointMake
 import platform.UIKit.UIScrollViewContentInsetAdjustmentBehavior.UIScrollViewContentInsetAdjustmentNever
+
+@Composable
+internal actual fun rememberDocumentEngine(): Result<Unit>? = Result.success(Unit)
 
 @OptIn(ExperimentalForeignApi::class)
 internal actual fun NativeWebView.scrollDocumentTo(offset: Int) {

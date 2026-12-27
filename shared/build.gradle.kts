@@ -95,7 +95,6 @@ kotlin {
                 implementation(libs.adaptive)
                 implementation(libs.adaptive.layout)
                 implementation(libs.adaptive.navigation3)
-                implementation(libs.cloudy)
                 implementation(libs.coil3.compose)
                 implementation(libs.coil3.network.ktor3)
                 implementation(libs.compose.shimmer)
@@ -154,6 +153,7 @@ kotlin {
             dependsOn(mobileMain)
             dependencies {
                 implementation(libs.androidx.core.ktx)
+                implementation(libs.androidx.webkit)
                 implementation(libs.cryptography.jdk)
                 implementation(libs.koin.android)
                 implementation(libs.ktor.client.okhttp)

@@ -12,6 +12,7 @@ camera = "1.8.0-alpha01"
 zxing = "3.6.0"
 androidx-appcompat = "1.8.0"
 androidx-core = "1.20.0"
+androidx-webkit = "1.17.1"
 androidx-espresso = "3.8.0-alpha04"
 androidx-lifecycle = "2.11.0"
 androidx-paging = "3.6.0-alpha01"
@@ -29,7 +30,6 @@ ktor = "3.6.3"
 cryptography = "0.6.0"
 # UI
 adaptive = "1.4.0-alpha01"
-cloudy = "1.0.0-alpha01"
 coil3 = "3.7.0"
 compose-shimmer = "1.5.0"
 reorderable = "3.1.0"
@@ -64,6 +64,7 @@ kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotl
 kotlin-testJunit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
 junit = { module = "junit:junit", version.ref = "junit" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidx-core" }
+androidx-webkit = { module = "androidx.webkit:webkit", version.ref = "androidx-webkit" }
 androidx-testExt-junit = { module = "androidx.test.ext:junit", version.ref = "androidx-testExt" }
 androidx-espresso-core = { module = "androidx.test.espresso:espresso-core", version.ref = "androidx-espresso" }
 androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "androidx-appcompat" }
@@ -100,7 +101,6 @@ ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx
 adaptive = { module = "org.jetbrains.compose.material3.adaptive:adaptive", version.ref = "adaptive" }
 adaptive-layout = { module = "org.jetbrains.compose.material3.adaptive:adaptive-layout", version.ref = "adaptive" }
 adaptive-navigation3 = { module = "org.jetbrains.compose.material3.adaptive:adaptive-navigation3", version.ref = "adaptive" }
-cloudy = { module = "com.github.skydoves:cloudy", version.ref = "cloudy" }
 coil3-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil3" }
 coil3-network-ktor3 = { module = "io.coil-kt.coil3:coil-network-ktor3", version.ref = "coil3" }
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
