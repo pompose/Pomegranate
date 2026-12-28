@@ -146,7 +146,7 @@ internal fun MeterMailSheet(initial: MeterOptions, sender: String, onConfirm: (M
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxWidth().imePadding()) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
         val inset = maxWidth.sheetInset()
         val compact = maxHeight < 360.dp
         Column(

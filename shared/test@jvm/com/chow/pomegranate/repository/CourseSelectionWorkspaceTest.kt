@@ -36,7 +36,9 @@ class CourseSelectionWorkspaceTest {
             w.refreshFavorites(category, f.available, w.state.value.key)
             val favorites = w.state.value.favorites
             assertTrue(favorites.any { it.course.id == existing.id })
-            val pair = favorites.requestGroups().values.single()
+            val group = w.state.value.groups.single()
+            assertTrue(group.automatic)
+            val pair = favorites.filter { it.course.id in group.members }
             assertEquals(2, pair.size)
             assertEquals(2, pair.map { it.course.teacher }.distinct().size)
             val conflicts = FavoriteConflicts(requireNotNull(f.overview.selectedCourses))
@@ -55,7 +57,35 @@ class CourseSelectionWorkspaceTest {
     }
 
     @Test
-    fun requestOrderSurvivesRefreshAndRestartAndWaitsAfterSuccessAndFailure() = runBlocking {
+    fun removingBothMusicSectionsKeepsTheThirdFavoriteInTheNamedGroupAfterReopening() = runBlocking {
+        workspaceFixture { f ->
+            val w = f.workspace
+            val key = w.state.value.key
+            val group = CourseGroup(name = "体育课")
+            w.saveGroup(key, group)
+            val category = CourseSelectCategory.General
+            val other = f.available.single { it.id == "demo-select-2" }
+            w.toggleFavorite(other, category.name)
+            w.refreshFavorites(category, f.available, key)
+            val choices = w.state.value.availableChoices(group.id, emptyList())
+            val music = choices.single { it.size == 2 }.map { it.course.id }
+            val all = choices.flatten().map { it.course.id }
+            assertEquals(3, all.size)
+            w.saveGroup(key, group.copy(members = all))
+            val saved = w.state.value.groups.single()
+            w.saveGroup(key, saved.copy(members = saved.members - music.toSet()))
+            val reopened = f.newWorkspace()
+            reopened.activate(f.overview)
+            for (state in listOf(w.state.value, reopened.state.value)) {
+                assertEquals(listOf(other.id), state.groups.single { it.id == group.id }.members)
+                assertEquals(music, state.groups.single { it.automatic }.members)
+                assertEquals(all.toSet(), state.favorites.map { it.course.id }.toSet())
+            }
+        }
+    }
+
+    @Test
+    fun sameCourseGroupsDefaultToFavoriteOrderAndStopAfterSuccessAcrossRestarts() = runBlocking {
         workspaceFixture { f ->
             val category = CourseSelectCategory.General
             val courses = listOf("a", "b", "c", "d", "x", "y").map {
@@ -64,7 +94,10 @@ class CourseSelectionWorkspaceTest {
             val w = f.workspace
             courses.forEach { w.toggleFavorite(it, category.name) }
             val order = listOf("d", "b", "a", "c")
-            w.saveRequestOrders(w.state.value.key, mapOf("A" to order))
+            val automatic = w.state.value.groups.first()
+            assertEquals(listOf("a", "b", "c", "d"), automatic.members)
+            assertEquals(3, automatic.rank("d"))
+            w.saveGroup(w.state.value.key, automatic.copy(members = order))
             w.refreshFavorites(category, courses.map { it.copy(remaining = 5) }, w.state.value.key)
             val restored = f.newWorkspace()
             restored.activate(f.overview)
@@ -74,21 +107,306 @@ class CourseSelectionWorkspaceTest {
                 release.await()
                 yield()
                 finished.add(id)
-                CourseOperateResult(id != "b")
+                CourseOperateResult(id != "d" && id != "b")
             }
             val batch = async { restored.submit(courses.map(f::item), false) }
             withTimeout(5_000) {
-                while (f.selectCalls.size < 3) yield()
-                assertEquals(setOf("d", "x", "y"), f.selectCalls.map { it.first }.toSet())
+                while (f.selectCalls.size < 2) yield()
+                assertEquals(setOf("d", "x"), f.selectCalls.map { it.first }.toSet())
                 release.complete(Unit)
                 val report = assertNotNull(batch.await())
-                assertEquals(5, report.successCount)
+                assertEquals(2, report.successCount)
+                assertEquals(2, report.skippedCount)
                 assertEquals(courses.map { it.id }, report.results.map { it.item.id })
             }
-            assertEquals(order, finished.filter { it in order })
+            assertEquals(order.take(3), finished.filter { it in order })
             assertTrue(f.selectCalls.all { it.third == null })
-            restored.saveRequestOrders(restored.state.value.key, emptyMap())
-            assertTrue(restored.state.value.favorites.all { it.requestRank == null })
+            assertEquals(order, restored.state.value.groups.first().members)
+        }
+    }
+
+    @Test
+    fun emptyNamedGroupCanBeRenamedExtendedAndDissolvedWithoutLosingFavorites() = runBlocking {
+        workspaceFixture { f ->
+            val key = f.workspace.state.value.key
+            val empty = CourseGroup(name = "体育课")
+            f.workspace.saveGroup(key, empty)
+            val w = f.newWorkspace()
+            w.activate(f.overview)
+            assertEquals(empty, w.state.value.groups.single())
+            val courses = listOf("a", "b", "c", "d").map {
+                f.available.first().copy(id = it, courseId = if (it == "d") "b" else it, name = "课程$it")
+            }
+            courses.take(3).forEach { w.toggleFavorite(it, CourseSelectCategory.General.name) }
+            w.saveGroup(key, empty.copy(members = listOf("c", "b")))
+            w.saveGroup(key, empty.copy(name = "球类", members = listOf("c", "b", "a")))
+            w.toggleFavorite(courses.last(), CourseSelectCategory.General.name)
+            val group = w.state.value.groups.single()
+            assertEquals("球类", group.name)
+            assertEquals(listOf("c", "b", "a", "d"), group.members)
+            assertEquals(listOf(0, 1, 2, 3), group.members.map(group::rank))
+            val matches = w.state.value.favoriteResults("球类").getValue(FavoriteFilter.Register)
+            assertEquals(group.members, matches.batchCourses().map { it.id })
+            assertFailsWith<IllegalStateException> { w.saveGroup(key, CourseGroup(name = " 球类 ")) }
+            assertFailsWith<IllegalStateException> { w.saveGroup("stale", group) }
+            f.select = { id, _, _ -> CourseOperateResult(id == "a") }
+            val report = w.submit(matches.batchCourses(), false)!!
+            assertEquals(1, report.successCount)
+            assertEquals(listOf("c", "b", "a"), f.selectCalls.map { it.first })
+            w.saveGroup(key, group, remove = true)
+            assertEquals(4, w.state.value.favorites.size)
+            assertTrue(w.state.value.groups.single().automatic)
+            assertEquals(listOf("b", "d"), w.state.value.groups.single().members)
+        }
+    }
+
+    @Test
+    fun legacyOrdersAndGroupsMigrateWithoutCombiningBlankCodesOrMatchingNames() = runBlocking {
+        workspaceFixture { f ->
+            val scope = requireNotNull(f.workspace.state.value.scope)
+            val rows = listOf("A", "A", "B", "C", "", "").mapIndexed { i, code ->
+                FavoriteCourse(
+                    f.available.first().copy(id = "$i", courseId = code, name = "同名"),
+                    CourseSelectCategory.General.name,
+                    requestRank = if (i < 2) 1 - i else null,
+                    choice = if (i in 2..3) CourseChoice("体育课", 3 - i) else null,
+                )
+            }
+            f.preferences.set("course_favorites:${scope.key}", Json.encodeToString(rows))
+            val w = f.newWorkspace()
+            w.activate(f.overview)
+            val groups = w.state.value.groups
+            assertEquals(2, groups.size)
+            assertEquals(listOf("1", "0"), groups.single { it.automatic }.members)
+            assertEquals(listOf("3", "2"), groups.single { it.name == "体育课" }.members)
+            val restored = f.newWorkspace()
+            restored.activate(f.overview.copy(entrance = f.overview.entrance.copy(id = "later")))
+            assertEquals(groups, restored.state.value.groups)
+            f.session.userId.value = "another"
+            restored.activate(f.overview)
+            assertTrue(restored.state.value.groups.isEmpty())
+        }
+    }
+
+    @Test
+    fun oldPartialPrioritiesKeepAllFavoritesAndUseTheFullListOrder() = runBlocking {
+        workspaceFixture { f ->
+            val items = f.favoriteItems("a", "b", "c", "d")
+            val state = f.workspace.state.value
+            val oldData = """{"favorites":${Json.encodeToString(state.favorites)},"groups":[
+                {"id":"sports","name":"体育","members":["d","c","b","a"],"priorityCount":2}
+            ]}"""
+            f.preferences.set("course_favorites:${requireNotNull(state.scope).key}", oldData)
+            val restored = f.newWorkspace()
+            restored.activate(f.overview)
+            val group = restored.state.value.groups.single()
+            assertEquals(listOf("d", "c", "b", "a"), group.members)
+            assertEquals(listOf(0, 1, 2, 3), group.members.map(group::rank))
+            f.select = { _, _, _ -> CourseOperateResult(false) }
+            restored.submit(items, false)
+            assertEquals(group.members, f.selectCalls.map { it.first })
+        }
+    }
+
+    @Test
+    fun sameCourseAlternativesUseASinglePreferenceSlot() = runBlocking {
+        workspaceFixture { f ->
+            val w = f.workspace
+            w.setPreferenceMode(true)
+            repeat(5) { index ->
+                val course = f.available.first().copy(id = "section-$index", courseId = "PE")
+                w.toggleFavorite(course, CourseSelectCategory.General.name)
+                w.togglePending(f.item(course), false)
+            }
+            f.select = { id, _, _ -> CourseOperateResult(id == "section-3") }
+            val report = w.submit(w.state.value.pendingSelect, false)!!
+            assertEquals(1, report.successCount)
+            assertEquals(1, report.skippedCount)
+            assertEquals(4, f.selectCalls.size)
+            assertTrue(f.selectCalls.all { it.third == CourseSelectPriority.First })
+        }
+    }
+
+    @Test
+    fun choiceGroupsPersistAndStopAtFirstSuccessWithoutBlockingOtherGroups() = runBlocking {
+        workspaceFixture { f ->
+            val favorites = f.favoriteItems("a", "b", "c", "x", "y", "z")
+            val groups = mapOf("1" to listOf("b", "a", "c"), "2" to listOf("y", "x"))
+            val w = f.workspace
+            groups.forEach { (name, ids) -> w.saveGroup(w.state.value.key, CourseGroup(name = name, members = ids)) }
+            w.refreshFavorites(CourseSelectCategory.General, w.state.value.favorites.map {
+                it.course.copy(remaining = 7)
+            }, w.state.value.key)
+            val restored = f.newWorkspace()
+            restored.activate(f.overview)
+            assertEquals(groups, restored.state.value.groups.associate { it.name to it.members })
+            assertEquals(3, restored.state.value.registrationLimit(favorites))
+            assertEquals(1, restored.state.value.registrationLimit(favorites.take(2)))
+            favorites.forEach { restored.togglePending(it, false) }
+            val release = CompletableDeferred<Unit>()
+            f.select = { id, _, _ ->
+                release.await()
+                CourseOperateResult(id != "b")
+            }
+            val batch = async { restored.submit(restored.state.value.pendingSelect, false) }
+            withTimeout(5_000) {
+                while (f.selectCalls.size < 3) yield()
+                assertEquals(setOf("b", "y", "z"), f.selectCalls.map { it.first }.toSet())
+                release.complete(Unit)
+                val report = assertNotNull(batch.await())
+                assertEquals(favorites, report.results.map { it.item })
+                assertEquals(listOf("c", "x"), report.results.filter { it.skipped }.map { it.item.id })
+                assertEquals("选课成功 3 门，失败 1 门，跳过 2 门", report.summaryText(AppLanguage.SimplifiedChinese))
+            }
+            assertEquals("a", f.selectCalls.last().first)
+            assertEquals(6, restored.state.value.completed)
+            assertTrue(restored.state.value.pendingSelect.isEmpty())
+            assertTrue(restored.state.value.favoriteResults("").getValue(FavoriteFilter.Register).isEmpty())
+            assertEquals(1, restored.submit(listOf(favorites[2]), false)!!.skippedCount)
+            assertEquals(4, f.selectCalls.size)
+            f.drop = { CourseOperateResult(true) }
+            assertEquals(1, restored.submit(listOf(favorites.first()), true)!!.successCount)
+            assertEquals(1, restored.submit(listOf(favorites[2]), false)!!.successCount)
+            assertEquals("c", f.selectCalls.last().first)
+        }
+    }
+
+    @Test
+    fun groupPickerAndSaveRejectNewDroppableMembersAndTheirOtherSections() = runBlocking {
+        workspaceFixture { f ->
+            val w = f.workspace
+            val key = w.state.value.key
+            f.favoriteItems("a", "b", "c", "d")
+            w.toggleFavorite(f.available.first().copy(id = "b2", courseId = "b"), CourseSelectCategory.General.name)
+            val group = CourseGroup(name = "体育课", members = listOf("a"))
+            w.saveGroup(key, group)
+            fun choices() = w.state.value.availableChoices(group.id, group.members).flatten().map { it.course.id }
+            assertEquals(listOf("b", "b2", "c", "d"), choices())
+
+            // 打开选择器后，刷新已选课程。旧草稿也不能把已选班或其同课班带入新组。
+            w.updateSelected(listOf(
+                SelectedCourse("b", "b", "篮球", 1.0, "", "", null, null),
+                SelectedCourse("c", "c", "排球", 1.0, "", "", null, null),
+            ))
+            assertEquals(listOf("d"), choices())
+            for (id in listOf("b", "b2", "c")) {
+                assertFailsWith<IllegalStateException> { w.saveGroup(key, CourseGroup(name = "球类", members = listOf(id))) }
+                assertFailsWith<IllegalStateException> { w.saveGroup(key, group.copy(members = listOf("a", id))) }
+            }
+            w.updateSelected(listOf(SelectedCourse("a", "a", "羽毛球", 1.0, "", "", null, null)))
+            assertEquals(listOf("b", "b2", "c", "d"), choices())
+            w.saveGroup(key, group.copy(name = "球类", members = listOf("a", "d")))
+            assertEquals(setOf("a", "d"), w.state.value.filledChoiceIds)
+        }
+    }
+
+    @Test
+    fun aDroppableMemberBlocksBackupsUntilDropSucceedsWithoutAutoRegistering() = runBlocking {
+        workspaceFixture { f ->
+            val w = f.workspace
+            val items = f.favoriteItems("a", "b", "c")
+            val group = CourseGroup(name = "体育课", members = listOf("c", "b", "a"))
+            w.saveGroup(w.state.value.key, group)
+            w.updateSelected(listOf(SelectedCourse("b", "b", "篮球", 1.0, "", "", null, null)))
+            fun actions(drop: Boolean) = w.state.value.favoriteResults("").getValue(FavoriteFilter.All).batchCourses(drop)
+            assertTrue(actions(false).isEmpty())
+            val drops = actions(true)
+            assertEquals(listOf("b"), drops.map { it.id })
+            assertEquals(3, w.submit(items, false)!!.skippedCount)
+            val calls = mutableListOf<String>()
+            f.drop = { id -> calls.add(id); CourseOperateResult(calls.size > 1) }
+            assertEquals(1, w.submit(drops, true)!!.failureCount)
+            assertTrue(actions(false).isEmpty())
+            assertEquals(1, w.submit(drops, true)!!.successCount)
+            assertEquals(listOf("b", "b"), calls)
+            assertTrue(actions(true).isEmpty())
+            assertEquals(group.members, actions(false).map { it.id })
+            assertTrue(f.selectCalls.isEmpty())
+        }
+    }
+
+    @Test
+    fun groupedRetryRespectsSubsetAndWaitsForConfirmationAfterUnknownReply() = runBlocking {
+        workspaceFixture { f ->
+            val w = f.workspace
+            val items = f.favoriteItems("a", "b", "c")
+            w.saveGroup(w.state.value.key, CourseGroup(name = "体育", members = listOf("c", "b", "a")))
+            items.take(2).forEach { w.togglePending(it, false) }
+            f.select = { _, _, _ -> CourseOperateResult(false) }
+            assertEquals(2, w.submit(w.state.value.pendingSelect, false)!!.failureCount)
+            assertEquals(listOf("b", "a"), f.selectCalls.map { it.first })
+            assertEquals(items.take(2), w.state.value.pendingSelect)
+            f.select = { _, _, _ -> error("timeout") }
+            val unknown = w.submit(w.state.value.pendingSelect, false)!!
+            assertEquals(1, unknown.failureCount)
+            assertEquals(1, unknown.skippedCount)
+            assertEquals(3, w.submit(items, false)!!.skippedCount)
+            assertEquals(3, f.selectCalls.size)
+            w.updateSelected(listOf(SelectedCourse("b", "b", "b", 1.0, "", "", null, null)))
+            assertTrue(w.state.value.pendingSelect.isEmpty())
+            assertEquals(2, w.submit(listOf(items.first(), items.last()), false)!!.skippedCount)
+            assertEquals(3, f.selectCalls.size)
+        }
+    }
+
+    @Test
+    fun restoredGroupsWaitForSelectedCoursesAndRecognizeReadOnlyRows() = runBlocking {
+        workspaceFixture { f ->
+            val items = f.favoriteItems("a", "b", "c")
+            f.workspace.saveGroup(f.workspace.state.value.key, CourseGroup(name = "体育", members = listOf("a", "b")))
+            val restored = f.newWorkspace()
+            restored.activate(f.overview.copy(selectedCourses = null))
+            val report = restored.submit(items, false)!!
+            assertEquals(2, report.skippedCount)
+            assertEquals(CourseSkipReason.CheckSelection, report.results.first().skipReason)
+            assertEquals("c", f.selectCalls.single().first)
+            restored.updateSelected(listOf(SelectedCourse("", "b", "b", 1.0, "", "", null, null)))
+            val blocked = restored.submit(items.take(1), false)!!
+            assertEquals(CourseSkipReason.GroupFilled, blocked.results.single().skipReason)
+            assertEquals(1, f.selectCalls.size)
+            restored.updateSelected(emptyList())
+            assertEquals(1, restored.submit(items.take(2), false)!!.successCount)
+            assertEquals(listOf("c", "a"), f.selectCalls.map { it.first })
+        }
+    }
+
+    @Test
+    fun groupsUseTeachingIdsAcrossCategoriesAndCleanUpWhenFavoritesAreRemoved() = runBlocking {
+        workspaceFixture { f ->
+            val w = f.workspace
+            f.favoriteItems("a", "b", "c")
+            val key = w.state.value.key
+            val a = w.state.value.favorites.first().course
+            w.toggleFavorite(a, CourseSelectCategory.Optional.name)
+            w.saveGroup(key, CourseGroup(name = "体育", members = listOf("b", "a", "c")))
+            assertFailsWith<IllegalStateException> {
+                w.saveGroup(key, CourseGroup(name = "其他", members = listOf("b", "c")))
+            }
+            w.toggleFavorite(a, CourseSelectCategory.General.name)
+            assertEquals(1, w.state.value.groups.single().rank("a"))
+            w.toggleFavorite(a, CourseSelectCategory.Optional.name)
+            assertEquals(listOf("b", "c"), w.state.value.groups.single().members)
+            assertEquals(1, w.state.value.groups.single().rank("c"))
+            w.toggleFavorite(w.state.value.favorites.first().course, CourseSelectCategory.General.name)
+            assertEquals(listOf("c"), w.state.value.groups.single().members)
+        }
+    }
+
+    @Test
+    fun groupedPreferencesStopAfterAcceptanceAndDoNotClaimASeat() = runBlocking {
+        workspaceFixture { f ->
+            val w = f.workspace
+            val items = f.favoriteItems("a", "b")
+            w.saveGroup(w.state.value.key, CourseGroup(name = "体育", members = listOf("b", "a")))
+            w.setPreferenceMode(true)
+            items.forEach { w.togglePending(it, false) }
+            w.setPriority("b", 3)
+            val report = w.submit(w.state.value.pendingSelect, false)!!
+            assertEquals(1, report.skippedCount)
+            assertEquals(Triple("b", CourseSelectCategory.General, CourseSelectPriority.Third), f.selectCalls.single())
+            assertFalse("b" in w.state.value.selectedIds)
+            w.updateSelected(emptyList())
+            assertTrue(w.state.value.favoriteResults("").getValue(FavoriteFilter.Register).isEmpty())
         }
     }
 
@@ -174,8 +492,8 @@ class CourseSelectionWorkspaceTest {
                 selectedIds = setOf("B"),
             )
             val results = work.favoriteResults("")
-            fun FavoriteFilter.ids() = results.getValue(this).map { it.favorite.course.id }
-            val all = FavoriteFilter.All
+            fun CourseWorkspaceState.visibleIds(original: FavoriteFilter = FavoriteFilter.All) =
+                results.getValue(pendingFavoriteAction ?: original).map { it.favorite.course.id }
             val register = results.getValue(FavoriteFilter.Register).single().record.detail.cartItem()!!
             val drop = results.getValue(FavoriteFilter.Drop).single().record.detail.cartItem()!!
             val w = f.workspace
@@ -183,18 +501,25 @@ class CourseSelectionWorkspaceTest {
             w.togglePending(register, false)
             val dropping = w.state.value
             assertTrue(dropping.pendingSelect.isEmpty())
-            assertEquals(listOf("B"), dropping.selectionFilter(all).ids())
+            assertEquals(FavoriteFilter.Drop, dropping.pendingFavoriteAction)
+            assertEquals(listOf("B"), dropping.visibleIds())
             w.togglePending(drop, true)
             val cleared = w.state.value
-            assertEquals(listOf("A", "B", "C", "D"), cleared.selectionFilter(all).ids())
+            assertNull(cleared.pendingFavoriteAction)
+            assertEquals(listOf("A", "B", "C", "D"), cleared.visibleIds())
+            assertEquals(listOf("B"), cleared.visibleIds(FavoriteFilter.Drop))
             w.togglePending(register, false)
-            assertEquals(listOf("A"), w.state.value.selectionFilter(all).ids())
-            assertEquals(FavoriteFilter.Drop, cleared.selectionFilter(FavoriteFilter.Drop))
+            val registering = w.state.value
+            assertEquals(FavoriteFilter.Register, registering.pendingFavoriteAction)
+            assertEquals(listOf("A"), registering.visibleIds())
+            w.togglePending(register, false)
+            assertEquals(listOf("A", "B", "C", "D"), w.state.value.visibleIds())
+            assertEquals(listOf("A"), w.state.value.visibleIds(FavoriteFilter.Register))
             assertTrue(work.favoriteResults("课程A").getValue(FavoriteFilter.Drop).isEmpty())
             val expired = work.copy(expired = true).favoriteResults("")
             assertTrue(expired.getValue(FavoriteFilter.Register).isEmpty())
             assertTrue(expired.getValue(FavoriteFilter.Drop).isEmpty())
-            assertEquals(4, expired.getValue(all).size)
+            assertEquals(4, expired.getValue(FavoriteFilter.All).size)
         }
     }
 
@@ -203,7 +528,7 @@ class CourseSelectionWorkspaceTest {
         workspaceFixture { f ->
             val w = f.workspace
             val (first, second, third) = f.available.take(3).mapIndexed { i, course ->
-                course.copy(name = "测试课程$i", isSelected = i != 1, isDeleted = false)
+                course.copy(name = "测试课程$i", courseId = "TEST-$i", isSelected = i != 1, isDeleted = false)
             }
             val category = CourseSelectCategory.General.name
             listOf(first, second, third).forEach { w.toggleFavorite(it, category) }
@@ -802,6 +1127,12 @@ private class WorkspaceFixture(val db: AppDatabase) {
     fun newWorkspace() = CourseSelectionWorkspace(preferences, session, mode, repository)
     fun item(course: SelectableCourse) =
         course.record(CourseSelectCategory.General).detail.cartItem()!!
+
+    suspend fun favoriteItems(vararg ids: String) = ids.map { id ->
+        val course = available.first().copy(id = id, courseId = id, semesterId = null)
+        workspace.toggleFavorite(course, CourseSelectCategory.General.name)
+        item(course)
+    }
 
     suspend fun initialize() {
         mode.setEnabled(true)

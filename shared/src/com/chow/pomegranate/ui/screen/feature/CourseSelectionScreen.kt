@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -37,6 +38,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -51,12 +53,23 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.chow.pomegranate.Res
+import com.chow.pomegranate.choice_full_label
+import com.chow.pomegranate.choice_rank
+import com.chow.pomegranate.choice_add
+import com.chow.pomegranate.choice_auto
+import com.chow.pomegranate.choice_edit
+import com.chow.pomegranate.choice_empty
+import com.chow.pomegranate.choice_new
+import com.chow.pomegranate.choice_one
+import com.chow.pomegranate.choice_ungrouped
 import com.chow.pomegranate.course_result_line
 import com.chow.pomegranate.i18n.academicError
 import com.chow.pomegranate.quota_remaining
 import com.chow.pomegranate.confirm_drop_course
 import com.chow.pomegranate.confirm_drop_multiple_courses
 import com.chow.pomegranate.course_count
+import com.chow.pomegranate.drop_course_count
+import com.chow.pomegranate.register_course_count
 import com.chow.pomegranate.course_drop_history
 import com.chow.pomegranate.registration_title
 import com.chow.pomegranate.course_auto_login_failed
@@ -86,6 +99,9 @@ import com.chow.pomegranate.elective_courses
 import com.chow.pomegranate.favorite_register_all
 import com.chow.pomegranate.favorite_drop_all
 import com.chow.pomegranate.favorite_set_preferences
+import com.chow.pomegranate.expand
+import com.chow.pomegranate.collapse
+import com.chow.pomegranate.choice_sections
 import com.chow.pomegranate.favorite_filter_all
 import com.chow.pomegranate.favorite_filter_register
 import com.chow.pomegranate.favorite_filter_drop
@@ -220,9 +236,8 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
     var selectedQuery by rememberSaveable { mutableStateOf("") }
     var logQuery by rememberSaveable { mutableStateOf("") }
     var isSelecting by rememberSaveable { mutableStateOf(false) }
-    val browsingGridState = rememberLazyStaggeredGridState()
-    val batchGridState = rememberLazyStaggeredGridState()
-    val favoriteGridState = if (isSelecting) batchGridState else browsingGridState
+    val favoriteGridState = rememberLazyStaggeredGridState()
+    var expandedGroups by rememberSaveable(work.key) { mutableStateOf(emptyList<String>()) }
     val tab = CourseSelectionTab.entries[pager.currentPage]
     val current = state as? CourseSelectionUiState.Success
     val waiting = state as? CourseSelectionUiState.Waiting
@@ -244,10 +259,13 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
     val logState = rememberLazyGridState()
     val filterResults = remember(work, favoriteQuery) { work.favoriteResults(favoriteQuery) }
     val selectedSearch = remember(selectedQuery) { CourseKeyword(selectedQuery) }
-    val activeFilter = if (isSelecting) work.selectionFilter(favoriteFilter) else favoriteFilter
+    // 首次勾选后临时只展示同类操作，清空勾选时恢复用户之前的筛选。
+    val pendingAction = if (isSelecting) work.pendingFavoriteAction else null
+    val activeFilter = pendingAction ?: favoriteFilter
     val visibleFavorites = filterResults.getValue(activeFilter)
     val favoritesFiltered = favoriteQuery.isNotBlank() || activeFilter != FavoriteFilter.All
-    val showHistory = !isSelecting && activeFilter == FavoriteFilter.All && work.archived.isNotEmpty()
+    val showEmptyGroups = !favoritesFiltered && work.groups.any { it.members.isEmpty() }
+    val showHistory = activeFilter == FavoriteFilter.All && work.archived.isNotEmpty()
     val batchDrop = if (tab == CourseSelectionTab.Selected) true else activeFilter.drop
         ?: visibleFavorites.mapNotNull { it.record.detail.action?.drop }.distinct().singleOrNull()
     val drop = batchDrop == true
@@ -259,7 +277,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
     val scrollControls = paneHeight < 460.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
     val pending = if (drop) work.pendingDrop else work.pendingSelect
     val batchItems = if (work.expired) emptyList() else when (tab) {
-        CourseSelectionTab.Favorites -> visibleFavorites.batchCourses()
+        CourseSelectionTab.Favorites -> visibleFavorites.batchCourses(batchDrop)
 
         CourseSelectionTab.Selected -> current?.overview?.selectedCourses.orEmpty()
             .filter { selectedSearch.matches(it) }
@@ -275,6 +293,14 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
 
         else -> emptyList()
     }
+    fun toggleBatch(items: List<CourseCartItem>, forDrop: Boolean) {
+        val selected = (if (forDrop) work.pendingDrop else work.pendingSelect).mapTo(hashSetOf()) { it.id }
+        val remove = items.all { it.id in selected }
+        for (item in items) {
+            if (remove) workspace.removePending(item.id, forDrop)
+            else if (item.id !in selected) workspace.togglePending(item, forDrop)
+        }
+    }
     val allSelected =
         batchItems.isNotEmpty() && batchItems.all { c -> pending.any { it.id == c.id } }
 
@@ -284,19 +310,14 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
         workspace.clearPending(drop)
     }
 
-    fun beginSelection(item: CourseCartItem? = null) {
+    fun beginSelection(items: List<CourseCartItem> = emptyList()) {
         if (work.running || work.expired) return
         if (backStack.lastOrNull().studyDetailRoute() != null) backStack.removeLastOrNull()
         workspace.clearPending(false)
         workspace.clearPending(true)
-        val forDrop = item?.detail?.action?.drop
-        if (tab == CourseSelectionTab.Favorites) {
-            val rows = filterResults.getValue(FavoriteFilter.forAction(forDrop) ?: favoriteFilter)
-            val index = rows.indexOfFirst { it.record.detail.id == item?.detail?.id }
-            batchGridState.requestScrollToItem(index.coerceAtLeast(0))
-        }
+        val forDrop = items.firstOrNull()?.detail?.action?.drop
         isSelecting = true
-        if (item != null && forDrop != null) workspace.togglePending(item, forDrop)
+        if (forDrop != null) items.forEach { workspace.togglePending(it, forDrop) }
     }
     fun submitBatch(items: List<CourseCartItem>, forDrop: Boolean, countLabel: String) {
         if (items.isEmpty() || work.running || work.expired || refreshing) return
@@ -415,30 +436,34 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
             favoriteQuery,
             {
                 favoriteQuery = it
-                browsingGridState.requestScrollToItem(0)
-                batchGridState.requestScrollToItem(0)
+                favoriteGridState.requestScrollToItem(0)
             },
             stringResource(Res.string.course_search_hint),
         )
-        if (!isSelecting) FlowRow(
-            modifier = Modifier.fillMaxWidth().selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
-        ) {
-            for (filter in FavoriteFilter.entries) {
-                val count = filterResults.getValue(filter).size
-                FilterChip(
-                    selected = filter == favoriteFilter,
-                    enabled = !work.running,
-                    onClick = {
-                        favoriteFilter = filter
-                        favoriteGridState.requestScrollToItem(0)
-                    },
-                    label = { Text(stringResource(filter.label, count)) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                )
+        Row(Modifier.fillMaxWidth()) {
+            FlowRow(
+                modifier = Modifier.weight(1f).selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
+            ) {
+                for (filter in FavoriteFilter.entries) {
+                    val count = filterResults.getValue(filter).size
+                    FilterChip(
+                        selected = filter == activeFilter,
+                        enabled = !work.running && (pendingAction == null || filter == pendingAction),
+                        onClick = {
+                            if (pendingAction == null) favoriteFilter = filter
+                            favoriteGridState.requestScrollToItem(0)
+                        },
+                        label = { Text(stringResource(filter.label, count)) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                    )
+                }
+            }
+            if (!work.expired) NewCourseGroupButton(enabled = !work.running && pendingAction == null) {
+                backStack.add(CourseRequestOrderRoute(work.key))
             }
         }
     }
@@ -453,7 +478,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                             work.total
                         ) else stringResource(
                             Res.string.selected_course_count,
-                            pending.size
+                            if (drop) pending.size else work.registrationLimit(pending)
                         ) else stringResource(Res.string.registration_title),
                         maxLines = 1,
                         overflow = if (narrowAppBar) TextOverflow.Clip else TextOverflow.Ellipsis,
@@ -466,12 +491,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                     if (isSelecting && batchDrop != null) {
                         val toggleLabel = stringResource(if (allSelected) Res.string.otp_deselect_all else Res.string.otp_select_all)
                         val canToggle = !work.running && !refreshing && batchItems.isNotEmpty()
-                        val toggleAll = {
-                            batchItems.forEach { item ->
-                                if (allSelected) workspace.removePending(item.id, drop)
-                                else if (pending.none { it.id == item.id }) workspace.togglePending(item, drop)
-                            }
-                        }
+                        val toggleAll = { toggleBatch(batchItems, drop) }
                         if (narrowAppBar) {
                             IconButton(enabled = canToggle, onClick = toggleAll) {
                                 Icon(if (allSelected) Icons.Rounded.Deselect else Icons.Rounded.SelectAll, toggleLabel)
@@ -497,9 +517,6 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                         }
                     } else if (!isSelecting) {
                         if (tab == CourseSelectionTab.Favorites) {
-                            if (!work.expired && activeFilter != FavoriteFilter.Drop) {
-                                RequestOrderAction(work) { backStack.add(CourseRequestOrderRoute(work.key)) }
-                            }
                             IconButton(
                                 enabled = batchItems.isNotEmpty() && !work.running && !refreshing,
                                 onClick = { beginSelection() },
@@ -812,7 +829,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                             }
                                         }
                                     }
-                                    else if (records.isEmpty() && !(tab == CourseSelectionTab.Favorites && (showHistory || scrollControls))) {
+                                    else if (records.isEmpty() && !(tab == CourseSelectionTab.Favorites && (showHistory || showEmptyGroups || scrollControls))) {
                                         val selected = tab == CourseSelectionTab.Selected
                                         val favorites = tab == CourseSelectionTab.Favorites
                                         val filtered = when {
@@ -845,7 +862,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                             top = when {
                                                 tab != CourseSelectionTab.Favorites -> ToolbarContentSpacing
                                                 scrollControls -> CourseSearchTopPadding
-                                                !isSelecting && records.isNotEmpty() -> 0.dp
+                                                records.isNotEmpty() -> 0.dp
                                                 else -> ToolbarContentSpacing
                                             },
                                             bottom = 16.dp + padding.calculateBottomPadding()
@@ -857,7 +874,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                             item(key = "favorite-controls", span = StaggeredGridItemSpan.FullLine) {
                                                 favoriteControls()
                                             }
-                                            if (records.isEmpty() && !showHistory) item(span = StaggeredGridItemSpan.FullLine) {
+                                            if (records.isEmpty() && !showHistory && !showEmptyGroups) item(span = StaggeredGridItemSpan.FullLine) {
                                                 EmptyMessage(
                                                     message = stringResource(
                                                         if (favoritesFiltered) Res.string.no_matching_favorite_courses else Res.string.no_favorite_courses
@@ -875,33 +892,29 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                                 )
                                             }
                                         }
-                                        if (tab == CourseSelectionTab.Favorites && records.isNotEmpty() && !isSelecting) {
+                                        if (tab == CourseSelectionTab.Favorites && records.isNotEmpty()) {
                                             item(span = StaggeredGridItemSpan.FullLine) {
                                                 FavoriteListHeader(
-                                                    work, activeFilter, visibleFavorites,
+                                                    work, activeFilter, visibleFavorites, selecting = isSelecting,
                                                     enabled = !refreshing && !pager.isScrollInProgress,
                                                     onSubmit = ::submitBatch,
                                                 )
                                             }
                                         }
-                                        itemsIndexed(records, key = { index, record ->
-                                            if (selectedCourses?.get(index)?.id?.isBlank() == true) "$index:${record.id}"
-                                            else record.id
-                                        }) { index, record ->
-                                            val source =
-                                                if (tab == CourseSelectionTab.Selected) null else candidates[index]
+                                        val card: @Composable (FavoriteCourse?, SelectedCourse?, StudyRecord) -> Unit = { source, selected, record ->
                                             SelectionCourseCard(
                                                 record,
                                                 work,
                                                 enabled = !refreshing && !work.running,
                                                 source = source,
-                                                selectedCourse = selectedCourses?.get(index),
+                                                group = if (tab == CourseSelectionTab.Favorites) work.groupByClass[source?.course?.id] else null,
+                                                selectedCourse = selected,
                                                 selecting = isSelecting && tab != CourseSelectionTab.Select,
                                                 canSelect = tab != CourseSelectionTab.Select && record.detail.action?.let {
                                                     !isSelecting || batchDrop == null || it.drop == batchDrop
                                                 } == true,
                                                 onStartSelection = {
-                                                    record.detail.cartItem()?.let { beginSelection(it) }
+                                                    record.detail.cartItem()?.let { beginSelection(listOf(it)) }
                                                 },
                                                 onToggleSelection = {
                                                     record.detail.cartItem()
@@ -909,7 +922,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                                 },
                                                 onDetail = {
                                                     val favorite = source ?: work.favorites.singleOrNull {
-                                                        it.course.id == selectedCourses?.get(index)?.id
+                                                        it.course.id == selected?.id
                                                     }
                                                     val target = favorite?.takeUnless { work.expired }?.let {
                                                         CourseFavoriteTarget(
@@ -928,6 +941,48 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                                         language,
                                                     )
                                                 })
+                                        }
+                                        if (tab == CourseSelectionTab.Favorites && work.groups.isNotEmpty()) {
+                                            val sections = visibleFavorites.groupBy { work.groupByClass[it.favorite.course.id]?.id }
+                                            for (group in work.groups) {
+                                                val rows = sections[group.id].orEmpty()
+                                                if (rows.isEmpty() && !(showEmptyGroups && group.members.isEmpty())) continue
+                                                val expanded = group.id in expandedGroups
+                                                item(key = "group:${group.id}", span = StaggeredGridItemSpan.FullLine) {
+                                                    FavoriteGroupHeader(
+                                                        group, rows, work, enabled = !refreshing && !work.running,
+                                                        selecting = isSelecting, expanded = expanded,
+                                                        onExpand = {
+                                                            expandedGroups = if (expanded) expandedGroups - group.id
+                                                                else expandedGroups + group.id
+                                                        },
+                                                        onAdd = { backStack.add(CourseGroupPickerRoute(work.key, group.id)) },
+                                                        onEdit = { backStack.add(CourseRequestOrderRoute(work.key, group.id)) },
+                                                        onToggle = { items ->
+                                                            if (isSelecting) toggleBatch(items, false) else beginSelection(items)
+                                                        },
+                                                    )
+                                                }
+                                                if (expanded) items(rows, key = { it.record.id }) { card(it.favorite, null, it.record) }
+                                            }
+                                            val ungrouped = sections[null].orEmpty()
+                                            if (ungrouped.isNotEmpty()) {
+                                                item(key = "ungrouped", span = StaggeredGridItemSpan.FullLine) {
+                                                    Text(
+                                                        stringResource(Res.string.choice_ungrouped),
+                                                        Modifier.padding(vertical = 8.dp),
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                    )
+                                                }
+                                                items(ungrouped, key = { it.record.id }) { card(it.favorite, null, it.record) }
+                                            }
+                                        } else {
+                                            itemsIndexed(records, key = { index, record ->
+                                                if (selectedCourses?.get(index)?.id?.isBlank() == true) "$index:${record.id}"
+                                                else record.id
+                                            }) { index, record ->
+                                                card(candidates.getOrNull(index), selectedCourses?.get(index), record)
+                                            }
                                         }
                                         if (tab == CourseSelectionTab.Favorites && showHistory) {
                                             item(span = StaggeredGridItemSpan.FullLine) {
@@ -1116,6 +1171,7 @@ private fun SelectionCourseCard(
     work: CourseWorkspaceState,
     enabled: Boolean,
     source: FavoriteCourse?,
+    group: CourseGroup?,
     selectedCourse: SelectedCourse?,
     selecting: Boolean,
     canSelect: Boolean,
@@ -1126,6 +1182,7 @@ private fun SelectionCourseCard(
 ) {
     val course = source?.course
     val action = record.detail.action
+    val showCheckbox = selecting && canSelect
     val selected = isStudyTwoPane() &&
         LocalBackStack.current.lastOrNull().studyDetailRoute()?.id == record.id
     val item = record.detail.cartItem()
@@ -1143,8 +1200,8 @@ private fun SelectionCourseCard(
         onLongClick = if (canSelect && enabled) {
             { if (selecting) onToggleSelection() else onStartSelection() }
         } else null,
-        modifier = Modifier.semantics { if (selecting) this.selected = queued },
-        selected = if (selecting) queued else selected
+        modifier = Modifier.semantics { if (showCheckbox) this.selected = queued },
+        selected = if (selecting) showCheckbox && queued && source == null else selected
     ) { _ ->
         val palette = MaterialTheme.colorScheme
         val favorite = work.favorites.any {
@@ -1155,15 +1212,15 @@ private fun SelectionCourseCard(
         val actionResource = when {
             selecting -> null
             selectedCourse != null || action?.drop == true -> Res.string.drop_course
-            action == null -> null
+            action == null || group != null -> null
             else -> Res.string.select_course
         }
         val actionLabel = actionResource?.let { stringResource(it) }
         val actions: @Composable () -> Unit = {
-            if (selecting) Checkbox(
+            if (showCheckbox) Checkbox(
                 checked = queued,
-                onCheckedChange = if (canSelect) { { onToggleSelection() } } else null,
-                enabled = canSelect && enabled,
+                onCheckedChange = { onToggleSelection() },
+                enabled = enabled,
             )
             if (actionLabel != null) FilledTonalButton(
                 onClick = onAction,
@@ -1225,6 +1282,16 @@ private fun SelectionCourseCard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
+                            if (group != null && course != null) group.rank(course.id)?.let { rank ->
+                                val label = if (course.id in work.filledChoiceIds && action == null) {
+                                    stringResource(Res.string.choice_full_label)
+                                } else stringResource(Res.string.choice_rank, rank + 1)
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.primary,
+                                )
+                            }
                             Text(title, style = titleStyle)
                             if (!wrapActions) badges()
                         }
@@ -1344,22 +1411,15 @@ private fun StudyRecord.inWorkspace(work: CourseWorkspaceState): StudyRecord =
 internal enum class FavoriteFilter(val label: StringResource, val drop: Boolean?) {
     All(Res.string.favorite_filter_all, null),
     Register(Res.string.favorite_filter_register, false),
-    Drop(Res.string.favorite_filter_drop, true);
+    Drop(Res.string.favorite_filter_drop, true),
+}
 
-    companion object {
-        fun forAction(drop: Boolean?) = when (drop) {
-            true -> Drop
-            false -> Register
-            null -> null
-        }
+internal val CourseWorkspaceState.pendingFavoriteAction: FavoriteFilter?
+    get() = when {
+        pendingDrop.isNotEmpty() -> FavoriteFilter.Drop
+        pendingSelect.isNotEmpty() -> FavoriteFilter.Register
+        else -> null
     }
-}
-
-internal fun CourseWorkspaceState.selectionFilter(original: FavoriteFilter) = when {
-    pendingDrop.isNotEmpty() -> FavoriteFilter.Drop
-    pendingSelect.isNotEmpty() -> FavoriteFilter.Register
-    else -> original
-}
 
 internal val StudyRecord.courseConflict: String?
     get() = detail.sections.firstNotNullOfOrNull { section ->
@@ -1371,7 +1431,13 @@ internal data class FavoriteRow(val favorite: FavoriteCourse, val record: StudyR
 internal fun CourseWorkspaceState.favoriteResults(query: String): Map<FavoriteFilter, List<FavoriteRow>> {
     val keyword = CourseKeyword(query)
     val conflicts = selectedCourses?.let(::FavoriteConflicts)
-    val rows = favorites.filter { keyword.matches(it.course) }.map { favorite ->
+    val matched = favorites.filter {
+        keyword.matches(it.course) || keyword.matches(listOfNotNull(groupByClass[it.course.id]?.name))
+    }
+    val byClass = matched.groupBy { it.course.id }
+    val ordered = groups.flatMap { group -> group.members.flatMap { byClass[it].orEmpty() } } +
+        matched.filterNot { it.course.id in groupByClass }
+    val rows = ordered.map { favorite ->
         val course = conflicts?.resolve(favorite.course) ?: favorite.course
         val displayed = favorite.copy(course = course)
         FavoriteRow(favorite, displayed.record(this))
@@ -1388,12 +1454,102 @@ internal fun List<FavoriteRow>.batchCourses(drop: Boolean? = null) =
         .mapNotNull { it.record.detail.cartItem() }
         .distinctBy { it.id }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NewCourseGroupButton(enabled: Boolean, onClick: () -> Unit) {
+    val label = stringResource(Res.string.choice_new)
+    PomTooltipBox(tooltip = { PlainTooltip { Text(label) } }) {
+        IconButton(
+            onClick = onClick,
+            enabled = enabled,
+            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.primary),
+        ) {
+            Icon(Icons.Rounded.CreateNewFolder, label)
+        }
+    }
+}
+
+@Composable
+internal fun FavoriteGroupHeader(
+    group: CourseGroup,
+    rows: List<FavoriteRow>,
+    work: CourseWorkspaceState,
+    enabled: Boolean,
+    selecting: Boolean,
+    expanded: Boolean,
+    onExpand: () -> Unit,
+    onAdd: () -> Unit,
+    onEdit: () -> Unit,
+    onToggle: (List<CourseCartItem>) -> Unit,
+) {
+    val items = rows.batchCourses(drop = false)
+    val filled = group.members.any { it in work.filledChoiceIds }
+    val canEdit = enabled && (!selecting || work.pendingFavoriteAction == null)
+    val showCheckbox = items.isNotEmpty() && !work.expired && (!selecting || work.pendingDrop.isEmpty())
+    val checked = if (selecting) items.count { item -> work.pendingSelect.any { it.id == item.id } } else 0
+    val state = when (checked) {
+        0 -> ToggleableState.Off
+        items.size -> ToggleableState.On
+        else -> ToggleableState.Indeterminate
+    }
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                Modifier.weight(1f).clickable(enabled = rows.isNotEmpty(), onClick = onExpand)
+                    .heightIn(min = 68.dp).padding(start = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (rows.isNotEmpty()) {
+                    Icon(
+                        if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        stringResource(if (expanded) Res.string.collapse else Res.string.expand),
+                        Modifier.padding(horizontal = 12.dp),
+                    )
+                } else Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                    Text(group.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    val count = rows.distinctBy { it.favorite.course.id }.size
+                    val subtitle = when {
+                        group.members.isEmpty() -> stringResource(Res.string.choice_empty)
+                        filled -> stringResource(Res.string.choice_full_label)
+                        group.automatic -> stringResource(Res.string.choice_sections, count) + " · " + stringResource(Res.string.choice_auto)
+                        else -> stringResource(Res.string.course_count, count) + " · " + stringResource(Res.string.choice_one)
+                    }
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (!work.expired) {
+                if (group.members.isEmpty()) {
+                    TextButton(onClick = onAdd, enabled = canEdit) { Text(stringResource(Res.string.choice_add)) }
+                }
+                IconButton(onClick = onEdit, enabled = canEdit) {
+                    Icon(Icons.Rounded.Edit, stringResource(Res.string.choice_edit), Modifier.size(20.dp))
+                }
+            }
+            if (showCheckbox) TriStateCheckbox(
+                state = state,
+                onClick = { onToggle(items) },
+                enabled = enabled,
+                modifier = Modifier.semantics { contentDescription = group.name },
+            )
+        }
+    }
+}
+
 @Composable
 internal fun FavoriteListHeader(
     work: CourseWorkspaceState,
     filter: FavoriteFilter,
     rows: List<FavoriteRow>,
     enabled: Boolean,
+    selecting: Boolean = false,
     onSubmit: (List<CourseCartItem>, Boolean, String) -> Unit,
 ) {
     FlowRow(
@@ -1407,23 +1563,30 @@ internal fun FavoriteListHeader(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
                 for (drop in listOf(false, true)) {
                     if (filter.drop != null && filter.drop != drop) continue
-                    val items = rows.batchCourses(drop)
-                    if (items.isEmpty()) continue
+                    val items = when {
+                        !selecting -> rows.batchCourses(drop)
+                        drop -> work.pendingDrop
+                        else -> work.pendingSelect
+                    }
+                    if (items.isEmpty() && (!selecting || rows.none { it.record.detail.action?.drop == drop })) continue
                     val countLabel = stringResource(Res.string.course_count, items.size)
+                    val limit = if (drop || work.preferenceMode) items.size else work.registrationLimit(items)
                     val label = when {
+                        selecting && drop -> Res.string.drop_course_count
                         drop -> Res.string.favorite_drop_all
                         work.preferenceMode -> Res.string.favorite_set_preferences
+                        selecting -> Res.string.register_course_count
                         else -> Res.string.favorite_register_all
                     }
                     TextButton(
-                        enabled = enabled && !work.running,
+                        enabled = enabled && !work.running && items.isNotEmpty(),
                         onClick = { onSubmit(items, drop, countLabel) },
                         contentPadding = PaddingValues(horizontal = 5.dp, vertical = 8.dp),
                         colors = ButtonDefaults.textButtonColors(
                             contentColor = if (drop) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                         ),
                     ) {
-                        Text(stringResource(label, items.size))
+                        Text(stringResource(label, limit))
                     }
                 }
             }
@@ -1432,11 +1595,13 @@ internal fun FavoriteListHeader(
 }
 
 internal fun FavoriteCourse.record(work: CourseWorkspaceState): StudyRecord {
-    val selected = work.selectionOverrides[course.id]
-        ?: (course.isSelected || course.id in work.selectedIds || "${course.courseId}:${course.id}" in work.submittedPreferences)
-    return course.copy(isSelected = selected)
+    val selected = work.isSelected(course)
+    val record = course.copy(isSelected = selected)
         .record(CourseSelectCategory.valueOf(category), work.preferenceMode)
         .inWorkspace(work)
+    return if (!selected && course.id in work.filledChoiceIds) {
+        record.copy(detail = record.detail.copy(action = null))
+    } else record
 }
 
 internal fun SelectableCourse.record(

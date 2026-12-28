@@ -1,6 +1,8 @@
 package com.chow.pomegranate.repository
 
 import com.chow.pomegranate.Res
+import com.chow.pomegranate.choice_filled
+import com.chow.pomegranate.choice_verify
 import com.chow.pomegranate.course_drop_result
 import com.chow.pomegranate.course_favorites_reopen
 import com.chow.pomegranate.course_list_reload
@@ -40,10 +42,14 @@ import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 
 @Serializable
+data class CourseChoice(val group: String, val rank: Int)
+
+@Serializable
 data class FavoriteCourse(
     val course: SelectableCourse,
     val category: String,
     val requestRank: Int? = null,
+    val choice: CourseChoice? = null,
 ) {
     val key get() = "$category:${course.id}"
     internal fun withoutSelection() = if (!course.isSelected) this else copy(course = course.copy(isSelected = false))
@@ -77,12 +83,23 @@ data class CourseCartItem(
 
 @Serializable
 enum class CourseBatchOperation { Select, Drop }
+
+enum class CourseSkipReason(val message: StringResource) {
+    RoundChanged(Res.string.course_submission_skipped),
+    GroupFilled(Res.string.choice_filled),
+    CheckSelection(Res.string.choice_verify),
+}
+
 data class CourseItemResult(
     val item: CourseCartItem,
     val success: Boolean,
     val message: String? = null,
     val fallback: StringResource = if (success) Res.string.course_submission_ok else Res.string.course_submission_failed,
-)
+    val skipReason: CourseSkipReason? = null,
+    val uncertain: Boolean = false,
+) {
+    val skipped get() = skipReason != null
+}
 
 data class CourseBatchReport(
     val operation: CourseBatchOperation,
@@ -90,7 +107,8 @@ data class CourseBatchReport(
     val preference: Boolean
 ) {
     val successCount get() = results.count { it.success }
-    val failureCount get() = results.size - successCount
+    val skippedCount get() = results.count { it.skipped }
+    val failureCount get() = results.size - successCount - skippedCount
     val summary get() = when {
         operation == CourseBatchOperation.Drop -> Res.string.course_drop_result
         preference -> Res.string.course_preference_result
@@ -105,6 +123,7 @@ data class CourseWorkspaceState(
     val expired: Boolean = false,
     val archived: List<ArchivedCourseFavorite> = emptyList(),
     val favorites: List<FavoriteCourse> = emptyList(),
+    val groups: List<CourseGroup> = emptyList(),
     val pendingSelect: List<CourseCartItem> = emptyList(),
     val pendingDrop: List<CourseCartItem> = emptyList(),
     val selectedCourses: List<SelectedCourse>? = null,
@@ -118,7 +137,49 @@ data class CourseWorkspaceState(
     val completed: Int = 0,
     val total: Int = 0,
     val report: CourseBatchReport? = null,
-)
+    val unconfirmedIds: Set<String> = emptySet(),
+) {
+    internal fun isSelected(course: SelectableCourse) = selectionOverrides[course.id]
+        ?: (course.isSelected || course.id in selectedIds || "${course.courseId}:${course.id}" in submittedPreferences)
+
+    internal val groupByClass by lazy {
+        buildMap { groups.forEach { group -> group.members.forEach { put(it, group) } } }
+    }
+
+    internal fun sameGroup(first: String, second: String): Boolean {
+        val group = groupByClass[first] ?: return false
+        return group.id == groupByClass[second]?.id
+    }
+
+    internal val blockedGroupAdditions by lazy {
+        // 没有退课链接时教务不返回教学班 ID，保守地按课程编号判断。
+        val codes = selectedCourses.orEmpty().mapNotNullTo(mutableSetOf()) {
+            it.courseId.takeIf { code -> it.id.isBlank() && code.isNotBlank() }
+        }
+        // 添加一个教学班会自动带入同课的其他班，不能间接带入已选课。
+        buildSet {
+            for ((course) in favorites) {
+                if (!isSelected(course)) continue
+                add(course.id)
+                if (course.courseId.isNotBlank()) codes.add(course.courseId)
+            }
+            for ((course) in favorites) if (course.courseId in codes) add(course.id)
+        }
+    }
+
+    internal val filledChoiceIds by lazy {
+        blockedGroupAdditions.asSequence()
+            .mapNotNull { groupByClass[it] }
+            .distinctBy { it.id }
+            .flatMap { it.members }
+            .toSet()
+    }
+
+    internal fun withoutFilledChoices(): CourseWorkspaceState {
+        if (pendingSelect.none { it.id in filledChoiceIds }) return this
+        return copy(pendingSelect = pendingSelect.filterNot { it.id in filledChoiceIds })
+    }
+}
 
 /** 收藏按账号、数据模式及选课目标学期隔离；待选/待退只保留于当前轮次，同一时间只允许一个批次。 */
 @Single
@@ -147,12 +208,18 @@ class CourseSelectionWorkspace(
         preferences.get(registryKey(owner))
             ?.let { json.decodeFromString<List<CourseFavoriteScope>>(it) }.orEmpty()
 
-    private suspend fun readFavorites(key: String): List<FavoriteCourse> =
-        preferences.get(preferenceKey(key))?.let { raw ->
-            json.decodeFromString<List<FavoriteCourse>>(raw).filter { favorite ->
-                CourseSelectCategory.entries.any { it.name == favorite.category }
-            }.map { it.withoutSelection() }
-        }.orEmpty()
+    private suspend fun readCollection(key: String): CourseFavorites {
+        val raw = preferences.get(preferenceKey(key)) ?: return CourseFavorites(emptyList())
+        val saved = if (raw.trimStart().startsWith("[")) {
+            val rows = json.decodeFromString<List<FavoriteCourse>>(raw)
+            CourseFavorites(rows, rows.legacyGroups())
+        } else json.decodeFromString<CourseFavorites>(raw)
+        return saved.copy(favorites = saved.favorites.filter { favorite ->
+            CourseSelectCategory.entries.any { it.name == favorite.category }
+        }.map { it.withoutSelection() })
+    }
+
+    private suspend fun readFavorites(key: String) = readCollection(key).favorites
 
     suspend fun activate(overview: CourseSelectionOverview) = storage.withLock {
         val owner = identity()
@@ -165,7 +232,7 @@ class CourseSelectionWorkspace(
             term, entrance.id, entrance.name, entrance.endTime.toString()
         )
         val (sameTerm, otherTerms) = readScopes(owner).partition { it.semester == term }
-        val saved = readFavorites(scope.key)
+        val saved = readCollection(scope.key)
         val oldRounds = sameTerm.filterNot { it.key == scope.key || it.key == key }
         val currentRound = readFavorites(key)
         // 最早的键没有学期，轮次 ID 可能复用，只迁移能确认目标学期的课程。
@@ -175,13 +242,17 @@ class CourseSelectionWorkspace(
             // 旧版每轮一份，优先保留本轮记录。
             addAll(currentRound)
             // 同学期直接沿用教学班 ID，已选状态由本轮数据提供。
-            addAll(saved)
+            addAll(saved.favorites)
             addAll(matching)
             for (old in oldRounds.asReversed()) {
                 addAll(readFavorites(old.key))
             }
         }.distinctBy { it.key }
-        if (saved != favorites) preferences.set(preferenceKey(scope.key), json.encodeToString(favorites))
+        val collection = CourseFavorites(
+            favorites.map { it.copy(requestRank = null, choice = null) },
+            favorites.resolveGroups(saved.groups),
+        )
+        if (saved != collection) preferences.set(preferenceKey(scope.key), json.encodeToString(collection))
         preferences.set(registryKey(owner), json.encodeToString(otherTerms + scope))
         // 先写入学期收藏再清理旧键，避免取消收藏后从旧轮次恢复。
         if (currentRound.isNotEmpty()) preferences.remove(preferenceKey(key))
@@ -201,7 +272,8 @@ class CourseSelectionWorkspace(
                 scope = scope,
                 expired = scope.isExpired(),
                 archived = archived,
-                favorites = favorites,
+                favorites = collection.favorites,
+                groups = collection.groups,
                 running = state.value.running,
                 preferenceMode = preferences.get("course_preference_mode:$key") == "true"
             )
@@ -223,7 +295,9 @@ class CourseSelectionWorkspace(
                     },
                 pendingDrop = it.pendingDrop.filter { c -> c.id in ids },
                 selectionOverrides = emptyMap(),
-                pendingSelect = it.pendingSelect.filterNot { c -> c.id in ids })
+                unconfirmedIds = emptySet(),
+                pendingSelect = it.pendingSelect.filterNot { c -> c.id in ids },
+            ).withoutFilledChoices()
         }
     }
 
@@ -249,8 +323,7 @@ class CourseSelectionWorkspace(
         val expired = scopes.filter { it.semester < semester && it.isExpired() }
         var removed = 0
         expired.forEach { old ->
-            preferences.get(preferenceKey(old.key))
-                ?.let { removed += json.decodeFromString<List<FavoriteCourse>>(it).size }
+            removed += readFavorites(old.key).size
             preferences.remove(preferenceKey(old.key))
         }
         preferences.set(registryKey(owner), json.encodeToString(scopes - expired.toSet()))
@@ -276,25 +349,49 @@ class CourseSelectionWorkspace(
         saveFavorites(current, next)
     }
 
-    internal suspend fun saveRequestOrders(ownerKey: String, orders: Map<String, List<String>>) =
-        storage.withLock {
-            val current = state.value
-            checkAcademicState(
-                current.key == ownerKey && activeIdentity == identity() && !current.running,
-                Res.string.course_list_reload,
-            )
-            saveFavorites(current, current.favorites.map { favorite ->
-                val order = orders[favorite.course.courseId]
-                val rank = order?.indexOf(favorite.course.id)?.takeIf { it >= 0 }
-                favorite.copy(requestRank = rank)
-            })
+    internal suspend fun saveGroup(ownerKey: String, draft: CourseGroup, remove: Boolean = false) = storage.withLock {
+        val current = state.value
+        val original = current.groups.find { it.id == draft.id }
+        val others = current.groups.filterNot { it.id == draft.id }
+        val name = draft.name.trim()
+        val members = draft.members.toSet()
+        checkAcademicState(
+            current.key.isNotBlank() && current.key == ownerKey && activeIdentity == identity() &&
+                !current.running && !current.expired,
+            Res.string.course_list_reload,
+        )
+        if (remove) {
+            checkAcademicState(original?.automatic == false, Res.string.course_list_reload)
+            saveFavorites(current, current.favorites, others)
+            return@withLock
         }
+        checkAcademicState(
+            name.isNotBlank() && others.none { !it.automatic && it.name == name } &&
+                members.size == draft.members.size && current.favorites.map { it.course.id }.containsAll(members) &&
+                (members - original?.members.orEmpty().toSet()).none { it in current.blockedGroupAdditions } &&
+                others.none { !it.automatic && it.members.any { id -> id in members } },
+            Res.string.course_list_reload,
+        )
+        val automatic = original?.automatic == true && name == original.name && members == original.members.toSet()
+        val group = draft.copy(name = name, automatic = automatic)
+        val next = if (original == null) current.groups + group
+            else current.groups.map { if (it.id == group.id) group else it }
+        saveFavorites(current, current.favorites, next)
+    }
 
-    private suspend fun saveFavorites(current: CourseWorkspaceState, next: List<FavoriteCourse>) {
-        if (next == current.favorites) return
-        // 不把收藏时的已选状态带到下次登录。
-        preferences.set(preferenceKey(requireNotNull(current.scope).key), json.encodeToString(next.map { it.withoutSelection() }))
-        state.update { if (it.key == current.key) it.copy(favorites = next) else it }
+    private suspend fun saveFavorites(
+        current: CourseWorkspaceState,
+        next: List<FavoriteCourse>,
+        groups: List<CourseGroup> = current.groups,
+    ) {
+        val resolved = next.resolveGroups(groups)
+        if (next == current.favorites && resolved == current.groups) return
+        // 分组和收藏一次写入，空分组也能跨轮次保留。不把已选状态带到下次登录。
+        val saved = CourseFavorites(next.map { it.withoutSelection() }, resolved)
+        preferences.set(preferenceKey(requireNotNull(current.scope).key), json.encodeToString(saved))
+        state.update {
+            if (it.key == current.key) it.copy(favorites = next, groups = resolved).withoutFilledChoices() else it
+        }
     }
 
     internal suspend fun refreshFavorites(
@@ -345,8 +442,9 @@ class CourseSelectionWorkspace(
                 error = null,
                 pendingSelect = if (enabled) it.pendingSelect.mapIndexed { i, c ->
                     c.copy(
-                        priority = (it.pendingSelect.take(i)
-                            .count { previous -> previous.courseCode == c.courseCode } + 1).takeIf { n -> n <= 3 })
+                        priority = (it.pendingSelect.take(i).count { previous ->
+                            previous.courseCode == c.courseCode && !it.sameGroup(previous.id, c.id)
+                        } + 1).takeIf { n -> n <= 3 })
                 } else it.pendingSelect.map { c -> c.copy(priority = null) })
         }
     }
@@ -396,13 +494,14 @@ class CourseSelectionWorkspace(
         return current.priorities[item.id]
             ?: current.pendingSelect.firstOrNull { it.id == item.id }?.priority
             ?: (1..3).firstOrNull { p ->
-                (current.pendingSelect.filter { it.courseCode == item.courseCode && it.id != item.id }
-                    .map { it.priority } +
+                (current.pendingSelect.filter {
+                    it.courseCode == item.courseCode && it.id != item.id && !current.sameGroup(it.id, item.id)
+                }.map { it.priority } +
                         current.submittedPreferences.filterKeys { it.startsWith("${item.courseCode}:") && it != "${item.courseCode}:${item.id}" }.values).none { it == p }
             }
     }
 
-    /** 每门课保留独立结果；成功项移出清单，失败项原位保留。相同教学班不重复发送。 */
+    /** 同一教学班只发送一次。一组成功后整体移出待选清单，全部失败的组保留供重试。 */
     suspend fun submit(
         items: List<CourseCartItem>,
         drop: Boolean,
@@ -421,7 +520,7 @@ class CourseSelectionWorkspace(
             )
             state.update { it.copy(error = null) }
             checkAcademicState(snapshot.scope?.isExpired() != true, Res.string.course_round_ended)
-            if (preference) validatePriorities(unique, snapshot.submittedPreferences)
+            if (preference) snapshot.validatePriorities(unique)
             state.update {
                 it.copy(
                     running = true,
@@ -430,18 +529,25 @@ class CourseSelectionWorkspace(
                     report = null
                 )
             }
-            val orders = if (drop) emptyMap() else snapshot.favorites.requestGroups().savedOrders()
-            val results = unique.requestInOrder(orders) { item ->
-                val result = if (owner != identity() || state.value.key != snapshot.key ||
-                    snapshot.scope?.isExpired() == true
-                ) {
-                    CourseItemResult(item, false, fallback = Res.string.course_submission_skipped)
+            val groups = if (drop) emptyList() else snapshot.groups
+            val results = unique.requestInOrder(groups) { item, group, stopped ->
+                val skip = when {
+                    owner != identity() || state.value.key != snapshot.key ||
+                        snapshot.scope?.isExpired() == true -> CourseSkipReason.RoundChanged
+                    group.isEmpty() -> null
+                    stopped?.success == true || item.id in snapshot.filledChoiceIds -> CourseSkipReason.GroupFilled
+                    stopped?.uncertain == true || snapshot.selectedCourses == null ||
+                        group.any { it in snapshot.unconfirmedIds } -> CourseSkipReason.CheckSelection
+                    else -> null
+                }
+                val result = if (skip == null) {
+                    submitItem(item, drop, preference, grouped = group.isNotEmpty())
                 } else {
-                    submitItem(item, drop, preference)
+                    CourseItemResult(item, false, fallback = skip.message, skipReason = skip)
                 }
                 state.update { current ->
                     if (current.key != snapshot.key || owner != identity()) current
-                    else current.recordResult(result, drop, preference)
+                    else current.recordResult(result, drop, preference, group)
                 }
                 result
             }
@@ -465,6 +571,7 @@ class CourseSelectionWorkspace(
         item: CourseCartItem,
         drop: Boolean,
         preference: Boolean,
+        grouped: Boolean,
     ): CourseItemResult = try {
         val response = if (drop) courses.drop(item.id) else courses.select(
             item.id,
@@ -479,7 +586,7 @@ class CourseSelectionWorkspace(
         val fallback = loginError ?: (error as? AcademicStateException)?.resource
             ?: Res.string.course_request_failed
         val message = if (loginError == null) error.message?.takeIf(String::isNotBlank) else null
-        CourseItemResult(item, false, message, fallback)
+        CourseItemResult(item, false, message, fallback, uncertain = grouped)
     }
 }
 
@@ -487,8 +594,14 @@ private fun CourseWorkspaceState.recordResult(
     result: CourseItemResult,
     drop: Boolean,
     preference: Boolean,
+    group: Set<String>,
 ): CourseWorkspaceState {
-    if (!result.success) return copy(completed = completed + 1)
+    if (!result.success) return copy(
+        completed = completed + 1,
+        unconfirmedIds = if (result.uncertain) unconfirmedIds + result.item.id else unconfirmedIds,
+        pendingSelect = if (result.skipReason == CourseSkipReason.GroupFilled) pendingSelect.filterNot { it.id in group }
+            else pendingSelect,
+    )
     val item = result.item
     return copy(
         completed = completed + 1,
@@ -496,7 +609,7 @@ private fun CourseWorkspaceState.recordResult(
         favorites = if (!drop) favorites else favorites.map {
             if (it.course.id == item.id) it.withoutSelection() else it
         },
-        pendingSelect = pendingSelect.filterNot { it.id == item.id },
+        pendingSelect = pendingSelect.filterNot { it.id == item.id || it.id in group },
         pendingDrop = pendingDrop.filterNot { it.id == item.id },
         selectedIds = when {
             preference -> selectedIds
@@ -511,19 +624,24 @@ private fun CourseWorkspaceState.recordResult(
     )
 }
 
-internal fun validatePriorities(
-    items: List<CourseCartItem>,
-    submitted: Map<String, Int> = emptyMap()
-) {
+private fun CourseWorkspaceState.validatePriorities(items: List<CourseCartItem>) {
     items.groupBy { it.courseCode }.forEach { (code, group) ->
-        val existing =
-            submitted.filterKeys { it.startsWith("$code:") && group.none { item -> it == "$code:${item.id}" } }.values
-        if (group.size + existing.size > 3) {
+        val existing = submittedPreferences.filterKeys { key ->
+            key.startsWith("$code:") && group.none { key == "$code:${it.id}" }
+        }.values
+        // 组内只会成功提交一项，互为备选的教学班可以使用同一个教务志愿位。
+        val slots = group.groupBy { groupByClass[it.id]?.id?.let { id -> "group:$id" } ?: "class:${it.id}" }
+        if (slots.size + existing.size > 3) {
             throw AcademicInputException(Res.string.course_priority_limit, group.first().name)
         }
         if (group.any { it.priority !in 1..3 }) throw AcademicInputException(Res.string.course_priority_missing)
-        if ((group.map { it.priority } + existing).distinct().size != group.size + existing.size) {
-            throw AcademicInputException(Res.string.course_priority_duplicate, group.first().name)
+        val used = existing.toMutableSet()
+        for (alternatives in slots.values) {
+            val priorities = alternatives.map { requireNotNull(it.priority) }.toSet()
+            if (priorities.any { it in used }) {
+                throw AcademicInputException(Res.string.course_priority_duplicate, group.first().name)
+            }
+            used.addAll(priorities)
         }
     }
 }

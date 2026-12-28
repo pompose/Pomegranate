@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.basket_context_changed
+import com.chow.pomegranate.choice_retry
+import com.chow.pomegranate.choice_skipped
 import com.chow.pomegranate.clear_basket
 import com.chow.pomegranate.clear_expired_count
 import com.chow.pomegranate.clear_expired_failed
@@ -88,8 +90,13 @@ internal fun MutableList<NavKey>.finishCourseOperation() {
     if (lastOrNull().studyDetailRoute() != null) removeAt(lastIndex)
 }
 
-internal suspend fun CourseBatchReport.summaryText(language: AppLanguage) =
-    language.text(summary, successCount, failureCount)
+internal suspend fun CourseBatchReport.summaryText(language: AppLanguage) = buildString {
+    append(language.text(summary, successCount, failureCount))
+    if (skippedCount > 0) append(language.text(Res.string.choice_skipped, skippedCount))
+    if (results.any { it.skipReason == CourseSkipReason.CheckSelection || it.uncertain }) {
+        append(" · " + language.text(Res.string.choice_retry))
+    }
+}
 
 internal suspend fun CourseItemResult.resultText(language: AppLanguage) =
     message ?: language.text(fallback)
@@ -316,17 +323,22 @@ internal fun CourseBasketSheet(route: CourseBasketRoute) {
             work.report?.let { report ->
                 item(key = "report") {
                     Text(
-                        stringResource(report.summary, report.successCount, report.failureCount),
+                        stringResource(report.summary, report.successCount, report.failureCount) +
+                            if (report.skippedCount > 0) stringResource(Res.string.choice_skipped, report.skippedCount) else "",
                         style = MaterialTheme.typography.titleSmall,
                     )
                 }
                 items(report.results, key = { "result:${it.item.id}" }) { result ->
-                    val status = if (result.success) "✓" else stringResource(Res.string.unsuccessful)
+                    val status = when {
+                        result.skipped -> "–"
+                        result.success -> "✓"
+                        else -> stringResource(Res.string.unsuccessful)
+                    }
                     val message = result.message ?: stringResource(result.fallback)
                     Text(
                         stringResource(Res.string.course_result_line, "$status ${result.item.name}", message),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (result.success) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                        color = if (result.success || result.skipped) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
                     )
                 }
             }

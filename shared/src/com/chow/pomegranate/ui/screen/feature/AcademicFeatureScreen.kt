@@ -146,8 +146,17 @@ fun EntryProviderScope<NavKey>.academicFeatureEntries() {
             it
         )
     }
-    entry<CourseRequestOrderRoute>(metadata = BottomSheetSceneStrategy.bottomSheet()) {
+    entry<CourseRequestOrderRoute>(metadata = BottomSheetSceneStrategy.bottomSheet(scrollBottomInset = true)) {
         CourseRequestOrderSheet(it)
+    }
+    entry<CourseGroupPickerRoute>(metadata = BottomSheetSceneStrategy.sheetPage()) {
+        CourseGroupPickerSheet(it)
+    }
+    entry<CourseGroupRemoveRoute>(metadata = AlertDialogSceneStrategy.alertDialog()) {
+        CourseGroupRemoveDialog(it)
+    }
+    entry<CourseGroupExcludeRoute>(metadata = AlertDialogSceneStrategy.alertDialog()) {
+        CourseGroupExcludeDialog(it)
     }
     entry<CourseFiltersRoute>(metadata = BottomSheetSceneStrategy.bottomSheet()) {
         CourseFiltersSheet(

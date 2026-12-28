@@ -143,6 +143,9 @@ import com.chow.pomegranate.ui.screen.feature.CampusCalendarRoute
 import com.chow.pomegranate.ui.screen.feature.CourseBasketRoute
 import com.chow.pomegranate.ui.screen.feature.CourseFiltersRoute
 import com.chow.pomegranate.ui.screen.feature.CourseInstructionsRoute
+import com.chow.pomegranate.ui.screen.feature.CourseGroupPickerRoute
+import com.chow.pomegranate.ui.screen.feature.CourseGroupExcludeRoute
+import com.chow.pomegranate.ui.screen.feature.CourseGroupRemoveRoute
 import com.chow.pomegranate.ui.screen.feature.CourseRequestOrderRoute
 import com.chow.pomegranate.ui.screen.feature.CourseOperationRoute
 import com.chow.pomegranate.ui.screen.feature.CourseSelectionRoute
@@ -333,6 +336,9 @@ private fun createSavedStateConfiguration() = SavedStateConfiguration {
             subclass(CourseOperationRoute::class)
             subclass(CourseBasketRoute::class)
             subclass(CourseRequestOrderRoute::class)
+            subclass(CourseGroupPickerRoute::class)
+            subclass(CourseGroupExcludeRoute::class)
+            subclass(CourseGroupRemoveRoute::class)
             subclass(CourseInstructionsRoute::class)
             subclass(ExtracurricularRoute::class)
             subclass(TeachersRoute::class)
@@ -465,7 +471,8 @@ fun App(
             // 离线页面继续显示已保存记录，登录入口由页面在需要时提供。
             LaunchedEffect(sessionState, demoEnabled) {
                 val handlesLoginLocally = when (val destination = backStack.lastOrNull()) {
-                    CourseSelectionRoute, is CourseRequestOrderRoute -> true
+                    CourseSelectionRoute, is CourseRequestOrderRoute, is CourseGroupPickerRoute,
+                    is CourseGroupExcludeRoute, is CourseGroupRemoveRoute -> true
                     MainRoute, AcademicAlertRoute, ExamRoute, is ExamDetailRoute, is ExamOverlay, TranscriptRoute,
                     ElectricityRoute, MeterSubscriptionsRoute, is MeterSettingsRoute, is ElectricityOverlay,
                     is TranscriptDetailRoute, is TranscriptGpaRoute, TranscriptGpaRulesRoute, is AdaptiveStudyDetailRoute,

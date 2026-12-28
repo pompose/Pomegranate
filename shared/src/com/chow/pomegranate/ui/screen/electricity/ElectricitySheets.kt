@@ -57,7 +57,7 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun ElectricityEditor(title: String, content: @Composable ColumnScope.() -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().imePadding()) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
         val inset = maxWidth.sheetInset()
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState())

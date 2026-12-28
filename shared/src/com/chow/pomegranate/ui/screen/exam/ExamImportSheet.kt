@@ -17,8 +17,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -49,13 +47,11 @@ private fun examListPadding() = PaddingValues(bottom = 16.dp + examBottomInset()
 
 @Composable
 internal fun ExamSheet(
-    modifier: Modifier = Modifier,
     spacing: Dp = 12.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val height = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() * .82f }
     Column(
-        modifier.fillMaxWidth().heightIn(max = height).padding(horizontal = 20.dp),
+        Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(spacing),
         content = content,
     )
@@ -373,7 +369,7 @@ internal fun ExamChoiceSheet(
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val list = rememberLazyListState()
-    ExamSheet(Modifier.imePadding(), spacing = 0.dp) {
+    ExamSheet(spacing = 0.dp) {
         Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(local.term.toString(), Modifier.weight(1f), style = type.titleLarge)
             if (draft != table) TextButton(enabled = !busy, onClick = {

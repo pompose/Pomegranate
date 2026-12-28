@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -23,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -140,19 +138,7 @@ internal fun ExamEditSheet(
     val scope = rememberCoroutineScope()
     val type = MaterialTheme.typography
     val colors = MaterialTheme.colorScheme
-    val list = rememberLazyListState()
-    var activeField by remember { mutableIntStateOf(0) }
-    // Only lift the sheet by the part of the keyboard that overlaps the active row.
-    val gap = with(LocalDensity.current) { 12.dp.roundToPx() }
-    val belowField by remember(list, gap) {
-        derivedStateOf {
-            val layout = list.layoutInfo
-            val row = layout.visibleItemsInfo.firstOrNull { it.index == activeField }
-            // With fill = false, viewportEndOffset can exceed the measured list height.
-            if (row == null) 0 else (layout.viewportSize.height - row.offset - row.size - gap).coerceAtLeast(0)
-        }
-    }
-    ExamSheet(Modifier.windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets(bottom = belowField)))) {
+    ExamSheet {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(if (original == null) Res.string.exam_add else Res.string.exam_edit), style = type.titleLarge)
@@ -171,14 +157,13 @@ internal fun ExamEditSheet(
             }
         }
         AnimatedLazyColumn(
-            Modifier.weight(1f, fill = false), state = list,
+            Modifier.weight(1f, fill = false),
             contentPadding = PaddingValues(bottom = 16.dp + examBottomInset()),
         ) {
             item {
                 ExamCourseInput(
                     choices = available,
                     hasTimetable = choices.isNotEmpty(),
-                    onFocus = { activeField = 0 },
                     value = courseLabel,
                     enabled = !busy,
                     onInput = { query = it; selected = "" },
@@ -217,7 +202,6 @@ internal fun ExamEditSheet(
                     PomStateTextField(
                         room, Modifier.fillMaxWidth().onFocusChanged {
                             focused = it.hasFocus
-                            if (focused) activeField = 2
                         },
                         label = stringResource(Res.string.exam_classroom),
                         placeholder = stringResource(Res.string.exam_optional), enabled = !busy,
@@ -373,7 +357,6 @@ private fun ExamSuggestions(
 private fun ExamCourseInput(
     choices: List<ExamCourseChoice>,
     hasTimetable: Boolean,
-    onFocus: () -> Unit,
     value: String,
     enabled: Boolean,
     onInput: (String) -> Unit,
@@ -398,7 +381,6 @@ private fun ExamCourseInput(
             },
             modifier = Modifier.fillMaxWidth()
                 .onFocusChanged {
-                    if (it.hasFocus) onFocus()
                     if (!it.hasFocus) expanded = false
                     focused = it.hasFocus
                 },
