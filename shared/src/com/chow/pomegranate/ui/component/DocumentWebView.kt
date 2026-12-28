@@ -76,6 +76,25 @@ private const val TableFitSwitchId = "pom-fit-program"
 private const val TableFitEnabled = ".pom-fit-switch:checked ~ .pom-program-content"
 private const val AcademicTableHeader = ".pom-academic-program .pom-table :is(thead th, thead td, th:not([scope=row], [scope=rowgroup]))"
 
+private val NoticeStyle = """
+    .pom-notice { overflow-x: clip; }
+    .pom-notice article * { font-family: inherit !important; font-size: inherit !important; line-height: inherit !important; letter-spacing: normal !important; }
+    .pom-notice article :is(p, div):not(table *) {
+        margin-inline: 0 !important; padding-inline: 0 !important;
+        max-inline-size: 100% !important; text-indent: 0 !important;
+        white-space: normal !important; overflow-wrap: anywhere !important;
+    }
+    .pom-notice article p:not(table *) { margin-block: 0 .65em !important; }
+    .pom-notice .pom-media-block { margin: 12px 0 16px; text-align: center; }
+    .pom-notice .pom-positioned-media, .pom-notice .wp_normal_image:not(table *) {
+        position: static !important; display: inline-block !important;
+        margin: 0 !important; max-inline-size: 100% !important; height: auto !important;
+    }
+    .pom-notice article img:not(table *, .sudy-attachment-icon) {
+        max-width: 100% !important; height: auto !important; float: none !important;
+    }
+""".trimIndent()
+
 private val TableFitStyle = """
     .pom-fit-switch { position: fixed; inset-block-start: 0; inset-inline-start: 0; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
     .pom-fit-label {
@@ -164,19 +183,6 @@ internal fun DocumentWebView(
         }
         $AcademicTableHeader :is(span, font, strong, b, em, i):not(.pom-highlight, .pom-alert-text) { color: inherit !important; }
         br + br:not(table br) { display: none; }
-        .pom-notice { overflow-x: clip; }
-        .pom-notice article * { font-family: inherit !important; font-size: inherit !important; line-height: inherit !important; letter-spacing: normal !important; }
-        .pom-notice article :is(p, div):not(table *) {
-            margin-inline: 0 !important; padding-inline: 0 !important;
-            max-inline-size: 100% !important; text-indent: 0 !important;
-            white-space: normal !important; overflow-wrap: anywhere !important;
-        }
-        .pom-notice article p:not(table *) { margin-block: 0 .65em !important; }
-        .pom-notice .pom-media-block { margin: 12px 0 16px; text-align: center; }
-        .pom-notice .pom-positioned-media {
-            position: static !important; display: inline-block !important;
-            margin: 0 !important; max-inline-size: 100% !important; height: auto !important;
-        }
     """.trimIndent()
     val previewImages = onPreviewImage != null
     val tableFitLabels = if (useAcademicProgramLayout) {
@@ -262,6 +268,8 @@ internal fun readerHtml(
         }
         if (resolved == null) element.removeAttr(attribute) else element.attr(attribute, resolved)
     }
+    // 先移出浮动图片，让只剩换行符的占位段落一起被清理。
+    if (useNoticeTypography) reflowPositionedNoticeImages(body)
     body.select("p, div").asReversed().forEach { element ->
         if (element.closest("table") == null && element.text().all { it.isWhitespace() || it == '\u200b' || it == '\ufeff' } &&
             element.selectFirst("[id], [name], a, img, picture, table, hr, video, audio, input, select, button") == null
@@ -271,7 +279,6 @@ internal fun readerHtml(
     }
     if (useNoticeTypography) {
         removeRepeatedNoticeHeading(body, title)
-        reflowPositionedNoticeImages(body)
         body.getAllElements().filter { it.closest("table, pre, code") == null }.forEach { element ->
             element.textNodes().forEach { text ->
                 val original = text.getWholeText()
@@ -303,6 +310,7 @@ internal fun readerHtml(
     if (subtitle.isNotBlank()) heading.appendElement("time").text(subtitle)
     val head = document.head()
     head.appendElement("style").appendChild(DataNode(style))
+    if (useNoticeTypography) head.appendElement("style").appendChild(DataNode(NoticeStyle))
     if (hasWideTables) head.appendElement("style").appendChild(DataNode(TableFitStyle))
     head.prependElement("meta").attr("name", "viewport").attr("content", "width=device-width, initial-scale=1")
     head.prependElement("meta").attr("http-equiv", "Content-Security-Policy").attr(
@@ -521,7 +529,8 @@ private fun String.readerColor(): Color? {
 private fun Color.readableText(background: Color): String? {
     val minimumLuminance = (background.luminance() + .05f) * 4.5f - .05f
     if (luminance() >= minimumLuminance) return null
-    if (red == green && green == blue) return "inherit"
+    // 从 Word 粘贴的正文常带轻微偏色（如 #302c30），与纯灰一样跟随主题。
+    if (maxOf(red, green, blue) - minOf(red, green, blue) <= .02f) return "inherit"
     return (1..20).asSequence().map { lerp(this, Color.White, it / 20f) }
         .firstOrNull { it.luminance() >= minimumLuminance }?.css() ?: Color.White.css()
 }

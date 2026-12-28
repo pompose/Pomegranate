@@ -11,9 +11,9 @@ import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.twotone.OpenInBrowser
-import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -49,6 +49,7 @@ import com.chow.pomegranate.ui.component.ErrorContent
 import com.chow.pomegranate.ui.component.LoadingContent
 import com.chow.pomegranate.ui.component.LocalSnackbarHostState
 import com.chow.pomegranate.ui.component.PomTopAppBar
+import com.chow.pomegranate.ui.component.ShareLinkButton
 import com.chow.pomegranate.ui.component.isStudyTwoPane
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.ui.screen.career.CareerTalkImageRoute
@@ -186,12 +187,12 @@ private fun NoticeDetailScreen(
                     if (!twoPane) BackIconButton(onClick = { backStack.removeLastOrNull() })
                 },
                 actions = {
-                    // 在浏览器打开
+                    ShareLinkButton(notice.urlString)
                     IconButton(
                         onClick = { openLink(notice.urlString) },
                     ) {
                         Icon(
-                            Icons.TwoTone.OpenInBrowser,
+                            Icons.Rounded.Language,
                             contentDescription = stringResource(Res.string.open_in_browser),
                         )
                     }

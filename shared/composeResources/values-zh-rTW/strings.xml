@@ -366,6 +366,9 @@
     <string name="chaoxing_learning">超星學習通</string>
     <string name="gdufe_blackboard">畢博平臺</string>
     <string name="gdufe_name">廣財通</string>
+    <string name="share_link">分享連結</string>
+    <string name="copy_link">複製連結</string>
+    <string name="share_link_failed">無法分享連結，請重試。</string>
     <string name="open_in_browser">在瀏覽器開啟</string>
     <string name="open_link_failed">無法開啟連結，請檢查是否已安裝瀏覽器或相關應用。</string>
 

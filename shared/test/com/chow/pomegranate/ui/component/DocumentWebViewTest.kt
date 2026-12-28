@@ -136,6 +136,7 @@ class DocumentWebViewTest {
             readerHtml(
                 html = """
                     <p><span id="ordinary" style="background:#ffffff;color:#000000">正文</span></p>
+                    <p style="background: rgb(255, 255, 255)"><span id="near-gray" style="color: rgb(48, 44, 48)">教材选用</span></p>
                     <p><span id="emphasis" style="color:#c00000;font-weight:bold">注意</span></p>
                     <p><span id="highlight" style="background:#80ff80;color:#000000">标记</span></p>
                     <p><span id="inherited-highlight" style="background:rgb(255, 255, 0)">截止日期</span></p>
@@ -150,6 +151,7 @@ class DocumentWebViewTest {
         )
 
         assertEquals("color: inherit", document.getElementById("ordinary")?.attr("style"))
+        assertEquals("color: inherit", document.getElementById("near-gray")?.attr("style"))
         val emphasized = assertNotNull(document.getElementById("emphasis")).attr("style")
         assertContains(emphasized, "font-weight:bold")
         assertEquals(false, emphasized.contains("#c00000"))
@@ -213,6 +215,33 @@ class DocumentWebViewTest {
         assertEquals("https://example.edu/details", document.selectFirst("a:has(picture)")?.attr("href"))
         assertNull(document.selectFirst(".sudy-attachment-icon")?.closest("a"))
         assertEquals("https://example.edu/exam.pdf", document.select("article a").last()?.attr("href"))
+    }
+
+    @Test
+    fun fitsFixedSizeNoticeImageAndRemovesItsEmptyPlaceholder() {
+        val reader = readerHtml(
+            html = """
+                <p>操作说明</p>
+                <p><br><span style="position:absolute;width:720px;height:341px">
+                    <span class="wp_normal_image" style="display:inline-block">
+                        <img src="/steps.png" width="720" height="341" style="width:720px;height:341px;float:left">
+                    </span>
+                </span>&nbsp;<br></p>
+                <p>学院审核</p>
+            """.trimIndent(),
+            baseUrl = "https://example.edu/notice.htm",
+            title = "教材选用",
+            subtitle = "",
+            style = "",
+            useNoticeTypography = true,
+            previewImages = true,
+        )
+
+        val article = assertNotNull(Ksoup.parse(reader.html).selectFirst("article"))
+        assertEquals(listOf("p", "figure", "p"), article.children().map { it.normalName() })
+        assertNotNull(article.selectFirst("figure .pom-positioned-media .wp_normal_image a img"))
+        assertEquals("https://example.edu/steps.png", reader.images.single().url)
+        assertContains(reader.html, "max-width: 100% !important; height: auto !important; float: none !important;")
     }
 
     @Test
