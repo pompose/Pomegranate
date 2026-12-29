@@ -47,7 +47,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
-import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.runtime.result.rememberResultEventBusNavEntryDecorator
@@ -85,6 +84,7 @@ import com.chow.pomegranate.ui.navigation.DialogListDetailSceneStrategy
 import com.chow.pomegranate.ui.navigation.FullWidthOverviewSceneStrategy
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.ui.navigation.popDestination
+import com.chow.pomegranate.ui.navigation.rememberStackEntries
 import com.chow.pomegranate.ui.screen.account.AccountBatchDeleteRoute
 import com.chow.pomegranate.ui.screen.account.AccountConfirmRoute
 import com.chow.pomegranate.ui.screen.account.AccountNicknameRoute
@@ -574,7 +574,7 @@ fun App(
                     )
                     val backSlide = pageSlide(stiffnessMultiplier = 2.5f, threshold = IntOffset(2, 2))
                     val gestureSlide = tween<IntOffset>(durationMillis = 205, easing = LinearEasing)
-                    val entries = rememberDecoratedNavEntries(
+                    val entries = rememberStackEntries(
                         backStack = backStack,
                         entryDecorators = listOf(
                             saveableEntryDecorator,

@@ -2,13 +2,11 @@ package com.chow.pomegranate.ui.screen.exam
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.ViewModelStoreProvider
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.result.LocalResultEventBus
-import androidx.navigation3.scene.DialogSceneStrategy
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.confirm
 import com.chow.pomegranate.service.academic.affairs.model.ExamSchedule
@@ -20,6 +18,7 @@ import com.chow.pomegranate.ui.component.LoadingContent
 import com.chow.pomegranate.ui.navigation.AlertDialogSceneStrategy
 import com.chow.pomegranate.ui.navigation.BottomSheetSceneStrategy
 import com.chow.pomegranate.ui.navigation.LocalBackStack
+import com.chow.pomegranate.ui.navigation.navigationDialog
 import com.chow.pomegranate.ui.navigation.popDestination
 import kotlinx.serialization.Serializable
 import org.koin.compose.viewmodel.koinViewModel
@@ -90,7 +89,7 @@ internal fun EntryProviderScope<NavKey>.examOverlayEntries(stores: ViewModelStor
     val sheet = BottomSheetSceneStrategy.bottomSheet(maxWidth = 560.dp, scrollBottomInset = true)
     entry<ExamTimeRoute>(metadata = AlertDialogSceneStrategy.alertDialog()) { ExamOverlayContent(stores, it) }
     entry<ExamDateRoute>(
-        metadata = DialogSceneStrategy.dialog(DialogProperties(usePlatformDefaultWidth = false)),
+        metadata = navigationDialog(),
     ) { ExamOverlayContent(stores, it) }
     entry<ExamManualListRoute>(metadata = sheet) { ExamOverlayContent(stores, it) }
     entry<ExamEditRoute>(metadata = sheet) { ExamOverlayContent(stores, it) }

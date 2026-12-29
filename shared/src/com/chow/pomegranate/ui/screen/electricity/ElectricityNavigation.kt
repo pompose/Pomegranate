@@ -3,13 +3,11 @@ package com.chow.pomegranate.ui.screen.electricity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.ViewModelStoreProvider
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.result.LocalResultEventBus
-import androidx.navigation3.scene.DialogSceneStrategy
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.meter_refresh_time
 import com.chow.pomegranate.meter_report_time
@@ -19,6 +17,7 @@ import com.chow.pomegranate.ui.component.PomTimeDialog
 import com.chow.pomegranate.ui.navigation.AlertDialogSceneStrategy
 import com.chow.pomegranate.ui.navigation.BottomSheetSceneStrategy
 import com.chow.pomegranate.ui.navigation.LocalBackStack
+import com.chow.pomegranate.ui.navigation.navigationDialog
 import com.chow.pomegranate.ui.navigation.popDestination
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -149,7 +148,7 @@ internal fun EntryProviderScope<NavKey>.electricityEntry(stores: ViewModelStoreP
         }
     }
     entry<ElectricityRangeRoute>(
-        metadata = DialogSceneStrategy.dialog(DialogProperties(usePlatformDefaultWidth = false))
+        metadata = navigationDialog()
     ) { route ->
         val stack = LocalBackStack.current
         val results = LocalResultEventBus.current

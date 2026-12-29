@@ -68,6 +68,7 @@ import androidx.savedstate.serialization.SavedStateConfiguration
 import androidx.window.core.layout.WindowSizeClass
 import com.chow.pomegranate.ui.component.PomTooltipBox
 import com.chow.pomegranate.ui.navigation.LocalBackStack
+import com.chow.pomegranate.ui.navigation.navigationDialog
 import com.chow.pomegranate.ui.navigation.popDestination
 import com.chow.pomegranate.ui.navigation.selectTopLevel
 import com.chow.pomegranate.ui.screen.main.me.MeRoute
@@ -89,8 +90,6 @@ import com.chow.pomegranate.ui.screen.main.timetable.TimetableWeekRoute
 import com.chow.pomegranate.ui.screen.main.timetable.TimetableWeekSheet
 import com.chow.pomegranate.ui.screen.main.timetable.TimetableDateRoute
 import com.chow.pomegranate.ui.screen.main.timetable.TimetableDateDialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.navigation3.scene.DialogSceneStrategy
 import com.chow.pomegranate.ui.screen.main.timetable.TimetableEditRoute
 import com.chow.pomegranate.ui.screen.main.timetable.TimetableEditSheet
 import com.chow.pomegranate.ui.screen.main.timetable.TIMETABLE_DETAIL_METADATA
@@ -158,11 +157,7 @@ fun EntryProviderScope<NavKey>.mainEntry(onBottomNavigationHeightChanged: (Int) 
         )
     }
     entry<TimetableDateRoute>(
-        metadata = DialogSceneStrategy.dialog(
-            DialogProperties(
-                usePlatformDefaultWidth = false
-            )
-        )
+        metadata = navigationDialog()
     ) { TimetableDateDialog(it) }
     entry<TimetableEditRoute>(metadata = BottomSheetSceneStrategy.bottomSheet()) {
         TimetableEditSheet(

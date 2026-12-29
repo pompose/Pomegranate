@@ -1,6 +1,5 @@
 package com.chow.pomegranate.ui.navigation
 
-import androidx.compose.ui.window.DialogProperties
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.scene.*
@@ -19,6 +18,6 @@ internal class DialogListDetailSceneStrategy(private val listDetail: SceneStrate
     companion object {
         private const val MetadataKey = "pomegranate.dialogListDetail"
         fun metadata(): Map<String, Any> = mapOf(MetadataKey to true) +
-                DialogSceneStrategy.dialog(DialogProperties(usePlatformDefaultWidth = false))
+                navigationDialog()
     }
 }
