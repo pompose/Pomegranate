@@ -74,9 +74,8 @@ class AcademicWeekRepository(
     }
 
     /** 小组件只读取本地校历，不能因添加组件而触发登录或联网。 */
-    internal fun savedWeeks(account: LocalAccount, today: LocalDate) = flow {
+    internal fun savedWeeks(account: LocalAccount, today: LocalDate, term: Semester = Semester.at(today)) = flow {
         migrateLegacy(today)
-        val term = Semester.at(today)
         emitAll(combine(
             preferences.observe(manualKey(term)),
             calendars?.observeSaved(account, term) ?: flowOf(null),

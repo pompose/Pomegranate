@@ -27,6 +27,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.*
 import kotlinx.datetime.*
@@ -70,6 +71,97 @@ class TimetableViewModelTest {
             assertEquals(today, reopened.focusedDate.value)
             assertEquals(today.dayOfWeek.ordinal, reopened.selectedDay.value)
             assertEquals(8, AcademicWeekRepository(preferences).get(today))
+        }
+    }
+
+    @Test
+    fun cachedExamsWaitForCoursesThenUseTheGridIfTheRequestFails() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        var fail = false
+        withFixture(onRequest = { operation ->
+            if (operation == "enrollment.getTimetable" && fail) {
+                gate.await()
+                error("Course request failed")
+            }
+        }) { preferences, service, repository, model ->
+            val semester = Semester.now()
+            val expected = service.enrollment.getExamSchedule(semester).exams
+            AcademicWeekRepository(preferences).set(18)
+            val previous = model()
+            val _ = previous.uiState.first { it is TimetableUiState.Success && it.exams == expected }
+            previous.viewModelScope.cancel()
+            repository.deleteSaved(LocalAccount(MockAcademicAffairs.USER_ID), semester)
+            fail = true
+            val screen = model()
+            advanceUntilIdle()
+            assertIs<TimetableUiState.Loading>(screen.uiState.value)
+            gate.complete(Unit)
+            val ready = screen.uiState.filterIsInstance<TimetableUiState.Success>()
+            val fallback = ready.first { it.exams.isNotEmpty() }
+            assertTrue(fallback.examOnly)
+            assertEquals(18, fallback.week)
+            assertTrue(fallback.timetable.courses.isEmpty())
+            assertEquals(expected, fallback.exams)
+            assertNull(repository.readSaved(LocalAccount(MockAcademicAffairs.USER_ID), semester))
+            screen.setWeek(17)
+            screen.setShowExams(false)
+            val _ = screen.uiState.first { it is TimetableUiState.Error }
+            screen.setShowExams(true)
+            assertEquals(17, ready.first { it.examOnly }.week)
+            fail = false
+            screen.refresh()
+            val restored = ready.first { !it.examOnly }
+            assertEquals(17, restored.week)
+            assertTrue(restored.timetable.courses.isNotEmpty())
+            assertEquals(expected, restored.exams)
+        }
+    }
+
+    @Test
+    fun deletingOnlyTheCourseSnapshotKeepsExamsInTheTimetable() = runTest(dispatcher) {
+        withFixture { preferences, _, repository, model ->
+            val semester = Semester.now()
+            AcademicWeekRepository(preferences).set(0)
+            val screen = model()
+            val ready = screen.uiState.filterIsInstance<TimetableUiState.Success>()
+            val original = ready.first { it.exams.isNotEmpty() }
+            repository.deleteSaved(LocalAccount(MockAcademicAffairs.USER_ID), semester)
+            screen.onOfflineTimetableDeleted(semester)
+            val fallback = ready.first { it.examOnly }
+            assertEquals(0, fallback.week)
+            assertEquals(original.exams, fallback.exams)
+            assertTrue(fallback.timetable.courses.isEmpty())
+            screen.setShowExams(false)
+            val _ = screen.uiState.first { it == TimetableUiState.NotSaved }
+        }
+    }
+
+    @Test
+    fun examPreferenceControlsSyncAndRestoresTheSamePersonalSchedule() = runTest(dispatcher) {
+        var requests = 0
+        val refreshed = CompletableDeferred<Unit>()
+        withFixture(onRequest = {
+            if (it == "enrollment.getExamSchedule" && ++requests == 2) refreshed.complete(Unit)
+        }) { preferences, _, _, model ->
+            preferences.set(PreferenceKeys.TIMETABLE_SHOW_EXAMS, "false")
+            val viewModel = model()
+            val _ = viewModel.uiState.first { it is TimetableUiState.Success }
+            advanceUntilIdle()
+            assertEquals(0, requests)
+            viewModel.setShowExams(true)
+            val states = viewModel.uiState.filterIsInstance<TimetableUiState.Success>()
+            val saved = states.first { it.exams.isNotEmpty() }.exams
+            assertEquals(1, requests)
+            viewModel.setShowExams(false)
+            val _ = states.first { it.exams.isEmpty() }
+            viewModel.setShowExams(true)
+            assertEquals(saved, states.first { it.exams.isNotEmpty() }.exams)
+            advanceUntilIdle()
+            assertEquals(1, requests)
+            viewModel.refresh()
+            refreshed.await()
+            advanceUntilIdle()
+            assertEquals(2, requests)
         }
     }
 
@@ -769,7 +861,7 @@ class TimetableViewModelTest {
     }
 
     private suspend fun withFixture(
-        onRequest: (String) -> Unit = {},
+        onRequest: suspend (String) -> Unit = {},
         block: suspend (AppPreferenceRepository, MockAcademicAffairs, TimetableRepository, () -> TimetableViewModel) -> Unit,
     ) {
         val file = Files.createTempFile("timetable-navigation-", ".db")
@@ -783,7 +875,8 @@ class TimetableViewModelTest {
             onRequest(operation)
             service
         }
-        val repository = TimetableRepository(routed, session, AcademicSnapshotRepository(database.academicSnapshotDao()))
+        val snapshots = AcademicSnapshotRepository(database.academicSnapshotDao())
+        val repository = TimetableRepository(routed, session, snapshots)
         val models = mutableListOf<TimetableViewModel>()
         try {
             block(preferences, service, repository) {
@@ -792,7 +885,11 @@ class TimetableViewModelTest {
                     preferences,
                     session,
                     TimetableCustomizationRepository(preferences),
-                    AcademicWeekRepository(preferences)
+                    AcademicWeekRepository(preferences),
+                    PersonalExamRepository(
+                        snapshots, repository, preferences, SavedExamDisplayPreferences(preferences),
+                        ExamRepository(routed), session,
+                    ),
                 ).also(models::add)
             }
         } finally {

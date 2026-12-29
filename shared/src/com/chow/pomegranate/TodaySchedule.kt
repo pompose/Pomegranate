@@ -15,6 +15,7 @@ import com.chow.pomegranate.repository.*
 import com.chow.pomegranate.service.academic.affairs.model.TimetableCourse
 import com.chow.pomegranate.service.academic.affairs.model.parseCompleteWeekRanges
 import com.chow.pomegranate.utils.campusZone
+import com.chow.pomegranate.utils.timeFormat
 import com.chow.pomegranate.service.foundation.Campus
 import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.session.LocalAccount
@@ -51,17 +52,23 @@ internal val LocalOpenToday = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 // Only display fields cross the extension boundary. No account IDs, teachers, notes or session data.
 @Serializable
-data class TodayLesson(val start: String, val end: String, val name: String, val room: String)
+data class TodayLesson(
+    val start: String, val end: String, val name: String, val room: String,
+    val exam: Boolean = false,
+)
 
 @Serializable
 data class TodayDay(
     val date: String, val label: String, val week: String, val lessons: List<TodayLesson>,
     val notice: String? = null,
 ) {
-    fun focus(time: String) = lessons.indexOfFirst { it.end > time }
+    fun focus(time: String): Int {
+        val exam = lessons.indexOfFirst { it.exam && it.start <= time && time < it.end }
+        return if (exam >= 0) exam else lessons.indexOfFirst { it.end > time }
+    }
 
     fun conflictRange(time: String): IntRange? {
-        val index = focus(time)
+        val index = lessons.indexOfFirst { it.end > time }
         val first = lessons.getOrNull(index) ?: return null
         val at = maxOf(time, first.start)
         val last = lessons.indexOfLast { it.start <= at && at < it.end }
@@ -83,7 +90,15 @@ data class TodaySchedule(
     val title: String, val live: String, val next: String, val done: String,
     val empty: String, val free: String, val unavailable: String, val days: List<TodayDay>, val language: String = "zh-Hans",
     val conflict: String = "时间冲突", val theme: TodayTheme? = null,
+    // Older snapshots only have class labels. Keep the fallback in the snapshot's language.
+    val examLive: String = live, val examNext: String = next, val scheduleDone: String = done,
 ) {
+    fun status(lesson: TodayLesson, time: String): String = when {
+        lesson.exam -> if (time < lesson.start) examNext else examLive
+        time < lesson.start -> next
+        else -> live
+    }
+
     fun encode() = Json.encodeToString(this)
     fun day(date: String) = days.firstOrNull { it.date == date }
     companion object {
@@ -139,6 +154,7 @@ internal class TodayScheduleRepository(
     private val replacements: ClassroomReplacementRepository,
     private val preferences: AppPreferenceRepository,
     private val weeks: AcademicWeekRepository,
+    private val exams: PersonalExamRepository,
 ) {
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(language: AppLanguage): Flow<TodaySchedule> {
@@ -180,26 +196,34 @@ internal class TodayScheduleRepository(
             table.withSelectionCourses(owner, term, selected).withAuditedCourses(owner, term, audited) to synced
         }
         return combine(
-            timetable, weeks.savedWeeks(owner, today),
+            combine(timetable, exams.observe(owner, term)) { table, exams -> table to exams },
+            weeks.savedWeeks(owner, today),
             preferences.observe(PreferenceKeys.CAMPUS), replacements.rules,
             edits.observe(timetableOwnerKey(owner.userId, term)),
-        ) { (table, synced), calendar, site, rules, changes ->
-            if (table == null) return@combine language.snapshot(Res.string.today_sync)
-            if (calendar.anchor == null) return@combine language.snapshot(Res.string.set_current_week)
+        ) { (saved, personal), calendar, site, rules, changes ->
+            val (table, synced) = saved
+            val unavailable = if (table != null && calendar.anchor == null) Res.string.set_current_week else Res.string.today_sync
+            if (personal.isEmpty() && (table == null || calendar.anchor == null)) {
+                return@combine language.snapshot(unavailable)
+            }
             val campus = Campus.entries.getOrNull(site?.toIntOrNull() ?: -1) ?: Campus.Canton
             val names = ClassroomReplacements(rules, NameReplacementTarget.Course)
             val rooms = ClassroomReplacements(rules)
             val audit = language.text(Res.string.audit_course)
             val selected = language.text(Res.string.today_selection)
-            val byDay = table.courses.groupBy { it.dayOfWeek }
+            val byDay = table?.courses.orEmpty().groupBy { it.dayOfWeek }
+            val examLabel = language.text(Res.string.timetable_exam)
+            val tentative = language.text(Res.string.exam_import_badge)
+            val examDays = personal.groupBy { it.startTime.date }
             val savedLabel = synced?.let { language.text(Res.string.today_saved, "${it.month.ordinal + 1}/${it.day}") }
             val days = buildList {
                 // Allow the OS to roll over while the app is closed, never repeat the last week.
                 for (offset in 0 until 42) {
                     val date = today.plus(DatePeriod(days = offset))
                     if (Semester.at(date) != term) break
-                    val week = calendar.week(date) ?: continue
-                    if (week == 0) continue
+                    val week = calendar.week(date)?.takeIf { it > 0 }
+                    val todayExams = examDays[date].orEmpty()
+                    if (week == null && todayExams.isEmpty()) continue
                     val label = if (language == AppLanguage.English) {
                         date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() } +
                             " ${date.month.ordinal + 1}/${date.day}"
@@ -207,8 +231,24 @@ internal class TodayScheduleRepository(
                         "${date.month.ordinal + 1}月${date.day}日 周${"一二三四五六日"[date.dayOfWeek.ordinal]}"
                     }
                     val courses = byDay[date.dayOfWeek].orEmpty()
-                    val lessons = todayLessons(courses, date.dayOfWeek, week, campus, changes, names, rooms, audit, selected)
-                    val uncertain = courses.any { it.hasUncertainSchedule(week) }
+                    val classes = todayLessons(courses, date.dayOfWeek, week ?: 0, campus, changes, names, rooms, audit, selected)
+                    val entries = todayExams.map { exam ->
+                        val location = if (exam.imported) exam.importedCampuses.joinToString("、") else {
+                            val siteName = when (exam.campus) {
+                                Campus.Canton -> language.text(Res.string.campus_canton)
+                                Campus.Foshan -> language.text(Res.string.campus_foshan)
+                                null -> ""
+                            }
+                            listOf(siteName, rooms.format(exam.classroom)).filter { it.isNotBlank() }.joinToString(" · ")
+                        }
+                        TodayLesson(
+                            timeFormat.format(exam.startTime.time), timeFormat.format(exam.endTime.time),
+                            "[${if (exam.imported) tentative else examLabel}] ${names.format(exam.courseName)}",
+                            location, exam = true,
+                        )
+                    }
+                    val lessons = (entries + classes).sortedBy { it.start }
+                    val uncertain = week == null || courses.any { it.hasUncertainSchedule(week) }
                     // Missing days prompt a sync. Only a complete timetable can confirm a free day.
                     if (lessons.isEmpty() && (synced == null || uncertain)) continue
                     val notice = when {
@@ -218,10 +258,11 @@ internal class TodayScheduleRepository(
                         synced != date -> savedLabel
                         else -> null
                     }
-                    add(TodayDay(date.toString(), label, language.text(Res.string.week_of, week), lessons, notice))
+                    val weekLabel = week?.let { language.text(Res.string.week_of, it) }.orEmpty()
+                    add(TodayDay(date.toString(), label, weekLabel, lessons, notice))
                 }
             }
-            language.snapshot(Res.string.today_sync, days)
+            language.snapshot(unavailable, days)
         }
     }
 
@@ -231,6 +272,8 @@ internal class TodayScheduleRepository(
         text(Res.string.today_title), text(Res.string.today_live), text(Res.string.today_next),
         text(Res.string.today_done), text(Res.string.today_empty), text(Res.string.today_free), text(message), days, tag,
         text(Res.string.today_conflict),
+        examLive = text(Res.string.today_exam_live), examNext = text(Res.string.today_exam_next),
+        scheduleDone = text(Res.string.today_schedule_done),
     )
 }
 

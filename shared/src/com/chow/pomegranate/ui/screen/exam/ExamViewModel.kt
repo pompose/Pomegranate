@@ -14,9 +14,9 @@ import com.chow.pomegranate.repository.match
 import com.chow.pomegranate.repository.parseExamTable
 import com.chow.pomegranate.repository.readExamRows
 import com.chow.pomegranate.repository.syncPolicy
-import com.chow.pomegranate.repository.withImports
+import com.chow.pomegranate.repository.personalExams
+import com.chow.pomegranate.repository.manualSerializer
 import com.chow.pomegranate.service.academic.affairs.model.CourseExam
-import kotlinx.serialization.builtins.ListSerializer
 import kotlin.uuid.Uuid
 import com.chow.pomegranate.service.academic.affairs.model.ExamSchedule
 import com.chow.pomegranate.service.academic.affairs.model.TimetableCourse
@@ -41,8 +41,6 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.core.annotation.KoinViewModel
-
-private val manualSerializer = ListSerializer(CourseExam.serializer())
 
 // Only used for local exams. Never pass this storage key to academic services.
 private val guestImports = LocalAccount("guest:exam_import")
@@ -186,12 +184,8 @@ class ExamViewModel(
         )
         // Without a timetable or personal choices, browse the school schedule without a personal countdown.
         val browse = showTable && local.manual.isEmpty() && !local.hasTimetable && local.exams.isEmpty() && base.examSchedule.exams.isEmpty()
-        val entries = when {
-            browse -> local.options.map { it.exam }
-            showTable -> local.exams
-            else -> emptyList()
-        }
-        val schedule = base.examSchedule.withImports(local.manual).withImports(entries)
+        val schedule = if (browse) base.examSchedule.copy(exams = local.options.map { it.exam })
+        else base.examSchedule.personalExams(local.manual, local.exams, showImportsWithOfficial.value)
         uiState.value = base.copy(examSchedule = schedule, browsingTable = browse)
     }
 

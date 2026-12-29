@@ -1574,4 +1574,9 @@
     <string name="today_saved">%1$s 同步</string>
     <string name="today_selection">選課</string>
     <string name="today_free">享受自由時間吧</string>
+    <string name="timetable_show_exams">在課表中顯示考試</string>
+    <string name="timetable_exam">考試</string>
+    <string name="today_exam_live">考試中</string>
+    <string name="today_exam_next">下一場</string>
+    <string name="today_schedule_done">今日安排已結束</string>
 </resources>

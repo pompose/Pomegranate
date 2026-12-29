@@ -19,6 +19,7 @@ object PreferenceKeys {
     const val WEEK_ANCHOR = "academic_week_anchor"
 
     /** 课表视图，`true` 为日视图，`false` 为周视图。 */
+    const val TIMETABLE_SHOW_EXAMS = "timetable_show_exams"
     const val TIMETABLE_DAY_VIEW = "timetable_day_view"
 
     const val TIMETABLE_WEEK_CARD_STYLE = "timetable_week_card_style"

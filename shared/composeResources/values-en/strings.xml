@@ -1574,4 +1574,9 @@
     <string name="today_saved">Synced %1$s</string>
     <string name="today_selection">Selected</string>
     <string name="today_free">Enjoy your free time</string>
+    <string name="timetable_show_exams">Show exams in timetable</string>
+    <string name="timetable_exam">Exam</string>
+    <string name="today_exam_live">In exam</string>
+    <string name="today_exam_next">Next exam</string>
+    <string name="today_schedule_done">Done for today</string>
 </resources>

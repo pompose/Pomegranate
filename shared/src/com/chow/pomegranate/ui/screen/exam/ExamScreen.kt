@@ -115,7 +115,7 @@ import org.koin.compose.viewmodel.koinViewModel
 data object ExamRoute : NavKey
 
 @Serializable
-internal data class ExamDetailRoute(val exam: CourseExam) : NavKey
+internal data class ExamDetailRoute(val exam: CourseExam, val fromTimetable: Boolean = false) : NavKey
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 fun EntryProviderScope<NavKey>.examEntry(stores: ViewModelStoreProvider) {
@@ -132,7 +132,7 @@ fun EntryProviderScope<NavKey>.examEntry(stores: ViewModelStoreProvider) {
             BottomSheetSceneStrategy.adaptiveDetail(scrollBottomInset = true),
     ) { route ->
         val exam = route.exam
-        val local = if (exam.imported || exam.manualId != null) {
+        val local = if (!route.fromTimetable && (exam.imported || exam.manualId != null)) {
             val owner = rememberViewModelStoreOwner(ExamStoreKey, stores, savedStateRegistryOwner = null)
             val model = koinViewModel<ExamViewModel>(viewModelStoreOwner = owner)
             val local by model.imports.collectAsState()
@@ -145,7 +145,7 @@ fun EntryProviderScope<NavKey>.examEntry(stores: ViewModelStoreProvider) {
 }
 
 @Composable
-private fun examTimeNow(): LocalDateTime {
+internal fun examTimeNow(): LocalDateTime {
     val owner = LocalLifecycleOwner.current
     return produceState(Clock.System.now().toLocalDateTime(campusZone), owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -610,7 +610,7 @@ private fun FeaturedExamLine(icon: ImageVector, value: String, supporting: Strin
 }
 
 @Composable
-private fun ExamCountdown(exam: CourseExam, now: LocalDateTime, modifier: Modifier = Modifier) {
+internal fun ExamCountdown(exam: CourseExam, now: LocalDateTime, modifier: Modifier = Modifier) {
     val label = exam.countdownAt(now)?.let {
         stringResource(it.label, stringResource(it.duration, *it.values))
     } ?: stringResource(Res.string.ended)
@@ -637,7 +637,7 @@ private fun CourseExam.campusText(): String =
     }
 
 @Composable
-private fun CourseExam.locationText(room: String = classroomText(classroom)): String =
+internal fun CourseExam.locationText(room: String = classroomText(classroom)): String =
     if (imported) importedCampuses.joinToString("、")
     else listOf(campusText(), room).filter { it.isNotBlank() }.joinToString(" · ")
 
@@ -710,7 +710,7 @@ private fun ExamDetail(exam: CourseExam, option: ExamOption?, edit: ExamEditRout
                             }
                         }
                         if (pane) IconButton(onClick = {
-                            if (stack.lastOrNull() == ExamDetailRoute(exam)) stack.removeLastOrNull()
+                            if ((stack.lastOrNull() as? ExamDetailRoute)?.exam == exam) stack.removeLastOrNull()
                         }) {
                             Icon(Icons.Rounded.Close, stringResource(Res.string.close_details))
                         }

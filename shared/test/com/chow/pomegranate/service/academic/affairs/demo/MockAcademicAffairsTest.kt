@@ -4,7 +4,8 @@ import com.chow.pomegranate.service.academic.affairs.model.*
 import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.ui.component.ReaderTableFitLabels
 import com.chow.pomegranate.ui.component.readerHtml
-import com.chow.pomegranate.utils.campusZone
+import com.chow.pomegranate.repository.AcademicWeekAnchor
+import com.chow.pomegranate.repository.firstTeachingMonday
 import com.fleeksoft.ksoup.Ksoup
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -14,21 +15,31 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.*
-import kotlin.time.Clock
-import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.DayOfWeek
 import com.chow.pomegranate.ui.screen.main.timetable.TimetableDisplay
+import com.chow.pomegranate.ui.screen.main.timetable.isInWeek
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MockAcademicAffairsTest {
     @Test
-    fun includesACompletedExamForTheEndedFilter() = runTest {
-        val now = Clock.System.now().toLocalDateTime(campusZone)
-        val exams = MockAcademicAffairs(0, 0).enrollment.getExamSchedule(Semester.now()).exams
-        val completed = exams.single { it.courseId == "DEMO-FINISHED" }
-        assertTrue(completed.endTime < now)
-        assertTrue(completed.startTime < completed.endTime)
-        assertEquals("大学英语阶段测验", completed.courseName)
+    fun demoExamsUseTheFinalWeekOfEachEighteenWeekCalendar() = runTest {
+        val enrollment = MockAcademicAffairs(0, 0).enrollment
+        for (term in Semester.Term.entries) {
+            val semester = Semester(2026, term)
+            val calendar = enrollment.getCampusCalendar(semester).duration
+            val anchor = AcademicWeekAnchor(1, calendar.start.firstTeachingMonday())
+            assertEquals(18, anchor.elapsedWeek(calendar.endInclusive))
+            assertEquals(DayOfWeek.SUNDAY, calendar.endInclusive.dayOfWeek)
+            val exams = enrollment.getExamSchedule(semester).exams
+            val courses = enrollment.getTimetable(semester).courses
+            assertEquals(courses.map { it.name }, exams.map { it.courseName })
+            for (exam in exams) {
+                assertEquals(18, anchor.elapsedWeek(exam.startTime.date))
+                assertEquals(exam.startTime.date, exam.endTime.date)
+                assertTrue(exam.startTime < exam.endTime)
+            }
+            assertTrue(exams.zipWithNext().all { (a, b) -> a.endTime <= b.startTime })
+        }
     }
 
     @Test
@@ -81,6 +92,21 @@ class MockAcademicAffairsTest {
             assertTrue(report.contains(item.completionRate))
             assertTrue(report.contains(item.enrollmentRate))
         }
+    }
+
+    @Test
+    fun demoCoursesFinishByWeekSixteen() = runTest {
+        val enrollment = MockAcademicAffairs(0, 0).enrollment
+        val semester = Semester.now()
+        val personal = enrollment.getTimetable(semester).courses
+        val school = enrollment.getCourseTimetable(semester).courses
+        for (courses in listOf(personal, school)) {
+            assertTrue(courses.none { it.isInWeek(17) || it.isInWeek(18) })
+            assertTrue(courses.any { it.isInWeek(16) })
+        }
+        assertEquals((1..16).toList(), (0..18).filter(personal.single { it.name == "数据结构" }::isInWeek))
+        val wednesday = TimetableDisplay.of(personal, week = 16).coursesAt(0, DayOfWeek.WEDNESDAY)
+        assertEquals("计算机网络", wednesday.single().name)
     }
 
     @Test

@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chow.pomegranate.data.local.PreferenceKeys
 import com.chow.pomegranate.repository.AcademicWeekRepository
+import com.chow.pomegranate.repository.AcademicWeekAnchor
 import com.chow.pomegranate.repository.AppPreferenceRepository
+import com.chow.pomegranate.repository.PersonalExamRepository
 import com.chow.pomegranate.repository.TimetableCustomizationRepository
 import com.chow.pomegranate.repository.TimetableCourseCustomization
 import com.chow.pomegranate.repository.TimetableRepository
@@ -14,6 +16,7 @@ import com.chow.pomegranate.repository.syncPolicy
 import com.chow.pomegranate.repository.ownerKey
 import com.chow.pomegranate.repository.withAuditedCourses
 import com.chow.pomegranate.repository.withSelectionCourses
+import com.chow.pomegranate.service.academic.affairs.model.CourseExam
 import com.chow.pomegranate.service.academic.affairs.model.Timetable
 import com.chow.pomegranate.service.foundation.Campus
 import com.chow.pomegranate.service.foundation.Semester
@@ -61,6 +64,8 @@ sealed interface TimetableUiState {
         val display: TimetableDisplay,
         val week: Int,
         val day: Int,
+        val exams: List<CourseExam>,
+        val examOnly: Boolean,
     ) : TimetableUiState
 
     /** 加载失败。 */
@@ -75,7 +80,16 @@ class TimetableViewModel(
     private val sessionManager: SessionManager,
     private val customizationRepository: TimetableCustomizationRepository,
     private val academicWeeks: AcademicWeekRepository,
+    private val personalExams: PersonalExamRepository,
 ) : ViewModel() {
+    internal val showExams = personalExams.enabled.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    internal val examAnchor: StateFlow<AcademicWeekAnchor?>
+        field = MutableStateFlow(null)
+
+    internal fun setShowExams(enabled: Boolean) {
+        viewModelScope.launch { personalExams.setEnabled(enabled) }
+    }
+
     private val date = MutableStateFlow(currentLocalDate())
 
     private data class SemesterSelection(val semester: Semester, val loadOnSelection: Boolean = true)
@@ -141,9 +155,6 @@ class TimetableViewModel(
     val isRefreshing: StateFlow<Boolean>
         field = MutableStateFlow(false)
 
-    /** 已加载的课表：切换周次时复用它重新计算，不重新请求。 */
-    private var loadedTimetable: Timetable? = null
-
     init {
         viewModelScope.launch {
             academicWeeks.observe(date).collect { value ->
@@ -197,22 +208,32 @@ class TimetableViewModel(
                         uiState.value = if (selected.loadOnSelection) TimetableUiState.Loading else TimetableUiState.NotSaved
                         val official = MutableStateFlow(OfficialTimetable(emptyState = uiState.value))
                         coroutineScope {
+                            if (selected.semester != Semester.now()) launch {
+                                academicWeeks.savedWeeks(account, today(), selected.semester).collect {
+                                    examAnchor.value = it.anchor
+                                }
+                            } else if (selected.loadOnSelection) launch {
+                                syncExams(account, selected.semester)
+                            }
                             launch {
                                 combine(
                                     official,
                                     repository.observeSelectionCourses(account, selected.semester),
                                     repository.observeAuditedCourses(account, selected.semester),
-                                ) { data, pending, audited ->
-                                    data.timetable.withSelectionCourses(account, selected.semester, pending)
-                                        .withAuditedCourses(account, selected.semester, audited) to data.emptyState
-                                }.collect { (timetable, emptyState) ->
-                                    if (timetable == null) {
-                                        loadedTimetable = null
-                                        uiState.value = emptyState
-                                    } else {
-                                        show(timetable)
+                                    personalExams.observe(account, selected.semester).onStart { emit(emptyList()) },
+                                ) { data, pending, audited, exams ->
+                                    val courses = data.timetable.withSelectionCourses(account, selected.semester, pending)
+                                        .withAuditedCourses(account, selected.semester, audited)
+                                    // 考试缓存可能最先返回。等课程加载结束再决定是否需要空课表。
+                                    when {
+                                        courses != null -> show(courses, exams)
+                                        data.emptyState == TimetableUiState.Loading || exams.isEmpty() -> data.emptyState
+                                        else -> show(
+                                            Timetable(account.userId, selected.semester, emptyList(), null),
+                                            exams, examOnly = true,
+                                        )
                                     }
-                                }
+                                }.collect { uiState.value = it }
                             }
                             refreshRequests.onStart { if (selected.loadOnSelection) emit(false) }
                                 .collectLatest { refresh ->
@@ -227,6 +248,17 @@ class TimetableViewModel(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private suspend fun syncExams(account: LocalAccount, term: Semester) {
+        combine(personalExams.enabled, sessionManager.state, sessionManager.userId) { enabled, state, id ->
+            enabled && state == SessionState.Active && id == account.userId
+        }.distinctUntilChanged().collectLatest { ready ->
+            if (ready) refreshRequests.onStart { emit(false) }.collectLatest { manual ->
+                runSuspendCatching { personalExams.refresh(account, term, manual) }
+                    .onFailure { if (manual) mutableRefreshFailures.tryEmit(Unit) }
             }
         }
     }
@@ -249,9 +281,9 @@ class TimetableViewModel(
     }
 
     private fun clearTimetable() {
+        examAnchor.value = null
         lastShownTimestamp = null
         cachedAtMillis.value = null
-        loadedTimetable = null
         customizationOwner = null
         customizationRequest?.cancel()
         customizations.value = emptyMap()
@@ -262,8 +294,13 @@ class TimetableViewModel(
         week.value = value.coerceIn(0, TIMETABLE_MAX_WEEK - 1)
 
         // 已有数据时立即重算，避免重新请求
-        loadedTimetable?.let { uiState.value = successState(it) }
-
+        (uiState.value as? TimetableUiState.Success)?.let {
+            uiState.value = it.copy(
+                display = TimetableDisplay.of(it.timetable.courses, week = week.value),
+                week = week.value,
+                day = selectedDay.value,
+            )
+        }
     }
 
     fun selectDate(date: LocalDate) {
@@ -363,14 +400,14 @@ class TimetableViewModel(
             if (official.value.timetable == null) {
                 official.value = OfficialTimetable(emptyState = TimetableUiState.NotLoggedIn)
             }
-            if (loadedTimetable != null && refresh) mutableRefreshFailures.tryEmit(Unit)
+            if (uiState.value is TimetableUiState.Success && refresh) mutableRefreshFailures.tryEmit(Unit)
         }
         // 自动登录超时后仍可在同一账号后来登录成功时同步。
         val _ = combine(sessionManager.userId, sessionManager.state) { id, state ->
             id == account.userId && state == SessionState.Active
         }.first { it }
 
-        if (official.value.timetable == null) {
+        if (official.value.timetable == null && uiState.value !is TimetableUiState.Success) {
             official.value = OfficialTimetable(emptyState = TimetableUiState.Loading)
         }
         isUpdating.value = !refresh && cachedAtMillis.value != null
@@ -383,11 +420,13 @@ class TimetableViewModel(
                 if (official.value.timetable == null) {
                     official.value = OfficialTimetable(emptyState = TimetableUiState.Error(failure))
                 }
-                if (loadedTimetable != null && refresh) mutableRefreshFailures.tryEmit(Unit)
+                if (uiState.value is TimetableUiState.Success && refresh) mutableRefreshFailures.tryEmit(Unit)
             }
     }
 
-    private suspend fun show(timetable: Timetable) {
+    private suspend fun show(
+        timetable: Timetable, exams: List<CourseExam>, examOnly: Boolean = false,
+    ): TimetableUiState.Success {
         val owner = timetable.ownerKey()
         if (customizationOwner != owner) {
             val historical = timetable.semester != Semester.now()
@@ -402,15 +441,13 @@ class TimetableViewModel(
                 customizationRepository.observe(owner).collect { customizations.value = it }
             }
         }
-        loadedTimetable = timetable
-        uiState.value = successState(timetable)
+        return TimetableUiState.Success(
+            timetable = timetable,
+            display = TimetableDisplay.of(timetable.courses, week = week.value),
+            week = week.value,
+            day = selectedDay.value,
+            exams = exams,
+            examOnly = examOnly,
+        )
     }
-
-    /** 按当前周次生成成功状态。 */
-    private fun successState(timetable: Timetable) = TimetableUiState.Success(
-        timetable = timetable,
-        display = TimetableDisplay.of(timetable.courses, week = week.value),
-        week = week.value,
-        day = selectedDay.value,
-    )
 }

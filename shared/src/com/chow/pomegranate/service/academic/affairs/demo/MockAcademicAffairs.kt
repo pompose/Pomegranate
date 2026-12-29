@@ -1,6 +1,7 @@
 package com.chow.pomegranate.service.academic.affairs.demo
 
 import com.chow.pomegranate.repository.DEFAULT_DEMO_ID
+import com.chow.pomegranate.repository.firstTeachingMonday
 import com.chow.pomegranate.service.academic.affairs.api.AcademicAffairs
 import com.chow.pomegranate.service.academic.affairs.internal.RoutedAcademicAffairs
 import com.chow.pomegranate.utils.campusZone
@@ -39,6 +40,17 @@ private fun delayedMock(
     }
 }
 
+private const val DEMO_EXAM_WEEK = 18
+
+internal fun demoCampusCalendar(semester: Semester): CampusCalendar {
+    val start = if (semester.term == Semester.Term.First) {
+        val september = LocalDate(semester.year, 9, 1)
+        september.plus(DayOfWeek.SUNDAY.ordinal - september.dayOfWeek.ordinal, DateTimeUnit.DAY)
+    } else LocalDate(semester.year + 1, 2, 20)
+    val lastSunday = start.firstTeachingMonday().plus(DEMO_EXAM_WEEK, DateTimeUnit.WEEK).minus(1, DateTimeUnit.DAY)
+    return CampusCalendar(semester, start..lastSunday)
+}
+
 private class InMemoryAcademicAffairs(private val owner: () -> String) : AcademicAffairs {
 
     private val semester = Semester.now()
@@ -46,7 +58,7 @@ private class InMemoryAcademicAffairs(private val owner: () -> String) : Academi
         TimetableCourse(
             "数据结构",
             "林知远",
-            "1-18周",
+            "1-16周",
             "博学楼409",
             DayOfWeek.MONDAY,
             setOf(1, 2),
@@ -55,7 +67,7 @@ private class InMemoryAcademicAffairs(private val owner: () -> String) : Academi
         TimetableCourse(
             "高等数学",
             "陈思雨",
-            "1-17周(单)",
+            "1-15周(单)",
             "立德楼321",
             DayOfWeek.MONDAY,
             setOf(5, 6)
@@ -63,7 +75,7 @@ private class InMemoryAcademicAffairs(private val owner: () -> String) : Academi
         TimetableCourse(
             "大学英语",
             "周明",
-            "1-18周",
+            "1-16周",
             "敏学楼206",
             DayOfWeek.TUESDAY,
             setOf(3, 4)
@@ -71,7 +83,7 @@ private class InMemoryAcademicAffairs(private val owner: () -> String) : Academi
         TimetableCourse(
             "数据库原理",
             "林知远",
-            "1-17周(单)",
+            "1-15周(单)",
             "乐学楼503",
             DayOfWeek.WEDNESDAY,
             setOf(1, 2)
@@ -79,7 +91,7 @@ private class InMemoryAcademicAffairs(private val owner: () -> String) : Academi
         TimetableCourse(
             "计算机网络",
             "林知远",
-            "2-18周(双)",
+            "2-16周(双)",
             "尚学楼503",
             DayOfWeek.WEDNESDAY,
             setOf(1, 2)
@@ -87,7 +99,7 @@ private class InMemoryAcademicAffairs(private val owner: () -> String) : Academi
         TimetableCourse(
             "经济学导论",
             "李若溪",
-            "1-18周",
+            "1-16周",
             "博学楼402",
             DayOfWeek.THURSDAY,
             setOf(7, 8)
@@ -95,21 +107,21 @@ private class InMemoryAcademicAffairs(private val owner: () -> String) : Academi
         TimetableCourse(
             "毛泽东思想和中国特色社会主义理论体系概论",
             "李若溪",
-            "1-18周",
+            "1-16周",
             "尚学楼307",
             DayOfWeek.THURSDAY,
             setOf(5, 6)
         ),
-        TimetableCourse("大学体育", "王晨", "1-18周", "体育馆", DayOfWeek.FRIDAY, setOf(3, 4)),
-        TimetableCourse("交互设计实践", "程晓", "1-18周", "博学楼306", DayOfWeek.THURSDAY, setOf(1, 2, 3)),
-        TimetableCourse("数字媒体实验", "宋宁", "1-18周", "敏学楼312", DayOfWeek.SATURDAY, setOf(1, 2, 3, 4)),
+        TimetableCourse("大学体育", "王晨", "1-16周", "体育馆", DayOfWeek.FRIDAY, setOf(3, 4)),
+        TimetableCourse("交互设计实践", "程晓", "1-16周", "博学楼306", DayOfWeek.THURSDAY, setOf(1, 2, 3)),
+        TimetableCourse("数字媒体实验", "宋宁", "1-16周", "敏学楼312", DayOfWeek.SATURDAY, setOf(1, 2, 3, 4)),
     )
     private val extraSchoolCourses = listOf(
         TimetableCourse(
-            "中国书法鉴赏", "陈思雨", "1-18周", "博学楼405", DayOfWeek.MONDAY, setOf(3, 4), "通识演示 1 班",
+            "中国书法鉴赏", "陈思雨", "1-16周", "博学楼405", DayOfWeek.MONDAY, setOf(3, 4), "通识演示 1 班",
         ),
         TimetableCourse(
-            "电影赏析", "李若溪", "1-18周", "乐学楼503", DayOfWeek.WEDNESDAY, setOf(5, 6), "通识演示 2 班",
+            "电影赏析", "李若溪", "1-16周", "乐学楼503", DayOfWeek.WEDNESDAY, setOf(5, 6), "通识演示 2 班",
         ),
         TimetableCourse(
             "大学英语", "赵知行", "1-16周", "博学楼405", DayOfWeek.WEDNESDAY, setOf(7, 8), "外语演示 1 班",
@@ -163,7 +175,7 @@ private class InMemoryAcademicAffairs(private val owner: () -> String) : Academi
         val subjects = demoCourseNames - fixed.map { it.name }.toSet()
         val instructors = teachers.filterNot { teacher -> fixed.any { it.teacher == teacher.name } }
         val rooms = classrooms.values.flatten()
-        val weekRanges = listOf("1-16周", "1-17周(单)", "2-18周(双)", "3-16周", "1-18周")
+        val weekRanges = listOf("1-16周", "1-15周(单)", "2-16周(双)", "3-16周")
         val offset = term.year * 2 + term.term.ordinal
         val meetings = fixed.toMutableList()
         // 五个工作日，每天五个时段。按时段轮流排课，并排除同一时间已占用的教室。
@@ -226,42 +238,21 @@ private class InMemoryAcademicAffairs(private val owner: () -> String) : Academi
             CourseTimetable(semester, schoolCourses(semester))
 
         override suspend fun getExamSchedule(semester: Semester): ExamSchedule {
-            val year = semester.year + 1
-            val month = if (semester.term == Semester.Term.First) 1 else 6
-            val past =
-                Clock.System.now().toLocalDateTime(campusZone).date.minus(
-                    7,
-                    DateTimeUnit.DAY
+            val firstMonday = getCampusCalendar(semester).duration.start.firstTeachingMonday()
+            val examMonday = firstMonday.plus(DEMO_EXAM_WEEK - 1, DateTimeUnit.WEEK)
+            val exams = courses.mapIndexed { index, course ->
+                val date = examMonday.plus(index / 2, DateTimeUnit.DAY)
+                val hour = if (index % 2 == 0) 8 else 14
+                CourseExam(
+                    "DEMO${index + 1}",
+                    course.name,
+                    LocalDateTime(date, LocalTime(hour, 30)),
+                    LocalDateTime(date, LocalTime(hour + 2, 30)),
+                    Campus.Canton,
+                    classroomAt(Campus.Canton, index),
                 )
-            val first = if (semester == this@InMemoryAcademicAffairs.semester) past.plus(
-                14,
-                DateTimeUnit.DAY
-            ) else LocalDate(year, month, 8)
-            return ExamSchedule(
-                owner(),
-                semester,
-                demoCourseNames.take(24).mapIndexed { index, name ->
-                    val date = first.plus(index / 2, DateTimeUnit.DAY)
-                    val hour = if (index % 2 == 0) 9 else 14
-                    CourseExam(
-                        "DEMO${index + 1}",
-                        name,
-                        LocalDateTime(date, LocalTime(hour, 0)),
-                        LocalDateTime(date, LocalTime(hour + 2, 0)),
-                        Campus.Canton,
-                        classroomAt(Campus.Canton, index)
-                    )
-                } + (0 until 12).map { index ->
-                    val date = past.minus(index, DateTimeUnit.DAY)
-                    CourseExam(
-                        if (index == 0) "DEMO-FINISHED" else "DEMO-FINISHED-$index",
-                        if (index == 0) "大学英语阶段测验" else "${demoCourseNames[index]}阶段测验",
-                        LocalDateTime(date, LocalTime(9, 0)),
-                        LocalDateTime(date, LocalTime(11, 0)),
-                        Campus.Canton,
-                        classroomAt(Campus.Canton, index)
-                    )
-                })
+            }
+            return ExamSchedule(owner(), semester, exams)
         }
 
         override suspend fun getCourseTranscript(): CourseTranscript {
@@ -356,13 +347,7 @@ private class InMemoryAcademicAffairs(private val owner: () -> String) : Academi
                 )
             })
 
-        override suspend fun getCampusCalendar(semester: Semester): CampusCalendar {
-            val start = if (semester.term == Semester.Term.First) {
-                val september = LocalDate(semester.year, 9, 1)
-                september.plus(DayOfWeek.SUNDAY.ordinal - september.dayOfWeek.ordinal, DateTimeUnit.DAY)
-            } else LocalDate(semester.year + 1, 2, 20)
-            return CampusCalendar(semester, start..start.plus(125, DateTimeUnit.DAY))
-        }
+        override suspend fun getCampusCalendar(semester: Semester) = demoCampusCalendar(semester)
 
         override suspend fun getTeachers(query: String, pageIndex: Int): Teachers {
             require(pageIndex >= 1)

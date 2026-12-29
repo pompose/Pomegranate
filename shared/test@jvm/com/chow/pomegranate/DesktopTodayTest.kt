@@ -9,6 +9,7 @@ import androidx.compose.ui.use
 import com.chow.pomegranate.i18n.AppLanguage
 import com.chow.pomegranate.i18n.ProvideAppLanguage
 import com.chow.pomegranate.ui.theme.ThemeMode
+import com.chow.pomegranate.ui.theme.examColors
 import com.materialkolor.dynamicColorScheme
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -33,6 +34,32 @@ class DesktopTodayTest {
             assertNotEquals(TodayTheme.Default.resolve(night).highlight, colors.highlight)
             assertEquals(theme.dark, TodayTheme.from(seed, ThemeMode.Dark).resolve(night))
             assertEquals(theme.light, TodayTheme.from(seed, ThemeMode.Light).resolve(night))
+        }
+    }
+
+    @Test
+    fun examsKeepTertiaryColorsWhenFocusedAndDimWhenFinished() {
+        val seed = Color(0xff00785b)
+        val theme = TodayTheme.from(seed, ThemeMode.Auto)
+        for (night in listOf(false, true)) {
+            val scheme = dynamicColorScheme(primary = seed, isDark = night, isAmoled = true)
+            val colors = theme.resolve(night)
+            for (focus in listOf(-1, 0, 1)) {
+                val exam = colors.row(0, focus, finished = false, exam = true)
+                assertEquals(focus == 0, exam.active)
+                assertEquals(scheme.tertiaryContainer.toArgb(), exam.background)
+                assertEquals(scheme.onTertiaryContainer.toArgb(), exam.primary)
+                assertEquals(exam.primary, exam.detail)
+                assertEquals(scheme.tertiary.toArgb(), exam.stripe)
+                assertEquals(scheme.onTertiary.toArgb(), colors.onExamStripe)
+            }
+            val past = colors.row(0, 0, finished = true, exam = true)
+            assertFalse(past.active)
+            assertEquals(scheme.examColors(true).container.toArgb(), past.background)
+            assertNotEquals(colors.examHighlight, past.background)
+            assertEquals(scheme.onSurfaceVariant.toArgb(), past.primary)
+            assertEquals(colors.highlight, colors.row(0, 0, false).background)
+            assertEquals(colors.surface, colors.row(0, 1, false).background)
         }
     }
 

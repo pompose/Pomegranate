@@ -25,6 +25,21 @@ import kotlin.test.*
 
 class AcademicWeekRepositoryTest {
     @Test
+    fun demoColdStartResolvesTheCorrectWeekBeforeASnapshotExists() = runBlocking {
+        withWeekDatabase { preferences ->
+            val session = CalendarWeekSession().apply {
+                accounts.value = listOf(Account("calendar-test", true, isDemo = true))
+                state.value = SessionState.Inactive
+            }
+            val repository = AcademicWeekRepository(
+                preferences, CampusCalendarRepository(MockAcademicAffairs(), session, memoryAcademicSnapshots())
+            )
+            assertEquals(17, repository.get(LocalDate(2026, 12, 29)))
+            assertEquals(18, repository.get(LocalDate(2027, 1, 4)))
+        }
+    }
+
+    @Test
     fun offlineRestartRecalculatesTheWeekFromTheCachedSunday() = runBlocking {
         withWeekDatabase { preferences ->
             val session = CalendarWeekSession()

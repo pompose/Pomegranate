@@ -13,6 +13,7 @@ import com.chow.pomegranate.session.SessionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.builtins.serializer
 import java.nio.file.Files
 import kotlin.io.path.deleteIfExists
 import kotlin.test.Test
@@ -20,6 +21,43 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class AcademicSnapshotMigrationTest {
+    @Test
+    fun previousDemoSchedulesDoNotHideManualExamsOrAffectRealAccounts() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder<AppDatabase>()
+            .setDriver(BundledSQLiteDriver()).setQueryCoroutineContext(Dispatchers.IO).build()
+        try {
+            val dao = db.academicSnapshotDao()
+            val snapshots = AcademicSnapshotRepository(dao)
+            val demo = LocalAccount("same-id", isDemo = true)
+            val real = demo.copy(isDemo = false)
+            val term = Semester.now()
+            val serializer = String.serializer()
+            suspend fun old(key: String, demoMode: Boolean) {
+                dao.save(AcademicSnapshotEntity(demo.userId, key, demoMode, "\"old\"", 1L))
+            }
+            for (prefix in listOf("exam:", "personal_timetable:", "campus_calendar:")) {
+                val key = "$prefix$term"
+                old(key, true)
+                old(key, false)
+                assertNull(snapshots.read(demo, key, serializer))
+                assertNull(snapshots.observe(demo, key, serializer).first())
+                assertEquals(emptyList(), snapshots.observeSemesters(demo, prefix).first())
+                snapshots.save(demo, key, serializer, "new")
+                assertEquals("new", snapshots.observeSnapshot(demo, key, serializer).first()?.value)
+                assertEquals(listOf(term), snapshots.observeSemesters(demo, prefix).first())
+                snapshots.delete(demo, key)
+                assertNull(snapshots.read(demo, key, serializer))
+                assertEquals("old", snapshots.read(real, key, serializer))
+            }
+            for (key in listOf("exam_manual:$term", "exam_import:$term", "selection_courses:$term")) {
+                old(key, true)
+                assertEquals("old", snapshots.read(demo, key, serializer))
+            }
+        } finally {
+            db.close()
+        }
+    }
+
     @Test
     fun migrationConcurrentWritesAndRemovalRollbackSurviveReopening() = runBlocking {
         val directory = Files.createTempDirectory("room-reopen-").toFile()

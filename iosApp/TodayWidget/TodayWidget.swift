@@ -3,12 +3,18 @@ import WidgetKit
 
 private struct Lesson: Decodable {
     let start, end, name, room: String
+    var exam: Bool? = nil
 }
 
 private struct Day: Decodable {
     let date, label, week: String
     let lessons: [Lesson]
     var notice: String? = nil
+
+    func focus(at time: String) -> Int {
+        lessons.firstIndex { $0.exam == true && $0.start <= time && time < $0.end }
+            ?? lessons.firstIndex { $0.end > time } ?? lessons.count
+    }
 
     func conflictSpan(at time: String, index: Int) -> Int {
         guard lessons.indices.contains(index) else { return 0 }
@@ -23,6 +29,16 @@ private struct Schedule: Decodable {
     let days: [Day]
     var conflict: String? = nil
     var theme: TodayTheme? = nil
+    var examLive: String? = nil
+    var examNext: String? = nil
+    var scheduleDone: String? = nil
+
+    func status(_ item: Lesson, at time: String) -> String {
+        if item.exam == true {
+            return item.start <= time ? (examLive ?? live) : (examNext ?? next)
+        }
+        return item.start <= time ? live : next
+    }
 
     static func load() -> Schedule? {
         guard let json = UserDefaults(suiteName: "group.com.chow.pomegranate")?.string(forKey: "today.v1")
@@ -108,6 +124,8 @@ private struct TodayTheme: Decodable {
 
 private struct TodayPalette: Decodable {
     let surface, text, secondary, quiet, accent, highlight, divider, stripeA, stripeB: Int
+    let examStripe, onExamStripe, examHighlight, examText: Int?
+    let finishedExamHighlight, finishedExamText, finishedExamStripe: Int?
 }
 
 private struct TodayColors {
@@ -124,6 +142,13 @@ private struct TodayColors {
     var quiet: Color { color(palette?.quiet, fallback: .secondary) }
     var accent: Color { color(palette?.accent, fallback: .accentColor) }
     var highlight: Color { color(palette?.highlight, fallback: Color.accentColor.opacity(0.14)) }
+    var exam: Color { color(palette?.examStripe, fallback: accent) }
+    var onExam: Color { color(palette?.onExamStripe, fallback: surface) }
+    var examHighlight: Color { color(palette?.examHighlight, fallback: highlight) }
+    var examText: Color { color(palette?.examText, fallback: accent) }
+    var finishedExamHighlight: Color { color(palette?.finishedExamHighlight, fallback: surface) }
+    var finishedExamText: Color { color(palette?.finishedExamText, fallback: quiet) }
+    var finishedExamStripe: Color { color(palette?.finishedExamStripe, fallback: divider) }
     var divider: Color { color(palette?.divider, fallback: Color(uiColor: .separator)) }
     func stripe(_ index: Int) -> Color {
         color(index.isMultiple(of: 2) ? palette?.stripeA : palette?.stripeB, fallback: .accentColor)
@@ -145,19 +170,26 @@ private struct TodayView: View {
         return Image(uiImage: image).resizable().scaledToFit().accessibilityHidden(true)
     }
 
+    private var background: Color {
+        guard family == .systemSmall, let day = entry.day else { return colors.surface }
+        let index = day.focus(at: clock(entry.date))
+        return index < day.lessons.count && day.lessons[index].exam == true ? colors.examHighlight : colors.surface
+    }
+
     var body: some View {
         if #available(iOS 17.0, *) {
-            content.foregroundStyle(colors.text).containerBackground(for: .widget) { colors.surface }
+            content.foregroundStyle(colors.text).containerBackground(for: .widget) { background }
         } else {
-            content.foregroundStyle(colors.text).padding(14).background(colors.surface)
+            content.foregroundStyle(colors.text).padding(14).background(background)
         }
     }
 
     @ViewBuilder private var content: some View {
         if let data = entry.schedule, let day = entry.day {
             let time = clock(entry.date)
-            let index = day.lessons.firstIndex { $0.end > time } ?? day.lessons.count
-            let conflictSpan = day.conflictSpan(at: time, index: index)
+            let first = day.lessons.firstIndex { $0.end > time } ?? day.lessons.count
+            let index = day.focus(at: time)
+            let conflictSpan = day.conflictSpan(at: time, index: first)
             let conflict = conflictSpan > 0
             let warning = conflict ? (data.conflict ?? "时间冲突") : day.notice
             if family == .systemSmall {
@@ -166,7 +198,8 @@ private struct TodayView: View {
                 } else if index < day.lessons.count {
                     small(day.lessons[index], day: day, data: data, time: time, conflict: conflict)
                 } else {
-                    message(data.done, detail: day.label)
+                    let hasExam = day.lessons.contains { $0.exam == true }
+                    message(hasExam ? (data.scheduleDone ?? data.done) : data.done, detail: day.label)
                 }
             } else {
                 VStack(spacing: 4) {
@@ -174,7 +207,7 @@ private struct TodayView: View {
                         logo.frame(width: 24, height: 24)
                         Text(day.lessons.isEmpty ? data.title : (warning ?? data.title)).font(.system(size: 16, weight: .bold))
                         Spacer(minLength: 2)
-                        Text(day.label + " · " + day.week).font(.system(size: 12)).foregroundStyle(colors.secondary)
+                        Text(day.week.isEmpty ? day.label : day.label + " · " + day.week).font(.system(size: 12)).foregroundStyle(colors.secondary)
                     }.lineLimit(1).minimumScaleFactor(0.8)
                     if day.lessons.isEmpty {
                         message(data.empty, detail: data.free)
@@ -198,17 +231,23 @@ private struct TodayView: View {
 
     private func small(_ course: Lesson, day: Day, data: Schedule, time: String, conflict: Bool) -> some View {
         let live = course.start <= time
+        let exam = course.exam == true
+        let accent = exam ? colors.exam : colors.accent
+        let detail = exam ? colors.examText : colors.secondary
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(conflict ? (data.conflict ?? "时间冲突") : (live ? data.live : data.next)).foregroundStyle(colors.accent).bold()
+                Text(conflict ? (data.conflict ?? "时间冲突") : data.status(course, at: time))
+                    .foregroundStyle(exam ? colors.onExam : accent).bold()
+                    .padding(.horizontal, exam ? 6 : 0).padding(.vertical, exam ? 2 : 0)
+                    .background(exam ? colors.exam : .clear, in: Capsule())
                 Spacer()
                 Text(day.notice ?? String(day.date.suffix(5)).replacingOccurrences(of: "-", with: "/"))
-                    .foregroundStyle(colors.secondary)
+                    .foregroundStyle(detail)
             }.font(.caption)
             Spacer(minLength: 2)
-            Text(course.name).font(.headline).lineLimit(2)
+            Text(course.name).foregroundStyle(exam ? colors.examText : colors.text).font(.headline).lineLimit(2)
             if !course.room.isEmpty {
-                Label(course.room, systemImage: "mappin").font(.caption).foregroundStyle(colors.secondary)
+                Label(course.room, systemImage: "mappin").font(.caption).foregroundStyle(detail)
                     .truncationMode(.middle)
             }
             Spacer(minLength: 2)
@@ -217,14 +256,14 @@ private struct TodayView: View {
                 let start = instant(course.start, on: entry.date)
                 let end = instant(course.end, on: entry.date)
                 if entry.preview {
-                    ProgressView(value: entry.date.timeIntervalSince(start), total: end.timeIntervalSince(start)).tint(colors.accent)
+                    ProgressView(value: entry.date.timeIntervalSince(start), total: end.timeIntervalSince(start)).tint(accent)
                 } else {
                     ProgressView(timerInterval: start...end, countsDown: false) {
                         EmptyView()
-                    } currentValueLabel: { EmptyView() }.tint(colors.accent)
+                    } currentValueLabel: { EmptyView() }.tint(accent)
                 }
             }
-        }.minimumScaleFactor(0.8).lineLimit(1).privacySensitive()
+        }.foregroundStyle(exam ? colors.examText : colors.text).minimumScaleFactor(0.8).lineLimit(1).privacySensitive()
     }
 
     private func list(_ day: Day, data: Schedule, index: Int, time: String, conflictSpan: Int) -> some View {
@@ -247,9 +286,14 @@ private struct TodayView: View {
     private func row(_ lesson: Lesson, position: Int, focused: Bool, compact: Bool,
                      data: Schedule, time: String) -> some View {
         let past = lesson.end <= time
-        let primary = past ? colors.quiet : focused ? colors.accent : colors.text
-        let detail = past || focused ? primary : colors.secondary
-        let stripe = past ? colors.divider : focused ? colors.accent : colors.stripe(position)
+        let exam = lesson.exam == true
+        let primary = exam ? (past ? colors.finishedExamText : colors.examText)
+            : (past ? colors.quiet : focused ? colors.accent : colors.text)
+        let detail = exam || past || focused ? primary : colors.secondary
+        let stripe = exam ? (past ? colors.finishedExamStripe : colors.exam)
+            : (past ? colors.divider : focused ? colors.accent : colors.stripe(position))
+        let fill = exam ? (past ? colors.finishedExamHighlight : colors.examHighlight)
+            : (focused ? colors.highlight : Color.clear)
         return HStack(spacing: compact ? 8 : 10) {
             VStack(spacing: 3) {
                 Text(lesson.start).font(.system(size: compact ? 14 : 15, weight: .semibold))
@@ -269,16 +313,17 @@ private struct TodayView: View {
             if compact {
                 Text(lesson.room).font(.system(size: 13)).foregroundStyle(detail).truncationMode(.middle)
             } else if focused {
-                Text(lesson.start <= time ? data.live : data.next)
+                Text(data.status(lesson, at: time))
                     .font(.system(size: 12, weight: .medium)).padding(.horizontal, 9).padding(.vertical, 4)
-                    .background(colors.surface, in: Capsule()).layoutPriority(1)
+                    .foregroundStyle(exam ? colors.onExam : primary)
+                    .background(exam ? colors.exam : colors.surface, in: Capsule()).layoutPriority(1)
             } else if past {
                 Image(systemName: "checkmark").font(.system(size: 13))
             }
         }
         .foregroundStyle(primary).padding(.horizontal, compact ? 8 : 10)
         .frame(maxWidth: .infinity, maxHeight: compact ? 32 : 68)
-        .background(focused ? colors.highlight : .clear, in: RoundedRectangle(cornerRadius: compact ? 9 : 12))
+        .background(fill, in: RoundedRectangle(cornerRadius: compact ? 9 : 12))
         .privacySensitive()
     }
 }

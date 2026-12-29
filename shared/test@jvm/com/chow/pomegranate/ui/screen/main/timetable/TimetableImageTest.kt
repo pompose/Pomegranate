@@ -30,6 +30,7 @@ import androidx.navigation3.scene.OverlayScene
 import androidx.navigation3.scene.SceneStrategyScope
 import com.chow.pomegranate.i18n.AppLanguage
 import com.chow.pomegranate.i18n.ProvideAppLanguage
+import com.chow.pomegranate.service.academic.affairs.model.CourseExam
 import com.chow.pomegranate.service.academic.affairs.model.Timetable
 import com.chow.pomegranate.service.academic.affairs.model.TimetableCourse
 import com.chow.pomegranate.service.foundation.Campus
@@ -51,6 +52,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.json.Json
 
 class TimetableImageTest {
@@ -66,6 +68,75 @@ class TimetableImageTest {
         timetable, Campus.Canton, emptyMap(), TimetableCardStyle.Colorful, emptySet(),
         week = 8, topInset = 64, bottomInset = 24,
     )
+
+    @Test
+    fun addingExamsKeepsCourseColorsAndClassicBorders() {
+        val exam = CourseExam(
+            "A", "高等数学", LocalDateTime(2026, 10, 19, 8, 30), LocalDateTime(2026, 10, 19, 10, 30),
+            Campus.Canton, "一教301",
+        )
+        val extra = exam.copy(courseName = "A new subject")
+        for (scheme in listOf(lightColorScheme(), darkColorScheme())) {
+            for (style in TimetableCardStyle.entries) {
+                val original = style.courseColors(timetable.courses, scheme)
+                val withExams = style.courseColors(timetable.courses, scheme, listOf(extra, exam))
+                assertEquals(original, withExams.filterKeys { it != extra.courseName })
+                if (style == TimetableCardStyle.Colorful) {
+                    assertTrue(extra.courseName in withExams)
+                } else {
+                    assertEquals(original[first.name], withExams[extra.courseName])
+                }
+            }
+        }
+    }
+
+    @Test
+    fun weekAndDayExamsUseTertiaryInsteadOfTheCoursePalette() {
+        val exam = CourseExam(
+            "A", "数据结构", LocalDateTime(2026, 10, 19, 8, 30), LocalDateTime(2026, 10, 19, 10, 30),
+            Campus.Canton, "一教301",
+        )
+        val now = LocalDateTime(2026, 10, 19, 8, 0)
+        val display = TimetableDisplay.of(timetable.courses, week = 7)
+        val marker = Color(0xFFADEFD6)
+        val palette = CourseCardColors(Color.Magenta)
+        val show = mutableStateOf(true)
+        val scheme = lightColorScheme(tertiaryContainer = marker, tertiary = Color(0xFF064D32))
+        ImageComposeScene(390, 720) {
+            MaterialTheme(colorScheme = scheme) {
+                Surface {
+                    Column {
+                        if (show.value) DayExamCard(exam, now, false, palette) {}
+                        TimetableWeekPage(
+                            display, timetable, emptyMap(), mapOf(exam.courseName to palette), 7, Campus.Canton,
+                            exams = if (show.value) listOf(exam) else emptyList(),
+                            examTime = now,
+                            onClick = { _, _, _ -> },
+                        )
+                    }
+                }
+            }
+        }.use { scene ->
+            fun render() = scene.render().use { ImageIO.read(it.encodeToData()!!.bytes.inputStream()) }
+            val image = render()
+            fun pixels(from: Int, end: Int) = (from until end).sumOf { y ->
+                (0 until image.width).count { x -> image.getRGB(x, y) == marker.toArgb() }
+            }
+            assertTrue(pixels(0, 80) > 1000)
+            assertTrue(pixels(180, image.height) > 1000)
+            for (range in listOf(0 until 80, 140 until image.height)) {
+                assertTrue(range.any { y ->
+                    (0 until image.width).any { x -> image.getRGB(x, y) == scheme.tertiary.toArgb() }
+                }, "Missing exam badge in $range")
+            }
+            show.value = false
+            val hidden = render()
+            assertTrue((0 until hidden.height).none { y ->
+                (0 until hidden.width).any { x -> hidden.getRGB(x, y) == marker.toArgb() }
+            })
+            assertEquals(first, display.coursesAt(0, DayOfWeek.MONDAY).single())
+        }
+    }
 
     @Test
     fun timestampPushesWeekCardsDownWithoutResizingThem() {

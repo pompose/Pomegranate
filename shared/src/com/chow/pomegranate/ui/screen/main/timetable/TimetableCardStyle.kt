@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.close
+import com.chow.pomegranate.service.academic.affairs.model.CourseExam
 import com.chow.pomegranate.service.academic.affairs.model.TimetableCourse
 import com.chow.pomegranate.timetable_card_style_classic
 import com.chow.pomegranate.timetable_card_style_colorful
@@ -54,8 +55,16 @@ internal enum class TimetableCardStyle(val label: StringResource) {
         fun fromPreference(value: String?): TimetableCardStyle? = entries.firstOrNull { it.name == value }
     }
 
-    fun courseColors(courses: List<TimetableCourse>, colors: ColorScheme): Map<String, CourseCardColors> =
-        colorsForNames(courses.map { it.name }, colors)
+    fun courseColors(
+        courses: List<TimetableCourse>, colors: ColorScheme, exams: List<CourseExam> = emptyList(),
+    ): Map<String, CourseCardColors> {
+        val names = courses.map { it.name }
+        if (exams.isEmpty()) return colorsForNames(names, colors)
+        val extra = exams.map { it.courseName }.toSet() - names.toSet()
+        if (this != Colorful) return colorsForNames(names + extra, colors)
+        // 考试独有的科目排在课程之后，避免开关考试导致已有课程换色。
+        return colorfulPalette(names.distinct().sorted() + extra.sorted(), colors)
+    }
 
     fun colorsForNames(names: List<String>, colors: ColorScheme): Map<String, CourseCardColors> = when (this) {
         Theme, Neutral -> emptyMap()
@@ -63,10 +72,11 @@ internal enum class TimetableCardStyle(val label: StringResource) {
             val palette = if (this == Classic) colors.classicCourseColors() else CourseCardColors(colors.primaryContainer)
             names.associateWith { palette }
         }
-        Colorful -> names.distinct().sorted().mapIndexed { index, name ->
-            name to CourseCardColors(colors.colorfulCourseColor(index))
-        }.toMap()
+        Colorful -> colorfulPalette(names.distinct().sorted(), colors)
     }
+
+    private fun colorfulPalette(names: List<String>, colors: ColorScheme) =
+        names.mapIndexed { index, name -> name to CourseCardColors(colors.colorfulCourseColor(index)) }.toMap()
 }
 
 // 预先与页面底色混合，避免重叠标记和非本周课程透过前景卡片。

@@ -86,11 +86,11 @@ class TodayWidget : AppWidgetProvider() {
                 val options = manager.getAppWidgetOptions(id)
                 manager.updateAppWidget(id, render(context, data, day, time, options))
             }
-            if (ids.isEmpty() || day == null) {
+            if (ids.isEmpty() || data?.days.isNullOrEmpty()) {
                 alarm.cancel(refresh)
                 return
             }
-            val next = day.lessons.flatMap { listOf(it.start, it.end) }.filter { it > time }.minOrNull()
+            val next = day?.lessons.orEmpty().flatMap { listOf(it.start, it.end) }.filter { it > time }.minOrNull()
             val boundary = next?.let { now.with(LocalTime.parse(it)) }
                 ?: now.toLocalDate().plusDays(1).atStartOfDay(zone)
             // No exact-alarm permission. Periodic provider updates also recover from a delayed alarm.
@@ -152,6 +152,7 @@ class TodayWidget : AppWidgetProvider() {
             // Launchers may reapply these actions to yesterday's view.
             val label = when {
                 day == null -> ""
+                day.week.isEmpty() && width >= 285 * scale -> day.label
                 width >= 285 * scale -> "${day.label} · ${day.week}"
                 else -> day.date.takeLast(5).replace('-', '/')
             }
@@ -189,12 +190,11 @@ class TodayWidget : AppWidgetProvider() {
             for (index in visible) {
                 val course = day.lessons[index]
                 val activeIndex = if (conflict) -1 else focus
-                val style = light.row(index, activeIndex, course.end <= time)
-                val nightStyle = dark.row(index, activeIndex, course.end <= time)
+                val style = light.row(index, activeIndex, course.end <= time, course.exam)
+                val nightStyle = dark.row(index, activeIndex, course.end <= time, course.exam)
                 addView(R.id.today_rows, RemoteViews(context.packageName, layout).apply {
                     setInt(R.id.lesson, "setBackgroundResource", if (style.active) R.drawable.today_active else R.drawable.today_card)
-                    if (style.active) background(R.id.lesson, light.highlight, dark.highlight)
-                    else background(R.id.lesson, light.surface, dark.surface)
+                    background(R.id.lesson, style.background, nightStyle.background)
                     val range = narrow && width >= 210 * scale
                     setTextViewText(R.id.lesson_start, if (range) "${course.start}–${course.end}" else course.start)
                     setTextViewText(R.id.lesson_name, course.name)
@@ -219,14 +219,17 @@ class TodayWidget : AppWidgetProvider() {
                         tint(R.id.lesson_end, style.detail, nightStyle.detail)
                         val status = when {
                             conflict && index == focus -> data.conflict
-                            style.active -> if (course.start <= time) data.live else data.next
+                            style.active -> data.status(course, time)
                             style.finished -> "✓"
                             else -> ""
                         }
-                        tint(R.id.lesson_state, style.primary, nightStyle.primary)
+                        val examTag = course.exam && style.active
+                        if (examTag) tint(R.id.lesson_state, light.onExamStripe, dark.onExamStripe)
+                        else tint(R.id.lesson_state, style.primary, nightStyle.primary)
                         setTextViewText(R.id.lesson_state, status)
                         setInt(R.id.lesson_state, "setBackgroundResource", if (style.active) R.drawable.today_tag else 0)
-                        if (style.active) background(R.id.lesson_state, light.surface, dark.surface)
+                        if (examTag) background(R.id.lesson_state, light.examStripe, dark.examStripe)
+                        else if (style.active) background(R.id.lesson_state, light.surface, dark.surface)
                         setViewVisibility(R.id.lesson_state, if (status.isEmpty()) View.GONE else View.VISIBLE)
                     }
                 })

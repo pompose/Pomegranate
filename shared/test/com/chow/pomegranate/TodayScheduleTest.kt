@@ -107,6 +107,19 @@ class TodayScheduleTest {
     }
 
     @Test
+    fun anOngoingExamTakesPriorityInSmallWidgetsAndKeepsTheConflictNotice() {
+        val day = TodayDay("2026-10-19", "", "", listOf(
+            TodayLesson("08:00", "11:40", "课程", "101"),
+            TodayLesson("09:00", "11:00", "考试", "201", exam = true),
+        ))
+        assertEquals(0, day.focus("08:59"))
+        assertEquals(1, day.visibleIndices("09:00", 1).single())
+        assertTrue(day.conflict("10:00"))
+        assertEquals(0, day.focus("11:00"))
+        assertFalse(day.conflict("11:00"))
+    }
+
+    @Test
     fun incompleteRecordsCannotBeTreatedAsWeeklyClasses() {
         for (unknown in listOf(course.copy(weeksString = ""), course.copy(weeksString = "2周,待调整"),
             course.copy(sections = setOf(0, 1)), course.copy(sections = emptySet()), course.copy(name = ""))) {

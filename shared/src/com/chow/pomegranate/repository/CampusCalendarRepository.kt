@@ -1,6 +1,7 @@
 package com.chow.pomegranate.repository
 
 import com.chow.pomegranate.service.academic.affairs.api.AcademicAffairs
+import com.chow.pomegranate.service.academic.affairs.demo.demoCampusCalendar
 import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.session.LocalAccount
 import com.chow.pomegranate.session.SessionExpiredException
@@ -87,7 +88,8 @@ class CampusCalendarRepository(
     fun observe(semester: Semester): Flow<ClosedRange<LocalDate>?> =
         session.localAccount.distinctUntilChanged().flatMapLatest { account ->
             if (account == null) flowOf(null) else flow<ClosedRange<LocalDate>?> {
-                emit(readSaved(account, semester))
+                // 演示校历可直接计算，首次启动和演示数据更新后也能立即定位到正确周次。
+                emit(readSaved(account, semester) ?: if (account.isDemo) demoCampusCalendar(semester).duration else null)
                 coroutineScope {
                     launch {
                         val _ = combine(session.userId, session.state) { id, state ->

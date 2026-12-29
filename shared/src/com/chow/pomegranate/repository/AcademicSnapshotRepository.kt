@@ -55,16 +55,25 @@ class AcademicSnapshotRepository(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
+    // 演示数据改为 16 周授课、18 周考试。只隔离自动生成的旧日程，保留手动添加和导入的内容。
+    private fun LocalAccount.storageKey(key: String): String {
+        if (!isDemo) return key
+        return when (key.substringBefore(':')) {
+            "exam", "personal_timetable", "campus_calendar" -> "demo_schedule_v2:$key"
+            else -> key
+        }
+    }
+
     suspend fun <T> read(account: LocalAccount, key: String, serializer: KSerializer<T>): T? =
         readSnapshot(account, key, serializer)?.value
 
     internal fun <T> observe(account: LocalAccount, key: String, serializer: KSerializer<T>) =
-        dao.observePayload(account.userId, key, account.isDemo).distinctUntilChanged().map { payload ->
+        dao.observePayload(account.userId, account.storageKey(key), account.isDemo).distinctUntilChanged().map { payload ->
             payload?.let { withContext(codecDispatcher) { json.decodeFromString(serializer, it) } }
         }
 
     internal fun <T> observeSnapshot(account: LocalAccount, key: String, serializer: KSerializer<T>) =
-        dao.observeSnapshot(account.userId, key, account.isDemo).distinctUntilChanged().map { snapshot ->
+        dao.observeSnapshot(account.userId, account.storageKey(key), account.isDemo).distinctUntilChanged().map { snapshot ->
             snapshot?.let {
                 val value = withContext(codecDispatcher) { json.decodeFromString(serializer, it.payload) }
                 SavedAcademicData(value, it.syncedAtMillis)
@@ -77,24 +86,30 @@ class AcademicSnapshotRepository(
         serializer: KSerializer<T>,
     ): SavedAcademicData<T>? =
         runSuspendCatching {
-            val snapshot = dao.get(account.userId, key, account.isDemo) ?: return null
+            val snapshot = dao.get(account.userId, account.storageKey(key), account.isDemo) ?: return null
             val value = withContext(codecDispatcher) { json.decodeFromString(serializer, snapshot.payload) }
             SavedAcademicData(value, snapshot.syncedAtMillis)
         }.getOrNull()
 
     suspend fun <T> save(account: LocalAccount, key: String, serializer: KSerializer<T>, value: T) {
         val payload = withContext(codecDispatcher) { json.encodeToString(serializer, value) }
-        dao.save(AcademicSnapshotEntity(account.userId, key, account.isDemo, payload, Clock.System.now().toEpochMilliseconds()))
+        dao.save(
+            AcademicSnapshotEntity(
+                account.userId, account.storageKey(key), account.isDemo, payload, Clock.System.now().toEpochMilliseconds(),
+            )
+        )
     }
 
     internal fun observeSemesters(account: LocalAccount, prefix: String) =
-        dao.observeKeys(account.userId, account.isDemo, prefix).map { keys ->
-            keys.mapNotNull { key -> runCatching { Semester.parse(key.removePrefix(prefix)) }.getOrNull() }
-                .sortedDescending()
+        account.storageKey(prefix).let { storedPrefix ->
+            dao.observeKeys(account.userId, account.isDemo, storedPrefix).map { keys ->
+                keys.mapNotNull { key -> runCatching { Semester.parse(key.removePrefix(storedPrefix)) }.getOrNull() }
+                    .sortedDescending()
+            }
         }
 
     internal suspend fun delete(account: LocalAccount, key: String) =
-        dao.delete(account.userId, account.isDemo, key)
+        dao.delete(account.userId, account.isDemo, account.storageKey(key))
 
     internal suspend fun <T> sync(
         session: SessionManager,

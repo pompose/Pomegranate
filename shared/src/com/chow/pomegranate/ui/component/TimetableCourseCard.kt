@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +35,7 @@ import com.chow.pomegranate.overlapping_courses_hint
 import com.chow.pomegranate.selection_course_badge
 import com.chow.pomegranate.selection_generated
 import com.chow.pomegranate.service.academic.affairs.model.TimetableCourse
+import com.chow.pomegranate.ui.theme.examColors
 import org.jetbrains.compose.resources.stringResource
 
 internal data class CourseCardColors(
@@ -40,6 +43,8 @@ internal data class CourseCardColors(
     val content: Color? = null,
     val border: BorderStroke? = null,
 )
+
+internal data class ExamCardInfo(val label: String, val time: String, val finished: Boolean)
 
 internal enum class CourseBadge { Selection, Audit }
 
@@ -71,6 +76,7 @@ internal fun TimetableCourseCard(
     classroomOverride: String? = null,
     colorOverride: CourseCardColors? = null,
     badge: CourseBadge? = null,
+    exam: ExamCardInfo? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     onClick: () -> Unit,
 ) {
@@ -80,6 +86,7 @@ internal fun TimetableCourseCard(
         if (compactWeek) LocalClassroomReplacements.current.formatForTimetable(room, ::compactTimetableClassroom)
         else classroomText(room)
     }
+    val examColors = exam?.let { colors.examColors(it.finished) }
     val palette = colorOverride.takeUnless { otherWeek }
     val color = palette?.container ?: when ((colorKey.hashCode() and Int.MAX_VALUE) % 3) {
         0 -> colors.primaryContainer
@@ -89,7 +96,8 @@ internal fun TimetableCourseCard(
     val shape = MaterialTheme.shapes.medium
     val containerColor = when {
         otherWeek -> colors.surfaceContainerLow
-        badge == CourseBadge.Audit -> mutedAuditCardColor(color, colors.surface)
+        examColors != null -> examColors.container
+        badge == CourseBadge.Audit -> mutedTimetableCardColor(color, colors.surface)
         else -> color
     }
     val darkTheme = colors.surface.luminance() < .5f
@@ -109,7 +117,7 @@ internal fun TimetableCourseCard(
         Surface(
             onClick = onClick, modifier = Modifier.fillMaxSize(), shape = shape,
             color = containerColor,
-            contentColor = if (otherWeek) colors.onSurfaceVariant else palette?.content ?: colors.onSurface,
+            contentColor = if (otherWeek) colors.onSurfaceVariant else examColors?.content ?: palette?.content ?: colors.onSurface,
             border = if (selected) BorderStroke(1.5.dp, colors.primary) else palette?.border
         ) {
             // Draw on the actual surface, inside its minimum touch target, so narrow phone tiles align too.
@@ -131,13 +139,14 @@ internal fun TimetableCourseCard(
                     drawContent()
                     translate(inset, inset) { drawOutline(outline, colors.outline, style = stroke) }
                 }
-            } else Modifier).padding(contentPadding)) {
+            } else Modifier).then(if (exam == null) Modifier else Modifier.clearAndSetSemantics {
+                contentDescription = listOfNotNull(exam.label, displayName, exam.time, displayRoom).joinToString(" ")
+            }).padding(contentPadding)) {
                 val compactWide = wide && maxHeight < 104.dp
                 val smallCell = compactMetadata && maxWidth < 40.dp
-                val showRoom = !compactMetadata || maxHeight >= 64.dp
                 val horizontalPadding = if (wide) 8.dp else if (compactWeek || compactMetadata) 2.dp else 4.dp
                 val verticalPadding = if (wide) 8.dp else if (compactMetadata) 2.dp else 4.dp
-                val spacing = if (compactWeek) 6.dp else 4.dp
+                val spacing = if (exam != null) 2.dp else if (compactWeek) 6.dp else 4.dp
                 val typography = MaterialTheme.typography
                 val compactText = typography.labelSmall.copy(lineHeight = 13.sp, letterSpacing = 0.sp)
                 val nameStyle = when {
@@ -154,14 +163,24 @@ internal fun TimetableCourseCard(
                 val density = LocalDensity.current
                 val textAlign = if (compactWeek) TextAlign.Center else TextAlign.Start
                 val nameLineHeight = with(density) { nameStyle.lineHeight.toDp() }
-                val roomLines = if (compactWeek) {
+                val roomLineHeight = with(density) { roomStyle.lineHeight.toDp() }
+                val badgeInset = if (exam == null) 0.dp else with(density) { 10.sp.toDp() + 2.dp }
+                val available = maxHeight - verticalPadding * 2 - badgeInset
+                val splitTime = maxWidth < 86.dp * density.fontScale
+                val timeLines = if (splitTime) 2 else 1
+                val timeHeight = roomLineHeight * timeLines + spacing
+                val showTime = exam != null && available >= nameLineHeight + timeHeight
+                val roomLines = if (exam != null) {
+                    ((available - nameLineHeight * 2 - timeHeight - spacing) / roomLineHeight).toInt().coerceIn(0, 2)
+                } else if (compactWeek) {
                     // 留出两行给课名，教室可用剩余行数显示楼栋和门牌号。
                     val roomHeight = maxHeight - verticalPadding * 2 - spacing - nameLineHeight * 2
-                    val roomLineHeight = with(density) { roomStyle.lineHeight.toDp() }
                     (roomHeight / roomLineHeight).toInt().coerceIn(1, 4)
                 } else 2
+                val showRoom = if (exam != null) roomLines > 0 else !compactMetadata || maxHeight >= 64.dp
                 Column(
-                    Modifier.fillMaxSize().padding(horizontal = horizontalPadding, vertical = verticalPadding),
+                    Modifier.fillMaxSize().padding(top = badgeInset)
+                        .padding(horizontal = horizontalPadding, vertical = verticalPadding),
                     verticalArrangement = Arrangement.spacedBy(
                         spacing,
                         if (compactWeek) Alignment.CenterVertically else Alignment.Top,
@@ -180,6 +199,16 @@ internal fun TimetableCourseCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    if (exam != null && showTime) {
+                        Text(
+                            if (splitTime) exam.time.replace("–", "\n") else exam.time,
+                            modifier = Modifier.fillMaxWidth(),
+                            style = roomStyle.copy(fontFeatureSettings = "tnum"),
+                            textAlign = textAlign,
+                            maxLines = timeLines,
+                            softWrap = false,
+                        )
+                    }
                     displayRoom?.takeIf { showRoom && it.isNotBlank() }?.let {
                         Text(
                             it,
@@ -188,7 +217,7 @@ internal fun TimetableCourseCard(
                             textAlign = textAlign,
                             maxLines = roomLines,
                             overflow = TextOverflow.Ellipsis,
-                            color = palette?.content ?: colors.onSurfaceVariant
+                            color = examColors?.content ?: palette?.content ?: colors.onSurfaceVariant
                         )
                     }
                     if (wide && !compactWide) teacher?.let {
@@ -201,26 +230,42 @@ internal fun TimetableCourseCard(
                     }
                 }
                 badge?.let { TimetableCourseBadge(it, Modifier.align(Alignment.TopEnd)) }
+                if (exam != null && examColors != null) {
+                    TimetableCornerBadge(
+                        exam.label, Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 3.dp),
+                        examColors.badge, examColors.onBadge,
+                    )
+                }
             }
         }
     }
 }
 
-internal fun mutedAuditCardColor(base: Color, surface: Color): Color = lerp(base, surface, .35f)
+internal fun mutedTimetableCardColor(base: Color, surface: Color): Color = lerp(base, surface, .35f)
 
 @Composable
 internal fun TimetableCourseBadge(badge: CourseBadge, modifier: Modifier = Modifier) {
     if (badge !in LocalVisibleCourseBadges.current) return
-    val colors = MaterialTheme.colorScheme
     val selected = badge == CourseBadge.Selection
+    val colors = MaterialTheme.colorScheme
+    TimetableCornerBadge(
+        stringResource(if (selected) Res.string.selection_course_badge else Res.string.audit_course_badge),
+        modifier,
+        if (selected) colors.primary else colors.tertiaryContainer,
+        if (selected) colors.onPrimary else colors.onTertiaryContainer,
+    )
+}
+
+@Composable
+private fun TimetableCornerBadge(label: String, modifier: Modifier, color: Color, contentColor: Color) {
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.extraSmall,
-        color = if (selected) colors.primary else colors.tertiaryContainer,
-        contentColor = if (selected) colors.onPrimary else colors.onTertiaryContainer,
+        color = color,
+        contentColor = contentColor,
     ) {
         Text(
-            stringResource(if (selected) Res.string.selection_course_badge else Res.string.audit_course_badge),
+            label,
             Modifier.padding(start = 1.5.dp, end = 4.dp, top = 1.dp, bottom = 0.5.dp),
             style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = 7.sp, lineHeight = 8.sp, letterSpacing = 0.sp,

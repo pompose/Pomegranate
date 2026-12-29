@@ -128,10 +128,10 @@ internal fun TodayCard(
                 LaunchedEffect(day, focus) { scroll.scrollToItem(if (focus < 0) day.lessons.lastIndex else focus) }
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = scroll) {
                     itemsIndexed(day.lessons) { index, lesson ->
-                        val style = colors.row(index, if (conflict) -1 else focus, lesson.end <= time)
+                        val style = colors.row(index, if (conflict) -1 else focus, lesson.end <= time, lesson.exam)
                         val tint = Color(style.primary)
                         val detail = Color(style.detail)
-                        val background = if (style.active) Color(colors.highlight) else Color.Transparent
+                        val background = Color(style.background)
                         Row(Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(12.dp))
                             .background(background).clickable(onClick = open).padding(horizontal = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -149,9 +149,10 @@ internal fun TodayCard(
                                     Text(lesson.room, fontSize = 13.sp, color = detail, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                                 }
                             }
-                            if (style.active) Text(if (time < lesson.start) data.next else data.live,
-                                Modifier.background(Color(colors.surface), RoundedCornerShape(16.dp))
-                                    .padding(horizontal = 9.dp, vertical = 2.dp), fontSize = 12.sp, color = tint, fontWeight = FontWeight.Medium)
+                            if (style.active) Text(data.status(lesson, time),
+                                Modifier.background(Color(if (lesson.exam) colors.examStripe else colors.surface), RoundedCornerShape(16.dp))
+                                    .padding(horizontal = 9.dp, vertical = 2.dp), fontSize = 12.sp,
+                                color = if (lesson.exam) Color(colors.onExamStripe) else tint, fontWeight = FontWeight.Medium)
                             if (style.finished) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = tint)
                         }
                     }
@@ -160,7 +161,7 @@ internal fun TodayCard(
             if (day != null) {
                 HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Color(colors.divider))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("${day.label} · ${day.week}", fontSize = 12.sp, color = sub, maxLines = 1)
+                    Text(if (day.week.isEmpty()) day.label else "${day.label} · ${day.week}", fontSize = 12.sp, color = sub, maxLines = 1)
                     if (day.lessons.isNotEmpty()) {
                         val summary = if (day.conflict(time)) data.conflict else day.notice ?:
                             stringResource(Res.string.today_count, day.lessons.size, day.lessons.count { it.start > time })
