@@ -8,6 +8,7 @@ import com.chow.pomegranate.repository.AcademicFeature
 import com.chow.pomegranate.repository.AcademicFeatureItem
 import com.chow.pomegranate.repository.AcademicFeatureRepository
 import com.chow.pomegranate.repository.FeatureDataModel
+import com.chow.pomegranate.session.academicAction
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -69,7 +70,7 @@ class AcademicFeatureViewModel(
         if (isLoading) return
         if (!force && (uiState.value as? AcademicFeatureUiState.Success)?.feature == feature) return
 
-        viewModelScope.launch {
+        viewModelScope.launch(academicAction(force)) {
             isLoading = true
             uiState.value = AcademicFeatureUiState.Loading
 
@@ -106,7 +107,7 @@ class AcademicFeatureViewModel(
         // 关键词没变、已有结果且不在请求中，不重复打服务端
         if (state.query == query && !state.isLoadingPage && state.items.isNotEmpty()) return
 
-        viewModelScope.launch {
+        viewModelScope.launch(academicAction(true)) {
             isLoading = true
             uiState.value = state.copy(query = query, isLoadingPage = true)
 

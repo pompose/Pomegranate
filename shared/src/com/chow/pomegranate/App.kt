@@ -41,7 +41,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -206,6 +208,15 @@ import com.chow.pomegranate.ui.screen.library.libraryEntries
 import com.chow.pomegranate.ui.screen.notice.noticeEntry
 import com.chow.pomegranate.ui.screen.otp.OtpDeleteRoute
 import com.chow.pomegranate.ui.screen.otp.OtpEditorRoute
+import com.chow.pomegranate.ui.screen.main.modules.CampusVpnRoute
+import com.chow.pomegranate.ui.screen.main.modules.CampusVpnRecordsHelpRoute
+import com.chow.pomegranate.ui.screen.main.modules.CampusVpnRecordsRoute
+import com.chow.pomegranate.ui.screen.main.modules.CampusRecoveryHost
+import com.chow.pomegranate.ui.screen.main.modules.VpnFeedbackEffect
+import com.chow.pomegranate.vpn.VpnState
+import com.chow.pomegranate.ui.screen.main.modules.CampusVpnAccountRoute
+import com.chow.pomegranate.ui.screen.main.modules.campusVpnEntry
+import com.chow.pomegranate.vpn.DemoVpnSession
 import com.chow.pomegranate.ui.screen.otp.OtpRoute
 import com.chow.pomegranate.ui.screen.otp.OtpScanRoute
 import com.chow.pomegranate.ui.screen.otp.otpEntry
@@ -287,6 +298,10 @@ private fun createSavedStateConfiguration() = SavedStateConfiguration {
             subclass(SecondClassLoginRoute::class)
             subclass(WebVpnOtpPickerRoute::class)
             subclass(OtpRoute::class)
+            subclass(CampusVpnRoute::class)
+            subclass(CampusVpnRecordsRoute::class)
+            subclass(CampusVpnRecordsHelpRoute::class)
+            subclass(CampusVpnAccountRoute::class)
             subclass(ContactRoute::class)
             subclass(NoticeRoute::class)
             subclass(LibraryRoute::class)
@@ -441,6 +456,10 @@ fun App(
             // 切换数据作用域时保留 NavDisplay，避免重复注册页面的保存状态。
             val modeViewModels =
                 rememberViewModelStoreProvider(key = "pomegranate-mode:$demoEnabled")
+            val demoVpn = if (demoEnabled == true) {
+                val owner = rememberViewModelStoreOwner("demo-vpn", modeViewModels, savedStateRegistryOwner = null)
+                viewModel(viewModelStoreOwner = owner) { DemoVpnSession() }
+            } else null
             val viewModelEntryDecorator =
                 rememberViewModelStoreNavEntryDecorator<NavKey>(modeViewModels)
             // 弹窗场景必须排在非覆盖场景之前
@@ -571,9 +590,10 @@ fun App(
                             // 设置页
                             settingsEntry(updateInstaller)
                             // 登录页
-                            loginEntry()
+                            loginEntry(demoVpn)
                             // OTP 页
                             otpEntry()
+                            campusVpnEntry(modeViewModels, demoVpn)
                             // 校园通讯录页
                             contactEntry()
                             // 教学通知页
@@ -667,7 +687,11 @@ fun App(
                     if (!imagePreviewActive && backStack.lastOrNull() !is AppUpdateRoute) {
                         // 主页导航占用的高度已包含系统导航栏，与提示自身的安全区取较大值。
                         val snackbarAlignment = Modifier.align(Alignment.BottomCenter)
-                        AppSnackbarHost(
+                        if (!isPreview && demoEnabled == false) {
+                            CampusRecoveryHost(sessionManager, snackbarHostState)
+                        }
+                        if (!isPreview) VpnFeedbackEffect(demoVpn?.connection ?: VpnState, snackbarHostState)
+                        if (backStack.lastOrNull() !is CampusVpnAccountRoute) AppSnackbarHost(
                             hostState = snackbarHostState,
                             modifier = if (backStack.lastOrNull() == MainRoute) {
                                 snackbarAlignment.windowInsetsPadding(mainNavigationInsets)

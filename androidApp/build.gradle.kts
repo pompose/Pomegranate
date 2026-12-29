@@ -25,6 +25,8 @@ android {
         manifest.srcFile("src/AndroidManifest.xml")
         kotlin.setSrcDirs(listOf("src"))
         res.setSrcDirs(listOf("res"))
+        jniLibs.srcDir("build/campusvpn")
+        assets.srcDir("build/campusvpn-assets")
     }
     packaging.resources.excludes += setOf("META-INF/AL2.0", "META-INF/LGPL2.1")
     buildTypes.getByName("release") {
@@ -33,6 +35,15 @@ android {
         }
     }
 }
+
+val buildCampusVpn by tasks.registering(Exec::class) {
+    val sources = rootProject.file("build-plugins/campus-vpn")
+    inputs.files(fileTree(sources).matching { include("build.sh", "common.sh", "tunnel.c", "*.h", "array-framing.patch") })
+    outputs.dirs(layout.buildDirectory.dir("campusvpn"), layout.buildDirectory.dir("campusvpn-assets"))
+    environment("ANDROID_HOME", androidComponents.sdkComponents.sdkDirectory.get().asFile.absolutePath)
+    commandLine("bash", sources.resolve("build.sh"))
+}
+tasks.named("preBuild") { dependsOn(buildCampusVpn) }
 
 dependencies {
     implementation(projects.shared)

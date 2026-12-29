@@ -84,11 +84,13 @@ class LoginViewModel(
     val currentUserId = sessionManager.userId
     private var target = LoginTarget.Both
     private var gatewayOnly = false
+    private var waitingForCampus = false
     private var captchaJob: Job? = null
     private var captchaVersion = 0
     private var pendingLogin: PendingWebVpnLogin? = null
 
-    fun connectionChanged(target: LoginTarget = this.target, gatewayOnly: Boolean = false) {
+    fun connectionChanged(target: LoginTarget = this.target, gatewayOnly: Boolean = false, waitingForCampus: Boolean = false) {
+        this.waitingForCampus = waitingForCampus
         this.gatewayOnly = gatewayOnly
         this.target = target
         clearCaptcha()
@@ -111,7 +113,7 @@ class LoginViewModel(
 
     /** 刷新教务验证码，WebVPN 验证期间不发起教务请求。 */
     fun refreshCaptcha() {
-        if (gatewayOnly || !target.academic || isLoadingCaptcha.value || isLoggingIn.value || pendingLogin != null) return
+        if (gatewayOnly || waitingForCampus || !target.academic || isLoadingCaptcha.value || isLoggingIn.value || pendingLogin != null) return
         isLoadingCaptcha.value = true
         val version = ++captchaVersion
         captchaJob = viewModelScope.launch {
@@ -141,6 +143,7 @@ class LoginViewModel(
         captcha: String,
         target: LoginTarget = this.target,
         saveAccount: Boolean = true,
+        connectCampus: (suspend (String, String) -> Boolean)? = null,
         onSuccess: (saveFailed: Boolean) -> Unit,
     ) {
         if (isLoggingIn.value || pendingLogin != null) return
@@ -154,7 +157,7 @@ class LoginViewModel(
                 return
             }
 
-            loginTarget.academic && password.isBlank() && (gatewayOnly || !isDemoMode) && accounts.value.none {
+            (loginTarget.academic || waitingForCampus) && password.isBlank() && !isDemoMode && accounts.value.none {
                 it.userId == account && it.target.academic
             } -> {
                 reportError(LoginError(Res.string.password_required))
@@ -172,6 +175,7 @@ class LoginViewModel(
         )
         runLogin(onSuccess) {
             if (gatewayOnly) return@runLogin beginWebVpn(request, password)
+            if (connectCampus != null && !connectCampus(account, password)) return@runLogin null
             try {
                 signIn(request)
             } catch (_: WebVpnLoginRequiredException) {
@@ -199,6 +203,7 @@ class LoginViewModel(
             reportError(LoginError(Res.string.webvpn_credentials_required))
             return null
         }
+        if (gatewayOnly && isDemoMode) return SignInResult.Complete
         // 切换网关后，原教务会话的验证码已失效。
         return continueAfterWebVpn(request.copy(captcha = ""))
     }

@@ -17,6 +17,7 @@ import com.chow.pomegranate.session.LocalAccount
 import com.chow.pomegranate.session.SessionExpiredException
 import com.chow.pomegranate.session.SessionManager
 import com.chow.pomegranate.session.SessionState
+import com.chow.pomegranate.session.academicAction
 import com.chow.pomegranate.utils.runSuspendCatching
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -136,7 +137,7 @@ internal class AcademicAlertViewModel(
         request?.cancel()
         val previous = uiState.value
         uiState.value = previous.copy(loading = load, error = null, notLoggedIn = false)
-        request = viewModelScope.launch {
+        request = viewModelScope.launch(academicAction(manual)) {
             val result = runSuspendCatching {
                 pages.load(pageIndex, load != AcademicAlertLoad.NextPage, { key, batch -> key < batch.pageCount }) { key ->
                     if (!session.awaitSync(owner, manual = manual)) throw SessionExpiredException()

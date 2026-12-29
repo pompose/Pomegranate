@@ -1,6 +1,7 @@
 package com.chow.pomegranate.session
 
 import com.chow.pomegranate.repository.DemoModeRepository
+import com.chow.pomegranate.network.WebVpnStage
 import com.chow.pomegranate.repository.presetDemoIds
 import com.chow.pomegranate.service.academic.affairs.demo.MockAcademicAffairs
 import kotlinx.coroutines.CoroutineScope
@@ -87,8 +88,12 @@ class DemoSessionManager(
 
     override suspend fun beginWebVpnForLogin(
         userId: String, password: String, saveAccount: Boolean, gatewayOnly: Boolean,
-    ): Boolean =
-        !mode.isEnabled() && real.beginWebVpnForLogin(userId, password, saveAccount, gatewayOnly)
+    ): Boolean {
+        if (!mode.isEnabled()) return real.beginWebVpnForLogin(userId, password, saveAccount, gatewayOnly)
+        if (!gatewayOnly || userId.isBlank()) return false
+        mode.webVpn.update { it.copy(stage = WebVpnStage.Connected, account = userId, revision = it.revision + 1) }
+        return true
+    }
 
     override suspend fun currentAcademicPassword(userId: String): String? =
         if (mode.isEnabled()) null else real.currentAcademicPassword(userId)

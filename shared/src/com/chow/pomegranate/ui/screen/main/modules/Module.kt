@@ -21,6 +21,7 @@ import androidx.compose.material.icons.twotone.RocketLaunch
 import androidx.compose.material.icons.twotone.School
 import androidx.compose.material.icons.twotone.Security
 import androidx.compose.material.icons.twotone.Verified
+import androidx.compose.material.icons.twotone.VpnLock
 import androidx.compose.material.icons.twotone.Warning
 import androidx.compose.material.icons.twotone.Web
 import androidx.compose.material.icons.twotone.WorkspacePremium
@@ -33,6 +34,7 @@ import com.chow.pomegranate.academic_program
 import com.chow.pomegranate.academic_progress
 import com.chow.pomegranate.campus_calendar
 import com.chow.pomegranate.campus_map
+import com.chow.pomegranate.campus_vpn
 import com.chow.pomegranate.career_talks
 import com.chow.pomegranate.cet
 import com.chow.pomegranate.course_selection
@@ -236,5 +238,11 @@ enum class Module(
         label = Res.string.empty_rooms,
         compactLabel = Res.string.module_short_empty_rooms,
         icon = Icons.TwoTone.DoorFront,
+    ),
+
+    CampusVpn(
+        label = Res.string.campus_vpn,
+        icon = Icons.TwoTone.VpnLock,
+        experimental = true,
     ),
 }

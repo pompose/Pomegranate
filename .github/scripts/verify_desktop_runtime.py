@@ -27,6 +27,13 @@ with TemporaryDirectory() as tmp:
         image = installed if windows else installed / 'Contents'
         app = image / ('com.chow.pomegranate.exe' if windows else 'MacOS/com.chow.pomegranate')
 
+    vpn = image / 'app/campus-vpn' / ('openconnect.exe' if windows else 'openconnect')
+    if windows and not (vpn.parent / 'wintun.dll').is_file():
+        raise RuntimeError('Missing Wintun library')
+    version = subprocess.run([vpn, '--version'], check=True, capture_output=True, text=True, timeout=10)
+    info = version.stdout + version.stderr
+    if 'OpenConnect version v9.21' not in info or 'array' not in info:
+        raise RuntimeError('Missing OpenConnect 9.21 with Array support')
     if not (image / 'app/app.aot').is_file():
         raise RuntimeError('Missing prebuilt AOT cache')
     # Require a usable cache here. Normal launches may fall back to ordinary class loading.

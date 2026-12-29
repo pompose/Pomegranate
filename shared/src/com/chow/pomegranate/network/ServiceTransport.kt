@@ -4,7 +4,10 @@ import com.chow.pomegranate.session.CookieStorage
 import com.chow.pomegranate.service.academic.affairs.model.CourseSelectCategory
 import com.chow.pomegranate.service.library.LIBRARY_HOST
 import com.chow.pomegranate.service.library.LIBRARY_SEARCH_PATH
+import com.chow.pomegranate.vpn.AcademicRequest
+import com.chow.pomegranate.vpn.CaptchaPreview
 import io.ktor.client.HttpClient
+import io.ktor.client.call.HttpClientCall
 import io.ktor.client.call.body
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.plugins.api.*
@@ -65,6 +68,14 @@ internal fun HttpClientConfig<*>.installServiceTransport(vpn: WebVpnSession, ser
         connection = { vpn.connection(service) },
         currentIdentity = { vpn.identity(service) },
         onDirectUnavailable = { vpn.fallback(service) },
+        recoverAcademic = { request ->
+            val state = vpn.state.value
+            if (state.policy != ConnectionPolicy.Automatic) false
+            else if (service != NetworkService.Academic && service != NetworkService.SecondClassroom) null
+            else if (vpn.campusRecovery.retry(request)) true
+            else if (request.login || state.reusableAccount != null) null
+            else false // Never start WebVPN authentication from a background refresh.
+        },
         onExpired = vpn::expired,
         afterResponse = vpn::saveCookies,
     )
@@ -76,6 +87,7 @@ internal fun HttpClientConfig<*>.installServiceTransport(
     onDirectUnavailable: suspend () -> ServiceConnection? = { null },
     onExpired: suspend () -> Unit = {},
     afterResponse: suspend () -> Unit = {},
+    recoverAcademic: suspend (AcademicRequest) -> Boolean? = { null },
 ) {
     install(createClientPlugin("PomegranateServiceTransport") {
         on(RouteRequest) { request ->
@@ -105,44 +117,65 @@ internal fun HttpClientConfig<*>.installServiceTransport(
 
             var mode = selection.mode
             var next = attempt()
-            var call = try {
-                proceed(next)
-            } catch (error: Exception) {
-                currentCoroutineContext().ensureActive()
-                val timeout = generateSequence<Throwable>(error) { it.cause }.take(12)
-                    .any { it is HttpRequestTimeoutException }
-                if (error is CancellationException && !timeout) throw error
-                val retryable = error is IOException || timeout
-                val readOnly =
-                    request.method in setOf(HttpMethod.Get, HttpMethod.Head) && !isCourseMutation(
-                        logical
-                    ) ||
-                            request.method == HttpMethod.Post && (
-                                logical.encodedPath in courseSearchPaths ||
-                                    logical.host == "jwxt.gdufe.edu.cn" && logical.encodedPath in programSearchPaths ||
-                                    logical.host == LIBRARY_HOST && logical.encodedPath == LIBRARY_SEARCH_PATH
-                                )
-                val certificateFailure =
-                    generateSequence<Throwable>(error) { it.cause }.take(12).any {
-                        it::class.simpleName.orEmpty()
-                            .let { name -> name.contains("SSL") || name.contains("Certificate") }
+            var attemptedCampus = false
+            suspend fun sendWithFallback(): HttpClientCall {
+                while (true) {
+                    try {
+                        return proceed(next)
+                    } catch (error: Exception) {
+                        currentCoroutineContext().ensureActive()
+                        val timeout = generateSequence<Throwable>(error) { it.cause }.take(12)
+                            .any { it is HttpRequestTimeoutException }
+                        if (error is CancellationException && !timeout) throw error
+                        val retryable = error is IOException || timeout
+                        val readOnly =
+                            request.method in setOf(HttpMethod.Get, HttpMethod.Head) && !isCourseMutation(
+                                logical
+                            ) ||
+                                    request.method == HttpMethod.Post && (
+                                        logical.encodedPath in courseSearchPaths ||
+                                            logical.host == "jwxt.gdufe.edu.cn" && logical.encodedPath in programSearchPaths ||
+                                            logical.host == LIBRARY_HOST && logical.encodedPath == LIBRARY_SEARCH_PATH
+                                        )
+                        val certificateFailure =
+                            generateSequence<Throwable>(error) { it.cause }.take(12).any {
+                                it::class.simpleName.orEmpty()
+                                    .let { name -> name.contains("SSL") || name.contains("Certificate") || name.contains("TLS") } ||
+                                    it.message.orEmpty().contains("certificate", ignoreCase = true)
+                            }
+                        if (mode != ConnectionMode.Direct || !retryable || certificateFailure || !router.isTarget(
+                                logical
+                            )
+                        ) throw error
+                        if (selection.identity != currentIdentity() || currentCoroutineContext()[CaptchaPreview.Key] != null) {
+                            throw error
+                        }
+                        val academic = currentCoroutineContext()[AcademicRequest]
+                        val canRecover = !attemptedCampus && readOnly && academic != null &&
+                            (logical.host == "jwxt.gdufe.edu.cn" || academic.login && logical.host == "2ketang.gdufe.edu.cn")
+                        val recovered = if (canRecover) recoverAcademic(checkNotNull(academic)) else null
+                        if (selection.identity != currentIdentity()) throw error
+                        val fallback = when (recovered) {
+                            true -> {
+                                attemptedCampus = true
+                                selection
+                            }
+                            false -> throw error
+                            null -> onDirectUnavailable() ?: throw error
+                        }
+                        if (!readOnly) throw ConnectionChangedException(error)
+                        mode = fallback.mode
+                        // Rebuild after timeout and let the destination's cookie store supply cookies.
+                        next = attempt().apply {
+                            attributes.put(RequestConnectionMode, mode)
+                            attributes.put(ConnectionIdentity, fallback.identity)
+                            url.takeFrom(router.route(logical, mode))
+                            headers.remove(HttpHeaders.Cookie)
+                        }
                     }
-                if (mode != ConnectionMode.Direct || !retryable || certificateFailure || !router.isTarget(
-                        logical
-                    )
-                ) throw error
-                val fallback = onDirectUnavailable() ?: throw error
-                if (!readOnly) throw ConnectionChangedException(error)
-                mode = fallback.mode
-                // 超时会取消旧 builder 的 executionContext，重试必须使用新的请求上下文。
-                next = attempt().apply {
-                    attributes.put(RequestConnectionMode, mode)
-                    attributes.put(ConnectionIdentity, fallback.identity)
-                    url.takeFrom(router.route(logical, mode))
-                    headers.remove(HttpHeaders.Cookie)
                 }
-                proceed(next)
             }
+            var call = sendWithFallback()
             var hops = 0
             while (true) {
                 val location = call.response.headers[HttpHeaders.Location]

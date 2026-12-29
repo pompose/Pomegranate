@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material3.ButtonDefaults
@@ -45,7 +47,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
@@ -117,11 +118,31 @@ internal fun moduleTileWidth(windowWidth: Dp, fontScale: Float): Dp {
 
 private val CardLabelSize = FitLabelSize(10.sp, 12.sp)
 
-internal val moduleSections = listOf(
+@Serializable
+internal data object CampusVpnRoute : NavKey
+
+@Serializable
+internal data object CampusVpnRecordsRoute : NavKey
+
+@Serializable
+internal data object CampusVpnRecordsHelpRoute : NavKey
+
+@Serializable
+internal data class CampusVpnAccountRoute(
+    val address: String,
+    val user: String? = null,
+    val forConnection: Boolean = false,
+) : NavKey
+
+internal expect val campusVpnAvailable: Boolean
+
+internal val moduleSections = moduleSectionsFor(campusVpnAvailable)
+
+internal fun moduleSectionsFor(withVpn: Boolean) = listOf(
     listOf(
         Module.CareerTalks, Module.Teachers, Module.CampusMap, Module.EmergencyContact,
         Module.UsefulWebsites, Module.OTP, Module.Library, Module.CampusCard,
-    ),
+    ) + if (withVpn) listOf(Module.CampusVpn) else emptyList(),
     listOf(
         Module.AcademicProgram, Module.AcademicPlan, Module.Exemption, Module.GraduationAudit,
         Module.AcademicAlert, Module.AcademicProgress, Module.Extracurricular,
@@ -302,10 +323,7 @@ private fun ModuleItem(
             containerColor = if (cards) colors.surfaceContainerLow else Color.Transparent,
             contentColor = colors.onSurface,
         ),
-        contentPadding = PaddingValues(
-            horizontal = 4.dp,
-            vertical = if (cards) 8.dp else 0.dp,
-        ),
+        contentPadding = PaddingValues(0.dp),
         interactionSource = interactions,
     ) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -319,7 +337,10 @@ private fun ModuleItem(
             }
             if (horizontal) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    Modifier.fillMaxWidth().padding(
+                        start = 12.dp, end = if (module.experimental) 26.dp else 12.dp,
+                        top = if (cards) 8.dp else 0.dp, bottom = if (cards) 8.dp else 0.dp,
+                    ),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -328,6 +349,7 @@ private fun ModuleItem(
                 }
             } else {
                 Column(
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -342,41 +364,24 @@ private fun ModuleItem(
                     )
                 }
             }
-            if (module.experimental) {
-                Box(Modifier.align(Alignment.TopEnd)) {
-                    ExperimentalModuleBadge(MaterialTheme.shapes.small, compact = !horizontal)
-                }
-            }
+            if (module.experimental) ExperimentalModuleBadge()
         }
     }
 }
 
 @Composable
-private fun ExperimentalModuleBadge(
-    shape: Shape,
-    compact: Boolean,
-) {
-    val label = stringResource(Res.string.experimental_badge)
+internal fun BoxScope.ExperimentalModuleBadge() {
     Surface(
-        shape = shape,
+        modifier = Modifier.align(Alignment.TopEnd),
+        shape = RoundedCornerShape(topEnd = 12.dp, bottomStart = 8.dp),
         color = MaterialTheme.colorScheme.tertiaryContainer,
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
     ) {
-        if (compact) {
-            Icon(
-                imageVector = Icons.Rounded.Science,
-                contentDescription = label,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp).size(12.dp),
-            )
-        } else {
-            Text(
-                text = label,
-                modifier = Modifier.padding(start = 4.dp, end = 8.dp, top = 1.dp, bottom = 1.dp),
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-            )
-        }
+        Icon(
+            imageVector = Icons.Rounded.Science,
+            contentDescription = stringResource(Res.string.experimental_badge),
+            modifier = Modifier.padding(start = 4.dp, end = 6.dp, top = 4.dp, bottom = 3.dp).size(12.dp),
+        )
     }
 }
 
@@ -384,6 +389,7 @@ private fun ExperimentalModuleBadge(
  * 返回模块对应的路由。
  */
 private fun Module.route(): NavKey = when (this) {
+    Module.CampusVpn -> CampusVpnRoute
     Module.OTP -> OtpRoute
     Module.EmergencyContact -> ContactRoute
     Module.AcademicNotice -> NoticeRoute

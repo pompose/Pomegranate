@@ -36,6 +36,19 @@ fun PomSettingRow(
 internal fun PomSettingValueRow(
     title: String, icon: ImageVector, variant: Int, value: String, onClick: () -> Unit,
 ) {
+    PomSettingValueRow(title, icon, variant, trailing = {
+        Text(
+            value, style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+    }, onClick = onClick)
+}
+
+@Composable
+internal fun PomSettingValueRow(
+    title: String, icon: ImageVector, variant: Int, trailing: @Composable () -> Unit, onClick: () -> Unit,
+) {
     SettingRowSurface(icon, variant, Modifier, onClick) {
         FlowRow(
             modifier = Modifier.weight(1f),
@@ -44,11 +57,7 @@ internal fun PomSettingValueRow(
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, Modifier.padding(end = 12.dp), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                value, style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
+            trailing()
         }
     }
 }

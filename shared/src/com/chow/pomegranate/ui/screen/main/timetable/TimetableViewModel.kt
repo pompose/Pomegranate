@@ -23,6 +23,7 @@ import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.session.LocalAccount
 import com.chow.pomegranate.session.SessionManager
 import com.chow.pomegranate.session.SessionState
+import com.chow.pomegranate.session.academicAction
 import com.chow.pomegranate.session.isLoggedInWithWait
 import com.chow.pomegranate.ui.component.CourseBadge
 import com.chow.pomegranate.utils.runSuspendCatching
@@ -43,6 +44,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
@@ -239,7 +241,9 @@ class TimetableViewModel(
                                 .collectLatest { refresh ->
                                     isRefreshing.value = refresh
                                     try {
-                                        load(account, selected.semester, refresh, official)
+                                        withContext(academicAction(refresh)) {
+                                            load(account, selected.semester, refresh, official)
+                                        }
                                     } finally {
                                         isUpdating.value = false
                                         isRefreshing.value = false
@@ -257,8 +261,9 @@ class TimetableViewModel(
             enabled && state == SessionState.Active && id == account.userId
         }.distinctUntilChanged().collectLatest { ready ->
             if (ready) refreshRequests.onStart { emit(false) }.collectLatest { manual ->
-                runSuspendCatching { personalExams.refresh(account, term, manual) }
-                    .onFailure { if (manual) mutableRefreshFailures.tryEmit(Unit) }
+                runSuspendCatching {
+                    withContext(academicAction(manual)) { personalExams.refresh(account, term, manual) }
+                }.onFailure { if (manual) mutableRefreshFailures.tryEmit(Unit) }
             }
         }
     }

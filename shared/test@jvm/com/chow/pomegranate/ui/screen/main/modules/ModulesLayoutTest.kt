@@ -19,7 +19,9 @@ import kotlin.test.assertEquals
 class ModulesLayoutTest {
     @Test
     fun sectionsContainEachModuleExactlyOnce() {
-        assertEquals(Module.entries, moduleSections.flatten().sortedBy { it.ordinal })
+        assertEquals(Module.entries - Module.CampusVpn, moduleSectionsFor(false).flatten().sortedBy { it.ordinal })
+        assertEquals(Module.entries, moduleSectionsFor(true).flatten().sortedBy { it.ordinal })
+        assertEquals(Module.CampusVpn, moduleSectionsFor(true).first().last())
     }
 
     @Test
@@ -136,17 +138,18 @@ class ModulesLayoutTest {
                 }
                 if (width == 380) {
                     tap(55, 80)
-                    tap(55, 280)
-                    tap(55, 480)
-                    tap(145, 550)
+                    tap(55, 235) // Campus VPN starts a third row on compact screens.
+                    tap(55, 356)
+                    tap(55, 556)
+                    tap(145, 626)
                     assertEquals(
-                        listOf(Module.CareerTalks, Module.AcademicProgram, Module.CampusCalendar, Module.Transcript),
+                        listOf(Module.CareerTalks, Module.CampusVpn, Module.AcademicProgram, Module.CampusCalendar, Module.Transcript),
                         opened,
                     )
                 } else {
-                    tap(135, 80)
-                    tap(135, 204)
-                    tap(135, 330)
+                    tap(95, 80)
+                    tap(95, 204)
+                    tap(95, 330)
                     assertEquals(listOf(Module.CareerTalks, Module.AcademicProgram, Module.CampusCalendar), opened)
                 }
             }

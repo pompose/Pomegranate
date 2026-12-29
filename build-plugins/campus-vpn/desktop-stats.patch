@@ -1,0 +1,30 @@
+--- a/mainloop.c
++++ b/mainloop.c
+@@ -173,6 +173,7 @@
+ 	int vhost_r = 0;
+ #endif
+ 
++	time_t last_sample = 0;
+ 	vpninfo->reconnect_timeout = reconnect_timeout;
+ 	vpninfo->reconnect_interval = reconnect_interval;
+ 
+@@ -199,6 +200,19 @@
+ 		else
+ 			timeout = 1000;
+ 
++		/* Report cumulative tunnel counters only. Sample on the worker,
++		 * including idle seconds, without a signal or a second reader. */
++		if (tun_is_up(vpninfo)) {
++			time_t sample = time(NULL);
++			if (sample != last_sample) {
++				last_sample = sample;
++				fprintf(stderr, "POM_ARRAY_BYTES %llu %llu\n",
++					(unsigned long long)vpninfo->stats.tx_bytes,
++					(unsigned long long)vpninfo->stats.rx_bytes);
++			}
++			if (timeout > 1000)
++				timeout = 1000;
++		}
+ 		if (!tun_is_up(vpninfo)) {
+ 			if (vpninfo->delay_tunnel_reason) {
+ 				vpn_progress(vpninfo, PRG_TRACE, _("Delaying tunnel with reason: %s\n"),

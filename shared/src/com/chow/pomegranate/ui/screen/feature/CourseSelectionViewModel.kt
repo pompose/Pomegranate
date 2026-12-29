@@ -21,6 +21,7 @@ import com.chow.pomegranate.service.foundation.Campus
 import com.chow.pomegranate.session.LocalAccount
 import com.chow.pomegranate.session.SessionManager
 import com.chow.pomegranate.session.SessionState
+import com.chow.pomegranate.session.academicAction
 import com.chow.pomegranate.session.isLoggedInWithWait
 import com.chow.pomegranate.session_expired
 import com.chow.pomegranate.utils.runSuspendCatching
@@ -310,7 +311,7 @@ class CourseSelectionViewModel(
         cancelQueries()
         pages.reset()
         categories.clear()
-        entryRequest = viewModelScope.launch {
+        entryRequest = viewModelScope.launch(academicAction(manual)) {
             uiState.value = previous?.copy(isSearching = false, loadingLogs = false)
                 ?: waiting ?: CourseSelectionUiState.Loading
             try {
@@ -473,7 +474,7 @@ class CourseSelectionViewModel(
             }
         }
         uiState.value = current
-        searchRequest = viewModelScope.launch {
+        searchRequest = viewModelScope.launch(academicAction(query != null || filters != null)) {
             try {
                 // 缓存命中立即显示，只对输入引起的网络请求防抖。
                 if (debounce && current.query.isNotBlank() && current.category.supportsCourseFilters) delay(400)

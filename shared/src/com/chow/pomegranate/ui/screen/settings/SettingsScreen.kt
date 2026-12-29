@@ -21,7 +21,6 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
@@ -29,6 +28,14 @@ import androidx.compose.material.icons.rounded.Domain
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.VpnKey
+import com.chow.pomegranate.repository.DemoModeRepository
+import com.chow.pomegranate.ui.screen.main.modules.campusVpnAvailable
+import com.chow.pomegranate.ui.screen.main.modules.supportsAutomaticVpn
+import com.chow.pomegranate.vpn.VpnPreference
+import com.chow.pomegranate.vpn_ask
+import com.chow.pomegranate.vpn_manual
+import com.chow.pomegranate.vpn_connection_policy
 import androidx.compose.material.icons.twotone.SpaceDashboard
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -106,9 +113,11 @@ import com.chow.pomegranate.settings_preferences
 import com.chow.pomegranate.settings_project
 import com.chow.pomegranate.ui.component.AnimatedLazyColumn
 import com.chow.pomegranate.ui.component.BackIconButton
+import com.chow.pomegranate.ui.component.DropdownArrow
 import com.chow.pomegranate.ui.component.ExpressiveIconBadge
 import com.chow.pomegranate.ui.component.LocalSnackbarHostState
 import com.chow.pomegranate.ui.component.PomSettingRow
+import com.chow.pomegranate.ui.component.PomSettingValueRow
 import com.chow.pomegranate.ui.component.PomTopAppBar
 import com.chow.pomegranate.ui.component.rememberCurrentDate
 import com.chow.pomegranate.ui.navigation.AlertDialogSceneStrategy
@@ -241,8 +250,9 @@ private fun SettingsContent(
     val demoMode = viewModel?.demoMode?.collectAsState()?.value == true
     val demoModeLabel = stringResource(Res.string.demo_mode)
     val demoModeError = viewModel?.demoModeError?.collectAsState()?.value
-    val connection = if (viewModel != null) koinInject<WebVpnSession>() else null
-    val connectionState = connection?.state?.collectAsState()?.value
+    val connection = if (viewModel != null && !demoMode) koinInject<WebVpnSession>() else null
+    val gateway = if (demoMode) koinInject<DemoModeRepository>().webVpn else connection?.state
+    val connectionState = gateway?.collectAsState()?.value
     LaunchedEffect(connection) { connection?.initialize() }
 
     Scaffold(
@@ -266,7 +276,7 @@ private fun SettingsContent(
                 ThemeModeSetting(
                     themeMode = themeMode,
                     onThemeModeChange = { viewModel?.setThemeMode(it) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 )
             }
 
@@ -299,15 +309,31 @@ private fun SettingsContent(
 
             item(key = "connection") {
                 SectionHeading(Res.string.settings_advanced, Modifier.padding(top = 12.dp))
-                PomSettingRow(
+                PomSettingValueRow(
                     stringResource(Res.string.connection_method), Icons.Rounded.Language, 3,
-                    trailing = {
-                        Text(connectionState?.policy?.let { connectionPolicyLabel(it) }
-                            ?: stringResource(Res.string.auto),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary)
-                    },
+                    value = connectionState?.policy?.let { connectionPolicyLabel(it) } ?: stringResource(Res.string.auto),
                     onClick = { backStack.add(ConnectionSettingsRoute) })
+            }
+
+            if (campusVpnAvailable && viewModel != null) item(key = "vpnPreference") {
+                val mode by remember(viewModel, demoMode) { viewModel.vpnPreference(demoMode) }
+                    .collectAsState(VpnPreference.default)
+                val choices = VpnPreference.entries.filter { supportsAutomaticVpn || it != VpnPreference.Automatic }
+                DropdownSetting(
+                    title = Res.string.vpn_connection_policy,
+                    icon = Icons.Rounded.VpnKey,
+                    variant = 1,
+                    selected = mode.takeIf { it in choices } ?: VpnPreference.Ask,
+                    choices = choices,
+                    label = {
+                        when (it) {
+                            VpnPreference.Ask -> Res.string.vpn_ask
+                            VpnPreference.Automatic -> Res.string.auto
+                            VpnPreference.Manual -> Res.string.vpn_manual
+                        }
+                    },
+                    onSelect = { viewModel.setVpnPreference(demoMode, it) },
+                )
             }
 
             item(key = "demo") {
@@ -430,7 +456,7 @@ private fun <T> DropdownSetting(
     onSelect: (T) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    PomSettingRow(
+    PomSettingValueRow(
         title = stringResource(title),
         icon = icon,
         variant = variant,
@@ -442,9 +468,11 @@ private fun <T> DropdownSetting(
                 ) {
                     Text(
                         stringResource(label(selected)),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
                     )
-                    Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
+                    DropdownArrow(expanded, tint = MaterialTheme.colorScheme.primary)
                 }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     choices.forEach { choice ->

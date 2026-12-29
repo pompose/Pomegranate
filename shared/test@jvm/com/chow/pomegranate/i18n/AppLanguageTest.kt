@@ -2,6 +2,11 @@ package com.chow.pomegranate.i18n
 
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.app_language
+import com.chow.pomegranate.automatic_connection_description
+import com.chow.pomegranate.campus_vpn
+import com.chow.pomegranate.connection_direct
+import com.chow.pomegranate.connection_proxy
+import com.chow.pomegranate.vpn_manual
 import com.chow.pomegranate.academic_alert_refresh_failed
 import com.chow.pomegranate.audit_course_badge
 import com.chow.pomegranate.course_preference_hint
@@ -30,6 +35,21 @@ class AppLanguageTest {
             AppLanguage.SimplifiedChinese.text(Res.string.academic_alert_refresh_failed),
             AppLanguage.TraditionalChinese.text(Res.string.academic_alert_refresh_failed),
         )
+    }
+
+    @Test
+    fun automaticRouteMatchesItsSpokenDescriptionAndManualOptionIsLocalized() = runTest {
+        val labels = mapOf(
+            AppLanguage.SimplifiedChinese to "仅手动",
+            AppLanguage.TraditionalChinese to "僅手動",
+            AppLanguage.English to "Manual",
+        )
+        for ((language, manual) in labels) {
+            val route = listOf(Res.string.connection_direct, Res.string.campus_vpn, Res.string.connection_proxy)
+                .map { language.text(it) }.joinToString(" → ")
+            assertEquals(route, language.text(Res.string.automatic_connection_description))
+            assertEquals(manual, language.text(Res.string.vpn_manual))
+        }
     }
 
     @Test

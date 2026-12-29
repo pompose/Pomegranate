@@ -12,6 +12,7 @@ import com.chow.pomegranate.session.LocalAccount
 import com.chow.pomegranate.session.SessionExpiredException
 import com.chow.pomegranate.session.SessionManager
 import com.chow.pomegranate.session.SessionState
+import com.chow.pomegranate.session.academicAction
 import com.chow.pomegranate.utils.runSuspendCatching
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -177,7 +178,7 @@ internal class AcademicProgramSearchViewModel(
     ) {
         val owner = account ?: return
         request?.cancel()
-        request = viewModelScope.launch {
+        request = viewModelScope.launch(academicAction(manual)) {
             runSuspendCatching {
                 if (!session.awaitSync(owner, manual = manual)) throw SessionExpiredException()
                 val data = fetch()

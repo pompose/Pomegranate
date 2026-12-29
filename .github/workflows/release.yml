@@ -88,6 +88,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y g++-mingw-w64-x86-64-posix
           python3 build-plugins/ocr/build.py windows
+      - name: Cross-compile Windows campus VPN
+        run: bash build-plugins/campus-vpn/build-desktop.sh Windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-vpn
+          path: build/campusvpn/client-Windows/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: windows-ocr
@@ -122,12 +129,17 @@ jobs:
         run: python .github/scripts/release_version.py --apply
       - name: Install Linux packaging tools
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y fakeroot binutils libtesseract5
+        run: sudo apt-get update && sudo apt-get install -y fakeroot binutils libtesseract5 libxml2-dev libssl-dev zlib1g-dev pkg-config
       - uses: actions/download-artifact@v4
         if: runner.os == 'Windows'
         with:
           name: windows-ocr
           path: build/ocr
+      - uses: actions/download-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: windows-vpn
+          path: build/campusvpn/client-Windows
       - name: Configure WiX
         if: runner.os == 'Windows'
         run: |

@@ -1,6 +1,8 @@
 package com.chow.pomegranate.session
 
 import com.chow.pomegranate.network.*
+import com.chow.pomegranate.vpn.AcademicRequest
+import kotlinx.coroutines.withContext
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.plugins.HttpTimeout
@@ -117,7 +119,8 @@ internal fun HttpClientConfig<*>.installSessionCheck(sessionManager: Lazy<Sessio
             if (!session.isLoggedInWithWait()) throw SessionExpiredException()
             val owner = session.userId.value ?: throw SessionExpiredException()
             val revision = session.academicRevision
-            var call = proceed(request)
+            val academic = AcademicRequest(owner) { session.currentAcademicPassword(owner) }
+            var call = withContext(academic) { proceed(request) }
 
             if (session.userId.value != owner) throw SessionExpiredException()
             if (!call.response.requiresSignIn()) return@on call
@@ -135,7 +138,7 @@ internal fun HttpClientConfig<*>.installSessionCheck(sessionManager: Lazy<Sessio
             ) throw SessionExpiredException()
 
             val refreshedRevision = session.academicRevision
-            call = proceed(request)
+            call = withContext(academic) { proceed(request) }
             if (session.userId.value != owner) throw SessionExpiredException()
             if (call.response.requiresSignIn()) {
                 session.rejectAcademicSession(owner, refreshedRevision)

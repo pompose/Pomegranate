@@ -1,5 +1,6 @@
 package com.chow.pomegranate.ui.screen.feature
 
+import com.chow.pomegranate.session.academicAction
 import com.chow.pomegranate.ui.component.StudyDetailRoute
 import com.chow.pomegranate.ui.component.StudySection
 import androidx.lifecycle.ViewModel
@@ -32,7 +33,7 @@ class StudyDetailViewModel(private val repository: StudyCatalogRepository) : Vie
             return
         }
         state.value = StudyDetailState(route)
-        request = viewModelScope.launch {
+        request = viewModelScope.launch(academicAction(force)) {
             try {
                 val sections = when {
                     route.teacherId != null -> repository.teacher(route.teacherId)

@@ -6,11 +6,15 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import androidx.paging.asItemSnapshotListFlow
+import com.chow.pomegranate.session.AcademicAction
+import com.chow.pomegranate.session.academicAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 以学校接口的一整页为 Paging 的一个元素，保留总页数、学期、日期范围等元数据。
@@ -44,6 +48,8 @@ internal class NumberedPager<T : Any>(private val scope: CoroutineScope) {
             reset()
             val output = Channel<Result<Page<T>>>(Channel.BUFFERED)
             results = output
+            // Paging uses a separate scope. Only the requested page inherits the user action.
+            val interactive = currentCoroutineContext()[AcademicAction.Key] != null
             val next = Pager(
                 config = PagingConfig(pageSize = 1, initialLoadSize = 1, prefetchDistance = 1,
                     enablePlaceholders = false, maxSize = 3),
@@ -55,7 +61,7 @@ internal class NumberedPager<T : Any>(private val scope: CoroutineScope) {
                     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, Page<T>> {
                         val key = params.key ?: index
                         return try {
-                            val value = fetch(key)
+                            val value = withContext(academicAction(interactive && key == index)) { fetch(key) }
                             LoadResult.Page(
                                 data = listOf(Page(key, value)), prevKey = null,
                                 nextKey = (key + 1).takeIf { hasNext(key, value) },

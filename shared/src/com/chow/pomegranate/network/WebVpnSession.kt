@@ -65,7 +65,7 @@ data class WebVpnState(
     val verificationCodeSent: Boolean get() = codeDelivery is CasCodeDelivery.Accepted
 
     fun usesProxy(service: NetworkService): Boolean = when (policy) {
-        ConnectionPolicy.Direct -> false
+        ConnectionPolicy.Direct, ConnectionPolicy.CampusVpn -> false
         ConnectionPolicy.Proxy -> true
         ConnectionPolicy.Automatic -> service in automaticProxyServices
     }
@@ -81,7 +81,7 @@ internal fun WebVpnState.needsSignInFor(userId: String, service: NetworkService)
 
 internal val WebVpnState.reusableAccount: String?
     get() = account.takeIf {
-        it.isNotBlank() && policy != ConnectionPolicy.Direct &&
+        it.isNotBlank() && policy != ConnectionPolicy.Direct && policy != ConnectionPolicy.CampusVpn &&
             (stage == WebVpnStage.Connected || stage == WebVpnStage.Restoring)
     }
 
@@ -91,6 +91,7 @@ class WebVpnSession(
     val router: WebVpnUrlRouter = WebVpnUrlRouter(),
     engine: HttpClientEngine? = null
 ) {
+    internal val campusRecovery = com.chow.pomegranate.vpn.CampusRecovery()
     val cookies = CookieStorage()
     val state: StateFlow<WebVpnState>
         field = MutableStateFlow(WebVpnState())

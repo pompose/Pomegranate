@@ -17,6 +17,7 @@ import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.session.LocalAccount
 import com.chow.pomegranate.session.SessionManager
 import com.chow.pomegranate.session.SessionState
+import com.chow.pomegranate.session.academicAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -137,7 +138,7 @@ internal class EmptyRoomsViewModel(
     private fun load(owner: LocalAccount?, refresh: Boolean) {
         request?.cancel()
         if (!refresh) mutableState.value = EmptyRoomsState()
-        request = viewModelScope.launch {
+        request = viewModelScope.launch(academicAction(refresh)) {
             try {
                 mutableState.value = state.value.copy(loading = true, failed = false)
                 if (!refresh) {

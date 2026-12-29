@@ -7,6 +7,7 @@ import UserNotifications
 @main
 struct iOSApp: App {
     init() {
+        AppleCampusVpn.shared.install(delegate: CampusVPN())
         let host = ElectricityHost()
         AppleMeterRefresh.shared.install(delegate: host)
         BGTaskScheduler.shared.register(forTaskWithIdentifier: ElectricityHost.identifier, using: .main) { task in

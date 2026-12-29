@@ -9,6 +9,7 @@ import com.chow.pomegranate.session.LocalAccount
 import com.chow.pomegranate.session.SessionExpiredException
 import com.chow.pomegranate.session.SessionManager
 import com.chow.pomegranate.session.SessionState
+import com.chow.pomegranate.session.academicAction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -143,7 +144,7 @@ class StudyCatalogViewModel(
             }
             else StudyCatalogState(semester = semester, query = query, tab = tab)
         )
-        request = viewModelScope.launch {
+        request = viewModelScope.launch(academicAction(refresh || (sameOwner && query != current.query))) {
             try {
                 val owner = session.localAccount.first()
                 if (owner == null && account == null && feature == AcademicFeature.CourseTimetable) {

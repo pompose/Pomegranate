@@ -38,7 +38,6 @@ import com.chow.pomegranate.captcha_autofill_hint
 import com.chow.pomegranate.captcha_display_failed
 import com.chow.pomegranate.captcha_load_failed
 import com.chow.pomegranate.captcha_refresh_hint
-import com.chow.pomegranate.choose_saved_account
 import com.chow.pomegranate.enter_student_id
 import com.chow.pomegranate.extracurricular_password
 import com.chow.pomegranate.forget_password
@@ -48,11 +47,16 @@ import com.chow.pomegranate.logging_in
 import com.chow.pomegranate.login
 import com.chow.pomegranate.login_account_not_saved
 import com.chow.pomegranate.network.NetworkService
+import com.chow.pomegranate.network.ConnectionPolicy
+import com.chow.pomegranate.ui.screen.main.modules.rememberGuardedAccess
+import com.chow.pomegranate.session.SecureStore
+import com.chow.pomegranate.vpn.*
 import com.chow.pomegranate.network.WebVpnStage
 import com.chow.pomegranate.network.needsSignInFor
 import com.chow.pomegranate.optional_student_id_password
 import com.chow.pomegranate.password_reset_open_failed
 import com.chow.pomegranate.repository.AccountNicknameRepository
+import com.chow.pomegranate.repository.DemoModeRepository
 import com.chow.pomegranate.repository.accountNicknameKey
 import com.chow.pomegranate.retry
 import com.chow.pomegranate.save_account
@@ -88,11 +92,11 @@ data object WebVpnLoginRoute : NavKey
 @Serializable
 data class LoginErrorRoute(val message: String, val detail: String) : NavKey
 
-fun EntryProviderScope<NavKey>.loginEntry() {
-    entry<LoginRoute> { LoginScreen() }
+internal fun EntryProviderScope<NavKey>.loginEntry(demoVpn: DemoVpnSession?) {
+    entry<LoginRoute> { LoginScreen(demoVpn = demoVpn) }
     entry<WebVpnLoginRoute> { LoginScreen(gatewayOnly = true) }
-    entry<SecondClassLoginRoute> { LoginScreen(initialTarget = LoginTarget.SecondClassroom) }
-    entry<ConnectionSettingsRoute>(metadata = BottomSheetSceneStrategy.bottomSheet()) { ConnectionSettingsSheet() }
+    entry<SecondClassLoginRoute> { LoginScreen(initialTarget = LoginTarget.SecondClassroom, demoVpn = demoVpn) }
+    entry<ConnectionSettingsRoute>(metadata = BottomSheetSceneStrategy.bottomSheet(maxWidth = 560.dp)) { ConnectionSettingsSheet() }
     entry<WebVpnOtpPickerRoute>(metadata = BottomSheetSceneStrategy.bottomSheet()) { WebVpnOtpPickerSheet(it) }
     entry<LoginErrorRoute>(metadata = BottomSheetSceneStrategy.bottomSheet()) { route ->
         Column(
@@ -111,6 +115,7 @@ private fun LoginScreen(
     viewModel: LoginViewModel = koinViewModel(),
     initialTarget: LoginTarget = LoginTarget.Both,
     gatewayOnly: Boolean = false,
+    demoVpn: DemoVpnSession? = null,
 ) {
     val language = LocalAppLanguage.current
     val backStack = LocalBackStack.current
@@ -159,7 +164,6 @@ private fun LoginScreen(
     var passwordVisible by remember { mutableStateOf(false) }
     var secondVisible by remember { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(false) }
-    var accountMenu by remember { mutableStateOf(false) }
     val accounts by viewModel.accounts.collectAsState()
     val nicknames by koinInject<AccountNicknameRepository>().names.collectAsState(initial = emptyMap())
     val demoLogin = !gatewayOnly && viewModel.isDemoMode
@@ -169,11 +173,19 @@ private fun LoginScreen(
     val formLocked = loggingIn || verifyingWebVpn
     val loadingCaptcha by viewModel.isLoadingCaptcha.collectAsState()
     val bytes by viewModel.captcha.collectAsState()
-    val connectionState by viewModel.connectionState.collectAsState()
+    val gateway = if (viewModel.isDemoMode) koinInject<DemoModeRepository>().webVpn
+        else viewModel.connectionState
+    val connectionState by gateway.collectAsState()
     val service = if (target.academic) NetworkService.Academic else NetworkService.SecondClassroom
     val needsWebVpn = gatewayOnly || connectionState.needsSignInFor(username.text.toString().trim(), service)
-    LaunchedEffect(target, connectionState.policy, connectionState.stage == WebVpnStage.Connected) {
-        viewModel.connectionChanged(target, gatewayOnly)
+    val campus = !gatewayOnly && connectionState.policy == ConnectionPolicy.CampusVpn
+    val tunnel = demoVpn?.connection ?: VpnState
+    val tunnelStatus by tunnel.status.collectAsState()
+    val needsCampus = campus && (tunnelStatus != VpnStatus.Online || tunnel.activeSite?.address != VpnSite().address)
+    val access = if (campus && !demoLogin) rememberGuardedAccess {} else null
+    val store = if (campus && !demoLogin) koinInject<SecureStore>() else null
+    LaunchedEffect(target, connectionState.policy, connectionState.stage == WebVpnStage.Connected, needsCampus) {
+        viewModel.connectionChanged(target, gatewayOnly, needsCampus)
     }
     LaunchedEffect(bytes, connectionState.revision) {
         captcha.edit { replace(0, length, "") }
@@ -210,7 +222,13 @@ private fun LoginScreen(
         focus.clearFocus()
         viewModel.login(
             username.text.toString(), password.text.toString(), secondPassword.text.toString(),
-            captcha.text.toString(), target, saveAccount, onSuccess = completeLogin,
+            captcha.text.toString(), target, saveAccount,
+            connectCampus = if (!campus) null else { id, typed ->
+                connectForLogin(id, typed, demoVpn, access, store,
+                    savedAcademic = accounts.any { it.userId == id && it.target.academic && !it.isDemo },
+                    cancelled = { viewModel.isDemoMode != demoLogin || gateway.value.policy != ConnectionPolicy.CampusVpn })
+            },
+            onSuccess = completeLogin,
         )
     }
     Scaffold(contentWindowInsets = WindowInsets.safeDrawing, topBar = {
@@ -308,12 +326,16 @@ private fun LoginScreen(
                     )
                 }
                 item(key = "connectionHint") {
-                    Text(
+                    if (!demoLogin && !needsWebVpn && connectionState.policy == ConnectionPolicy.Automatic) {
+                        AutomaticRoute()
+                    } else Text(
                         stringResource(
                             when {
+                                needsCampus -> Res.string.vpn_login_hint
+                                campus -> Res.string.vpn_login_online
                                 demoLogin -> Res.string.demo_login_hint
                                 needsWebVpn -> Res.string.sign_in_through_webvpn
-                                else -> Res.string.campus_direct_hint
+                                else -> Res.string.direct_connection_description
                             }
                         ),
                         style = MaterialTheme.typography.bodyMedium,
@@ -321,11 +343,30 @@ private fun LoginScreen(
                     )
                 }
                 item(key = "username") {
-                    Box {
+                    val input = username.text.toString().trim()
+                    val editable = retry == null && gatewayOwner == null
+                    val matches = if (editable) accounts.filter { it.userId.startsWith(input) } else emptyList()
+                    AccountSuggestions(
+                        input = input,
+                        ids = matches.map { it.userId },
+                        enabled = editable && !formLocked,
+                        nickname = { id ->
+                            matches.firstOrNull { it.userId == id }?.let { nicknames[accountNicknameKey(id, it.isDemo)] }
+                        },
+                        onChoose = { id ->
+                            if (id != selectedAccount?.userId) {
+                                username.setTextAndPlaceCursorAtEnd(id)
+                                password.clearText()
+                                secondPassword.clearText()
+                                passwordVisible = false
+                                secondVisible = false
+                            }
+                        },
+                    ) { anchor, arrow ->
                         PomStateTextField(
                             username,
-                            fieldModifier(0),
-                            autofill = if (demoLogin) null else ContentType.Username,
+                            fieldModifier(0).then(anchor),
+                            autofill = if (viewModel.isDemoMode) null else ContentType.Username,
                             label = stringResource(Res.string.username),
                             placeholder = stringResource(Res.string.enter_student_id),
                             inputTransformation = InputTransformation.maxLengthReject(11)
@@ -334,54 +375,18 @@ private fun LoginScreen(
                                 keyboardType = KeyboardType.Number,
                                 imeAction = ImeAction.Next
                             ),
-                            enabled = !formLocked && retry == null && gatewayOwner == null,
+                            enabled = editable && !formLocked,
                             leadingIcon = { Icon(Icons.Rounded.PersonOutline, null) },
-                            trailingIcon = {
-                                if (gatewayOwner == null && retry == null && accounts.isNotEmpty()) IconButton(onClick = {
-                                    accountMenu = true
-                                }, enabled = !formLocked) {
-                                    Icon(
-                                        Icons.Rounded.ExpandMore,
-                                        stringResource(Res.string.choose_saved_account)
-                                    )
-                                }
-                            })
-                        DropdownMenu(accountMenu, onDismissRequest = { accountMenu = false }) {
-                            accounts.forEach { account ->
-                                val nickname = nicknames[accountNicknameKey(account.userId, account.isDemo)]
-                                DropdownMenuItem(
-                                    text = {
-                                        Column(Modifier.padding(vertical = 4.dp)) {
-                                            if (!nickname.isNullOrBlank()) Text(nickname)
-                                            Text(
-                                                account.userId,
-                                                style = if (nickname.isNullOrBlank()) MaterialTheme.typography.bodyLarge
-                                                else MaterialTheme.typography.bodySmall,
-                                            )
-                                        }
-                                    },
-                                    trailingIcon = { if (account == selectedAccount) Icon(Icons.Rounded.Check, null) },
-                                    onClick = {
-                                        if (account != selectedAccount) {
-                                            username.setTextAndPlaceCursorAtEnd(account.userId)
-                                            password.clearText()
-                                            secondPassword.clearText()
-                                            passwordVisible = false
-                                            secondVisible = false
-                                        }
-                                        accountMenu = false
-                                    },
-                                )
-                            }
-                        }
+                            trailingIcon = arrow,
+                        )
                     }
                 }
-                if (target.academic || needsWebVpn) {
+                if (target.academic || needsWebVpn || needsCampus) {
                     item(key = "password") {
                         PomStateTextField(
                             password,
                             fieldModifier(1),
-                            autofill = if (demoLogin) null else ContentType.Password,
+                            autofill = if (viewModel.isDemoMode) null else ContentType.Password,
                             label = stringResource(Res.string.sso_password),
                             placeholder = if (selectedAccount?.target?.academic == true) stringResource(Res.string.use_saved_password) else "",
                             secure = true,
@@ -398,7 +403,7 @@ private fun LoginScreen(
                                     { passwordVisible = it })
                             })
                     }
-                    if (target.academic && !needsWebVpn) item(key = "captcha") {
+                    if (target.academic && !needsWebVpn && !needsCampus) item(key = "captcha") {
                         PomStateTextField(
                             captcha,
                             fieldModifier(2),
@@ -464,7 +469,7 @@ private fun LoginScreen(
                         PomStateTextField(
                             secondPassword,
                             fieldModifier(3),
-                            autofill = if (!demoLogin && target == LoginTarget.SecondClassroom && !needsWebVpn) ContentType.Password else null,
+                            autofill = if (!demoLogin && target == LoginTarget.SecondClassroom && !needsWebVpn && !needsCampus) ContentType.Password else null,
                             label = stringResource(Res.string.extracurricular_password),
                             placeholder = if (selectedAccount?.target?.secondClassroom == true) stringResource(Res.string.use_saved_password) else stringResource(
                                 Res.string.optional_student_id_password
@@ -523,7 +528,9 @@ private fun LoginScreen(
                         Text(
                             stringResource(
                                 when {
+                                    loggingIn && needsCampus -> Res.string.connecting
                                     loggingIn -> Res.string.logging_in
+                                    needsCampus -> Res.string.vpn_login_action
                                     retry != null -> Res.string.retry_second_classroom_sign_in
                                     gatewayOnly -> Res.string.connect_webvpn
                                     saveAccount -> Res.string.sign_in_and_save

@@ -43,6 +43,38 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun campusWaitsForTunnelBeforeSignInAndNeverFallsThroughOnDenial() = runTest {
+        val session = FakeLoginSession()
+        val model = LoginViewModel(session, vpn)
+        model.connectionChanged(waitingForCampus = true)
+        model.refreshCaptcha()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(0, session.captchaRequests)
+        var allow = false
+        var finished = false
+        val start: suspend (String, String) -> Boolean = { id, password ->
+            assertNull(session.request)
+            assertEquals("123", id)
+            assertEquals("typed", password)
+            allow
+        }
+        fun submit() = model.login(" 123 ", "typed", "second", "", saveAccount = false, connectCampus = start) {
+            finished = true
+        }
+        submit()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertNull(session.request)
+        assertFalse(model.isLoggingIn.value)
+        assertFalse(finished)
+        allow = true
+        submit()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(finished)
+        assertEquals(LoginRequest("123", "typed", "second", saveAccount = false), session.request)
+        assertNull(session.vpnCredentials)
+    }
+
+    @Test
     fun onlyDemoAcceptsANewStudentIdWithoutAPassword() = runTest {
         val session = FakeLoginSession()
         val model = LoginViewModel(session, vpn)

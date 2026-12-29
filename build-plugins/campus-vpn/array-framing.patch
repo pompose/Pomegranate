@@ -1,0 +1,277 @@
+--- a/array.c
++++ b/array.c
+@@ -20,6 +20,7 @@
+ #include "openconnect-internal.h"
+ 
+ #include "json.h"
++#include "tunnel-result.h"
+ 
+ #include <unistd.h>
+ #include <fcntl.h>
+@@ -133,7 +134,6 @@
+  out:
+ 	if (form) free_auth_form(form);
+ 	if (req_buf) buf_free(req_buf);
+-	printf("obtain return %d\n", ret);
+ 	return ret;
+ }
+ 
+@@ -441,14 +441,12 @@
+ 				new_ip_info.addr = add_option_ipaddr(&new_opts,
+ 								     "client_ipv4",
+ 								     AF_INET, &ip);
+-				printf("Found Legacy IP address %s\n", new_ip_info.addr);
+ 			} else if (!strcmp(child_name, "client_ipv4_mask")) {
+ 				uint32_t mask;
+ 				store_le32(&mask, ival);
+ 				new_ip_info.netmask = add_option_ipaddr(&new_opts,
+ 									"client_ipv4_mask",
+ 									AF_INET, &mask);
+-				printf("Found Legacy IP netmask %s\n", new_ip_info.netmask);
+ 			}
+ 			else goto unknown;
+ 		} else if (child_val->type == json_object) {
+@@ -482,8 +480,11 @@
+ 			goto out;
+ 	}
+ 
+-	if (!ret)
+-		ret = install_vpn_opts(vpninfo, new_opts, &new_ip_info);
++	if (!new_ip_info.addr || !strcmp(new_ip_info.addr, "0.0.0.0")) {
++		ret = -EADDRNOTAVAIL;
++		goto out;
++	}
++	ret = install_vpn_opts(vpninfo, new_opts, &new_ip_info);
+  out:
+ 	if (ret) {
+ 		free_optlist(new_opts);
+@@ -531,70 +532,74 @@
+ 	return 0;
+ }
+ 
+-static int do_json_request(struct openconnect_info *vpninfo, void *req, int reqlen,
+-			   int (*rq_parser)(struct openconnect_info *vpninfo,
+-					    json_value *val))
+-{
+-	unsigned char bytes[16384];
+-	int ret;
+-
+-	if (vpninfo->dump_http_traffic)
+-		dump_buf_hex(vpninfo, PRG_DEBUG, '>', req, reqlen);
+-
+-	ret = vpninfo->ssl_write(vpninfo, req, reqlen);
++/* The header and payload can span any number of TLS records. Do not
++ * consume bytes from the next response, even when records are coalesced. */
++static int array_read_exact(struct openconnect_info *vpninfo, unsigned char *p, size_t remaining)
++{
++	while (remaining) {
++		int n = vpninfo->ssl_read(vpninfo, (void *)p, remaining);
++		if (n <= 0)
++			return n ? n : -EIO;
++		p += n;
++		remaining -= n;
++	}
++	return 0;
++}
++
++static int do_json_request(struct openconnect_info *vpninfo, const unsigned char *req, int reqlen,
++			   int (*rq_parser)(struct openconnect_info *, json_value *))
++{
++	unsigned char header[16];
++	json_settings settings = { .max_memory = 16 * 1024 * 1024 };
++	enum result read_error = req[0] == conf50[0] ? POM_INITIAL_CONFIG_READ : POM_NETWORK_CONFIG_READ;
++	int ret = vpninfo->ssl_write(vpninfo, (void *)req, reqlen);
+ 	if (ret != reqlen) {
+-		if (ret >= 0) {
+-			vpn_progress(vpninfo, PRG_ERR,
+-				     _("Short write in Array JSON negotiation\n"));
+-			return -EIO;
+-		}
++		pom_array_failure(vpninfo->cbdata, POM_CONFIG_WRITE);
++		return ret < 0 ? ret : -EIO;
++	}
++
++	ret = array_read_exact(vpninfo, header, sizeof(header));
++	if (ret) {
++		pom_array_failure(vpninfo->cbdata, read_error);
+ 		return ret;
+ 	}
+ 
+-	ret = vpninfo->ssl_read(vpninfo, (void *)bytes, sizeof(bytes));
+-	if (ret < 0) {
+-		vpn_progress(vpninfo, PRG_ERR,
+-			     _("Failed to read Array JSON response\n"));
++	/* Array uses a little-endian payload length excluding the 16-byte header. */
++	uint32_t len = load_le32(header + 12);
++	if (header[0] != req[0] + 1 || !len) {
++		pom_array_failure(vpninfo->cbdata, POM_CONFIG_HEADER);
++		return -EINVAL;
++	}
++	if (len > 1024 * 1024) {
++		pom_array_failure(vpninfo->cbdata, POM_CONFIG_TOO_LARGE);
++		return -EFBIG;
++	}
++
++	unsigned char *body = malloc(len);
++	if (!body)
++		return -ENOMEM;
++	ret = array_read_exact(vpninfo, body, len);
++	if (ret) {
++		pom_array_failure(vpninfo->cbdata, read_error);
++		free(body);
+ 		return ret;
+ 	}
+ 
+-	if (vpninfo->dump_http_traffic)
+-		dump_buf_hex(vpninfo, PRG_DEBUG, '<', bytes, ret);
+-
+-	if (ret <= 16 || bytes[16] != '{') {
+-		vpn_progress(vpninfo, PRG_ERR,
+-			     _("Unexpected response to Array JSON request\n"));
+-		return -EINVAL;
+-	}
+-
+-	dump_buf(vpninfo, '<', (char *)bytes + 16);
+-
+-	json_settings settings = { 0 };
+-	char json_err[json_error_max];
+-
+-	json_value *val = json_parse_ex(&settings, (json_char *)bytes + 16, ret - 16, json_err);
+-	if (!val) {
+-	eparse:
+-		vpn_progress(vpninfo, PRG_ERR,
+-			     _("Failed to parse Array JSON response\n"));
+-		return -EINVAL;
+-	}
+-
+-	if (vpninfo->verbose >= PRG_DEBUG)
+-		dump_json(vpninfo, PRG_DEBUG, val);
+-
+-	if (val->type != json_object) {
++	/* Some gateways count trailing NUL padding in the payload length. */
++	while (len && !body[len - 1])
++		len--;
++	json_value *val = len ? json_parse_ex(&settings, (json_char *)body, len, NULL) : NULL;
++	free(body);
++	if (!val || val->type != json_object)
++		ret = -EINVAL;
++	else
++		ret = rq_parser(vpninfo, val);
++	if (val)
+ 		json_value_free(val);
+-		goto eparse;
+-	}
+-
+-	ret = rq_parser(vpninfo, val);
+-
+-	json_value_free(val);
+-
++	if (ret)
++		pom_array_failure(vpninfo->cbdata, ret == -EADDRNOTAVAIL ? POM_NO_IPV4 : POM_CONFIG_PARSE);
+ 	return ret;
+ }
+-
+ 
+ int array_connect(struct openconnect_info *vpninfo)
+ {
+@@ -663,14 +668,26 @@
+ 	if (vpninfo->dump_http_traffic)
+ 		dump_buf(vpninfo, '>', reqbuf->data);
+ 	ret = vpninfo->ssl_write(vpninfo, reqbuf->data, reqbuf->pos);
+-	if (ret < 0)
++	if (ret < 0 || ret != reqbuf->pos) {
++		pom_array_failure(vpninfo->cbdata, POM_TUNNEL_IO);
++		if (ret >= 0)
++			ret = -EIO;
+ 		goto out;
++	}
+ 
+ 	ret = process_http_response(vpninfo, 1, NULL, reqbuf);
+-	if (ret < 0)
++	if (ret < 0) {
++		pom_array_failure(vpninfo->cbdata, POM_TUNNEL_IO);
+ 		goto out;
++	}
+ 
+ 	if (ret != 201 && ret != 200) {
++		if (ret == 403)
++			pom_array_failure(vpninfo->cbdata, POM_TUNNEL_DENIED);
++		else if (ret == 401 || (ret >= 300 && ret < 400))
++			pom_array_failure(vpninfo->cbdata, POM_SESSION_REJECTED);
++		else
++			pom_array_failure(vpninfo->cbdata, POM_GATEWAY_ERROR);
+ 		vpn_progress(vpninfo, PRG_ERR,
+ 			     _("Unexpected %d result from server\n"),
+ 			     ret);
+@@ -683,12 +700,12 @@
+ 		goto out;
+ 	}
+ 
+-	ret = do_json_request(vpninfo, (void *)conf50, sizeof(conf50),
++	ret = do_json_request(vpninfo, conf50, sizeof(conf50),
+ 			      parse_speed_tunnel);
+ 	if (ret)
+ 		goto out;
+ 
+-	ret = do_json_request(vpninfo, (void *)conf54, sizeof(conf54),
++	ret = do_json_request(vpninfo, conf54, sizeof(conf54),
+ 			      parse_interface_info);
+ 	if (ret)
+ 		goto out;
+@@ -858,6 +875,8 @@
+ 		if (len < sizeof(struct ip)) {
+ 			vpn_progress(vpninfo, PRG_DEBUG,
+ 				     _("Received partial packet, %d bytes\n"), len);
++			if (buf != vpninfo->cstp_pkt->data)
++				memmove(vpninfo->cstp_pkt->data, buf, len);
+ 			vpninfo->partial_rec_size = len;
+ 			continue;
+ 		}
+@@ -877,7 +896,7 @@
+ 			continue;
+ 		}
+ 
+-		if (iplen > receive_mtu)
++		if (iplen < sizeof(struct ip) || iplen > receive_mtu)
+ 			goto badiplen;
+ 
+ 		/* Argh. It even splits IP packets across TLS records. */
+@@ -885,6 +904,8 @@
+ 			vpn_progress(vpninfo, PRG_DEBUG,
+ 				     _("Received partial packet, %d of %d bytes\n"),
+ 				     len, iplen);
++			if (buf != vpninfo->cstp_pkt->data)
++				memmove(vpninfo->cstp_pkt->data, buf, len);
+ 			vpninfo->partial_rec_size = len;
+ 			continue;
+ 		}
+@@ -903,25 +924,21 @@
+ 				     _("Received data packet of %d bytes\n"),
+ 				     iplen);
+ 			if (iplen == len) {
+-				/* This buffer (now) contains just a single IP packet */
++				/* Move only the final packet, never the entire remaining batch. */
++				if (buf != vpninfo->cstp_pkt->data)
++					memmove(vpninfo->cstp_pkt->data, buf, len);
+ 				vpninfo->cstp_pkt->len = iplen;
+ 				queue_packet(&vpninfo->incoming_queue, vpninfo->cstp_pkt);
+ 				vpninfo->cstp_pkt = NULL;
+ 				continue;
+ 			} else {
+-				/* Awfully inefficient for now. We *copy* the packet into
+-				 * a new buffer and then memmove the subsequent one(s)
+-				 * down in the original buffer. */
+ 				queue_new_packet(vpninfo, &vpninfo->incoming_queue,
+ 						 buf, iplen);
+ 			}
+ 		}
+ 
+-		/* Move the next packet(s) up to the head of the existing buffer */
++		buf += iplen;
+ 		len -= iplen;
+-		memmove(buf, buf + iplen, len);
+-		vpn_progress(vpninfo, PRG_TRACE,
+-			     _("Moved down %d bytes after previous packet\n"), len);
+ 		goto next_ip;
+ 	}
+ 

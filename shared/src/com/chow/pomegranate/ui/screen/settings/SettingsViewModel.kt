@@ -11,6 +11,9 @@ import com.chow.pomegranate.repository.currentLocalDate
 import com.chow.pomegranate.ui.screen.main.modules.ModuleStyle
 import com.chow.pomegranate.ui.theme.ThemeMode
 import kotlinx.coroutines.CancellationException
+import com.chow.pomegranate.vpn.VPN_PREFERENCE
+import com.chow.pomegranate.vpn.VpnPreference
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -57,10 +60,20 @@ class SettingsViewModel(
     private val mutableSaveErrors = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     internal val saveErrors = mutableSaveErrors.asSharedFlow()
 
-    internal fun setModuleStyle(style: ModuleStyle) {
+    private fun preferenceKey(demo: Boolean) = if (demo) "demo_$VPN_PREFERENCE" else VPN_PREFERENCE
+
+    internal fun vpnPreference(demo: Boolean) =
+        repository.observe(preferenceKey(demo)).map { VpnPreference.read(it) }
+
+    internal fun setVpnPreference(demo: Boolean, value: VpnPreference) =
+        savePreference(preferenceKey(demo), value.name)
+
+    internal fun setModuleStyle(style: ModuleStyle) = savePreference(PreferenceKeys.MODULE_STYLE, style.id)
+
+    private fun savePreference(key: String, value: String) {
         viewModelScope.launch {
             try {
-                repository.set(PreferenceKeys.MODULE_STYLE, style.id)
+                repository.set(key, value)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

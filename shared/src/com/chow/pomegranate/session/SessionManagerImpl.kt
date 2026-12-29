@@ -22,6 +22,9 @@ import com.chow.pomegranate.tool.ocr.OcrEngine
 import com.chow.pomegranate.tool.ocr.OcrUnavailableException
 import com.chow.pomegranate.username_required
 import com.chow.pomegranate.utils.runSuspendCatching
+import com.chow.pomegranate.vpn.AcademicRequest
+import com.chow.pomegranate.vpn.CaptchaPreview
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -131,7 +134,7 @@ class SessionManagerImpl(
 
     override suspend fun getCaptcha(): ByteArray = mutex.withLock {
         webVpn?.retryDirectIfUnavailable(NetworkService.Academic)
-        captchaSession.getCaptcha()
+        withContext(CaptchaPreview) { captchaSession.getCaptcha() }
     }
 
     override suspend fun login(
@@ -168,14 +171,19 @@ class SessionManagerImpl(
             if (resolved.target.academic && resolved.password.isBlank()) {
                 throw LoginInputException(Res.string.password_required)
             }
-            val result = establish(
-                resolved.userId,
-                resolved.password,
-                resolved.secondClassroomPassword,
-                if (resolved.target.academic) cookiesFor(saved) else "",
-                resolved.captcha,
-                resolved.target
-            )
+            val login = AcademicRequest(resolved.userId, login = true) {
+                resolved.password.ifBlank { if (saved != null) secureStore.get(resolved.userId) else null }
+            }
+            val result = withContext(login + AcademicAction) {
+                establish(
+                    resolved.userId,
+                    resolved.password,
+                    resolved.secondClassroomPassword,
+                    if (resolved.target.academic) cookiesFor(saved) else "",
+                    resolved.captcha,
+                    resolved.target
+                )
+            }
             if (resolved.target.academic || previous == null) academicRetry.reset()
             if (resolved.target.secondClassroom || previous == null) secondRetry.reset()
             val signedIn = if (result is SignInResult.SecondClassroomFailed) {
@@ -405,7 +413,10 @@ class SessionManagerImpl(
                         state.value = SessionState.Expired
                         return null
                     }
-                    attemptLogin(owner, credentials.password, retryOnCaptchaError = true)
+                    // Already holding the session lock. Recovery must not reacquire it to read this password.
+                    withContext(AcademicRequest(owner) { credentials.password }) {
+                        attemptLogin(owner, credentials.password, retryOnCaptchaError = true)
+                    }
                     if (credentials.saveAccount) {
                         try {
                             secureStore.put(cookieKey(owner), encodeCookies(cookieStorage.snapshot()))

@@ -4,10 +4,12 @@ import com.chow.pomegranate.session.LocalAccount
 import com.chow.pomegranate.session.SessionExpiredException
 import com.chow.pomegranate.session.SessionManager
 import com.chow.pomegranate.session.SessionState
+import com.chow.pomegranate.session.academicAction
 import com.chow.pomegranate.utils.runSuspendCatching
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.KSerializer
 
 internal sealed interface LocalAcademicLoad<out T> {
@@ -48,4 +50,4 @@ internal fun <T> AcademicSnapshotRepository.loadLocalFirst(
             if (it is SessionExpiredException) LocalAcademicLoad.NotLoggedIn else LocalAcademicLoad.Failure(it)
         },
     ))
-}
+}.flowOn(academicAction(manual))

@@ -41,6 +41,23 @@ val releaseClasspath = tasks.register("releaseClasspath") {
     doLast { list.get().asFile.writeText(jars.files.joinToString("\n") { it.absolutePath }) }
 }
 
+// Windows x64 uses the same MinGW build host as the OCR engine.
+val vpnPlatform = when {
+    windowsHost -> "Windows"
+    host.contains("mac") -> "Darwin"
+    else -> "Linux"
+}
+val vpnClient = rootProject.layout.buildDirectory.dir("campusvpn/client-$vpnPlatform")
+val buildDesktopVpn = tasks.register<Exec>("buildDesktopVpn") {
+    val sources = rootProject.file("build-plugins/campus-vpn")
+    inputs.files(fileTree(sources).matching {
+        include("build-desktop.sh", "common.sh", "tunnel-result.h", "*.patch")
+    })
+    outputs.dir(vpnClient)
+    onlyIf { !windowsHost }
+    commandLine("bash", sources.resolve("build-desktop.sh"), vpnPlatform)
+}
+
 val prepareDesktop = tasks.register<JavaExec>("prepareDesktop") {
     setExecutable(file(if (windowsHost) "$jdk/bin/java.exe" else "$jdk/bin/java"))
     classpath = packagingTools
@@ -87,7 +104,25 @@ compose.desktop {
 tasks.matching { it.name == "createReleaseRuntimeImage" }.configureEach { enabled = false }
 afterEvaluate {
     tasks.named<AbstractJPackageTask>("createReleaseDistributableImpl") {
-        dependsOn(prepareDesktop)
+        dependsOn(prepareDesktop, buildDesktopVpn)
+        inputs.dir(vpnClient)
+        // Compose flattens input trees and drops executable bits. Install the
+        // helper directly in the finished app image, before packaging it.
+        val vpnDir = when {
+            windowsHost -> "app/$appName/app/campus-vpn"
+            host.contains("mac") -> "app/$appName.app/Contents/app/campus-vpn"
+            else -> "app/$appName/lib/app/campus-vpn"
+        }
+        val vpnTarget = releaseDir.map { it.dir(vpnDir) }
+        val vpnName = if (windowsHost) "openconnect.exe" else "openconnect"
+        doLast {
+            val destination = vpnTarget.get().asFile
+            vpnClient.get().asFile.copyRecursively(destination, overwrite = true)
+            val executable = destination.resolve(vpnName)
+            check(executable.isFile && (vpnName.endsWith(".exe") || executable.setExecutable(true, false))) {
+                "Missing OpenConnect 9.21. For Windows, run build-desktop.sh Windows on a MinGW host first."
+            }
+        }
         files.setFrom(fileTree(stage.map { it.dir("input") }))
         launcherMainJar.set(stage.map { it.file("input/pomegranate.jar") })
         mangleJarFilesNames.set(false)

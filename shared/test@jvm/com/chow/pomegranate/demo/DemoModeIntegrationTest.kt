@@ -21,6 +21,7 @@ import com.chow.pomegranate.network.ConnectionPolicy
 import com.chow.pomegranate.network.SavedWebVpnConnection
 import com.chow.pomegranate.network.WebVpnPersistence
 import com.chow.pomegranate.network.WebVpnSession
+import com.chow.pomegranate.network.WebVpnStage
 import com.chow.pomegranate.service.campuscard.CampusCardLogin
 import com.chow.pomegranate.service.campuscard.CampusFee
 import com.chow.pomegranate.service.campuscard.CampusFeeBalance
@@ -31,6 +32,8 @@ import com.chow.pomegranate.ui.screen.account.AccountViewModel
 import com.chow.pomegranate.ui.screen.campuscard.CampusCardViewModel
 import com.chow.pomegranate.ui.screen.electricity.ElectricityViewModel
 import com.chow.pomegranate.ui.screen.settings.SettingsViewModel
+import com.chow.pomegranate.ui.screen.main.modules.AccountDraft
+import com.chow.pomegranate.ui.screen.main.modules.CampusVpnAccountRoute
 import com.chow.pomegranate.tool.ocr.OcrEngine
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
@@ -52,11 +55,19 @@ import com.chow.pomegranate.service.extracurricular.demo.MockExtracurricularActi
 import com.chow.pomegranate.service.extracurricular.internal.SwitchingExtracurricularActivity
 import com.chow.pomegranate.service.extracurricular.model.EventState
 import com.chow.pomegranate.session.*
+import com.chow.pomegranate.vpn.DemoVpnSession
+import com.chow.pomegranate.vpn.VpnAccount
+import com.chow.pomegranate.vpn.VpnForm
+import com.chow.pomegranate.vpn.VpnProfiles
+import com.chow.pomegranate.vpn.VpnSite
+import com.chow.pomegranate.vpn.VpnState
+import com.chow.pomegranate.vpn.VpnStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -67,6 +78,236 @@ import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DemoModeIntegrationTest {
+    @Test
+    fun currentAcademicAccountCanStartWithoutSavingAVpnProfile() = runTest {
+        withDatabase { db ->
+            val mode = DemoModeRepository(AppPreferenceRepository(db))
+            mode.setEnabled(true)
+            val session = DemoSessionManager(RecordingSessionManager(), MockAcademicAffairs(0, 0), mode, backgroundScope)
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val demo = DemoVpnSession().apply { save(VpnProfiles()) }
+            val form = VpnForm(null, session, demo)
+            try {
+                runCurrent()
+                val owner = assertNotNull(session.userId.value)
+                assertEquals(owner, form.selectedAccount?.user)
+                assertTrue(form.canReuse)
+                assertTrue(form.profiles.accounts.isEmpty())
+                val address = form.profiles.site.address
+                assertTrue(AccountDraft(form, CampusVpnAccountRoute(address)).rememberPassword)
+                assertTrue(AccountDraft(form, CampusVpnAccountRoute(address, forConnection = true)).rememberPassword)
+                assertFalse(AccountDraft(form, CampusVpnAccountRoute(address, owner)).rememberPassword)
+                form.toggleConnection()
+                assertTrue(form.connectRequested)
+                form.consumeConnectionRequest()
+                form.simulateConnection()
+                advanceTimeBy(2000)
+                assertEquals(VpnStatus.Online, form.connection.status.value)
+                assertEquals(owner, session.userId.value)
+                assertTrue(demo.profiles(owner).accounts.isEmpty())
+            } finally {
+                form.viewModelScope.cancel()
+                demo.viewModelScope.cancel()
+                Dispatchers.resetMain()
+            }
+        }
+    }
+
+    @Test
+    fun campusVpnAllowsProfileChangesWhileRunningAndHonorsRapidToggles() = runTest {
+        withDatabase { db ->
+            val mode = DemoModeRepository(AppPreferenceRepository(db))
+            mode.setEnabled(true)
+            val session = DemoSessionManager(RecordingSessionManager(), MockAcademicAffairs(0, 0), mode, backgroundScope)
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val demo = DemoVpnSession()
+            val form = VpnForm(null, session, demo)
+            try {
+                runCurrent()
+                val first = form.selectedAccount!!
+                form.simulateConnection()
+                val extra = VpnAccount(VpnSite("Other", "example.org"), "third")
+                form.save(extra, "temporary") {}
+                assertSame(first, form.selectedAccount)
+                assertEquals(VpnStatus.Connecting, form.connection.status.value)
+                assertNull(extra.password)
+                assertEquals("temporary", form.passwordFor(extra))
+
+                val edited = VpnAccount(extra.site.copy(name = "Lab"), extra.user)
+                form.save(edited, "temporary", extra) {}
+                assertSame(first, form.selectedAccount)
+                assertEquals(VpnStatus.Connecting, form.connection.status.value)
+                form.choose(edited)
+                assertTrue(form.connectRequested)
+                assertEquals(VpnStatus.Stopping, form.connection.status.value)
+                assertEquals("temporary", form.password.text.toString())
+                form.toggleConnection()
+                assertFalse(form.connectRequested)
+                form.toggleConnection()
+                assertTrue(form.connectRequested)
+                advanceTimeBy(300)
+                assertEquals(VpnStatus.Idle, form.connection.status.value)
+                form.consumeConnectionRequest()
+                form.simulateConnection()
+                advanceTimeBy(2000)
+                assertEquals(edited.site, form.connection.activeSite)
+                assertEquals(VpnStatus.Online, form.connection.status.value)
+                form.connected()
+                assertTrue(form.password.text.isEmpty())
+                form.save(VpnAccount(VpnSite(), "fourth"), "") {}
+                assertSame(edited, form.selectedAccount)
+                assertEquals(VpnStatus.Online, form.connection.status.value)
+                form.choose(first)
+                assertTrue(form.connectRequested)
+                advanceTimeBy(300)
+                form.consumeConnectionRequest()
+                form.simulateConnection()
+                advanceTimeBy(2000)
+                assertSame(first, form.selectedAccount)
+                form.toggleConnection()
+                form.toggleConnection()
+                form.toggleConnection()
+                advanceTimeBy(300)
+                assertEquals(VpnStatus.Idle, form.connection.status.value)
+                assertFalse(form.connectRequested)
+                form.simulateConnection()
+                form.delete(first)
+                advanceTimeBy(2000)
+                assertEquals(VpnStatus.Idle, form.connection.status.value)
+                assertFalse(form.connectRequested)
+            } finally {
+                form.viewModelScope.cancel()
+                demo.viewModelScope.cancel()
+                Dispatchers.resetMain()
+            }
+        }
+    }
+
+    @Test
+    fun demoWebVpnKeepsItsConnectionInMemoryOnly() = runTest {
+        withDatabase { db ->
+            val mode = DemoModeRepository(AppPreferenceRepository(db))
+            mode.setEnabled(true)
+            val session = DemoSessionManager(RecordingSessionManager(), MockAcademicAffairs(0, 0), mode, backgroundScope)
+            assertTrue(session.beginWebVpnForLogin("20250000001", "", saveAccount = true, gatewayOnly = true))
+            assertEquals(WebVpnStage.Connected, mode.webVpn.value.stage)
+            assertEquals("20250000001", mode.webVpn.value.account)
+            mode.setEnabled(false)
+            assertEquals(WebVpnStage.Disconnected, mode.webVpn.value.stage)
+            assertEquals("", mode.webVpn.value.account)
+        }
+    }
+
+    @Test
+    fun campusVpnSimulatesConnectionsAndAccountsWithoutTouchingTheRealTunnel() = runTest {
+        withDatabase { db ->
+            val mode = DemoModeRepository(AppPreferenceRepository(db))
+            mode.setEnabled(true)
+            val real = RecordingSessionManager()
+            val session = DemoSessionManager(real, MockAcademicAffairs(0, 0), mode, backgroundScope)
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            val demo = DemoVpnSession()
+            val form = VpnForm(null, session, demo)
+            try {
+                runCurrent()
+                assertEquals(session.userId.value, form.user)
+                assertTrue(form.canReuse)
+                assertTrue(form.password.text.isEmpty())
+                assertEquals(2, form.profiles.accounts.size)
+                assertEquals(
+                    session.accounts.value.filter { it.target.academic }.map { it.userId },
+                    form.suggestions(""),
+                )
+                assertEquals(
+                    listOf("20250000010", "20250000011"),
+                    form.suggestions(" 2025000001 "),
+                )
+                assertTrue("20250000002" in form.suggestions("2025"))
+                assertEquals(listOf("20250000004"), form.suggestions("20250000004"))
+                assertTrue(form.suggestions("25000").isEmpty())
+                assertTrue(form.suggestions("004").isEmpty())
+                assertTrue(form.suggestions("20250000003").isEmpty())
+                assertTrue(form.suggestions("real-user").isEmpty())
+                form.start { _, _, _, _ -> fail("Demo must not start a native tunnel") }
+                form.simulateConnection()
+                assertEquals(VpnStatus.Connecting, form.connection.status.value)
+                demo.stop()
+                assertEquals(VpnStatus.Stopping, form.connection.status.value)
+                advanceTimeBy(2000)
+                assertEquals(VpnStatus.Idle, form.connection.status.value)
+                form.choose(form.profiles.accounts.last())
+                assertFalse(form.canReuse)
+                assertTrue(form.password.text.isNotEmpty())
+                form.simulateConnection()
+                advanceTimeBy(2000)
+                assertEquals(VpnStatus.Online, form.connection.status.value)
+                assertEquals(VpnStatus.Idle, VpnState.status.value)
+                assertNull(VpnState.activeSite)
+                assertTrue(form.connection.traffic.value!!.download > 0)
+                assertTrue(form.connection.records.value.isNotEmpty())
+                assertTrue(VpnState.records.value.isEmpty())
+                demo.stop(VpnStatus.Paused)
+                advanceTimeBy(1000)
+                assertEquals(VpnStatus.Paused, form.connection.status.value)
+                assertNull(form.connection.traffic.value)
+                assertNull(form.connection.activeSite)
+                val draft = AccountDraft(form, CampusVpnAccountRoute(form.profiles.site.address, form.user))
+                assertFalse(draft.expanded)
+                assertTrue(draft.rememberPassword)
+                val passwordPrompt = CampusVpnAccountRoute(form.profiles.site.address, form.user, forConnection = true)
+                assertFalse(AccountDraft(form, passwordPrompt).rememberPassword)
+                draft.name = "Campus"
+                assertTrue(draft.password.text.isNotEmpty())
+                draft.changeEndpoint(draft.host, "8443")
+                assertTrue(draft.password.text.isEmpty())
+                assertFalse(draft.rememberPassword)
+                assertEquals(8443, draft.site?.port)
+                assertTrue(form.password.text.isNotEmpty())
+                form.simulateConnection()
+                advanceTimeBy(2000)
+                assertEquals(VpnStatus.Online, form.connection.status.value)
+                demo.stop()
+                advanceTimeBy(1000)
+                form.choose(form.accounts.first { it.user == session.userId.value })
+                val site = VpnSite("Test", "vpn.example.org", 8443)
+                val added = VpnAccount(site, "local")
+                form.save(added, "") {}
+                assertFalse(form.canReuse)
+                assertTrue(form.password.text.isEmpty())
+                form.simulateConnection()
+                advanceTimeBy(2000)
+                assertEquals(VpnStatus.Online, form.connection.status.value)
+                demo.stop()
+                advanceTimeBy(1000)
+                form.supplyPassword(added, "temporary", false) {}
+                assertTrue(form.connectRequested)
+                assertNull(form.profiles.selected?.password)
+                form.consumeConnectionRequest()
+                assertFalse(form.connectRequested)
+                val reopened = VpnForm(null, session, demo)
+                try {
+                    runCurrent()
+                    assertEquals("local", reopened.user)
+                    assertTrue(reopened.demo!!.notificationsEnabled)
+                    assertEquals(site, reopened.profiles.site)
+                    reopened.delete(added)
+                    assertEquals(2, reopened.profiles.accounts.size)
+                    mode.setEnabled(false)
+                    runCurrent()
+                    reopened.simulateConnection()
+                    assertEquals(VpnStatus.Idle, demo.connection.status.value)
+                    assertEquals(0, real.calls)
+                } finally {
+                    reopened.viewModelScope.cancel()
+                }
+            } finally {
+                form.viewModelScope.cancel()
+                demo.viewModelScope.cancel()
+                Dispatchers.resetMain()
+            }
+        }
+    }
+
     @Test
     fun returningToElectricityOnlyShowsANewUpdateOnce() = runTest {
         withDatabase { db ->

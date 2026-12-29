@@ -1,6 +1,7 @@
 package com.chow.pomegranate.ui.screen.main.modules
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -46,7 +47,8 @@ private val punicaModules = listOf(
     Module.OTP,
 )
 
-internal val classicModules2025 = punicaModules + (moduleSections.flatten() - punicaModules.toSet())
+internal val classicModules2025 = punicaModules + (moduleSectionsFor(false).flatten() - punicaModules.toSet()) +
+    if (campusVpnAvailable) listOf(Module.CampusVpn) else emptyList()
 
 @Composable
 internal fun ClassicModules2025(onOpen: (Module) -> Unit) {
@@ -96,27 +98,32 @@ private fun ClassicModuleCard(module: Module, compact: Boolean, onClick: () -> U
         tonalElevation = 0.5.dp,
         shadowElevation = 1.dp,
     ) {
-        if (compact) {
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    modifier = Modifier.size(36.dp),
-                    shape = CircleShape,
-                    tonalElevation = 2.dp,
-                    shadowElevation = 2.dp,
+        Box(Modifier.fillMaxWidth()) {
+            if (compact) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(
+                        start = 16.dp, end = if (module.experimental) 26.dp else 16.dp, top = 8.dp, bottom = 8.dp,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(icon, contentDescription = null, modifier = Modifier.padding(8.dp), tint = colors.onSurface)
+                    Surface(
+                        modifier = Modifier.size(36.dp),
+                        shape = CircleShape,
+                        tonalElevation = 2.dp,
+                        shadowElevation = 2.dp,
+                    ) {
+                        Icon(icon, contentDescription = null, modifier = Modifier.padding(8.dp), tint = colors.onSurface)
+                    }
+                    Text(label, modifier = labelModifier, color = colors.primary, style = MaterialTheme.typography.titleMedium)
                 }
-                Text(label, modifier = labelModifier, color = colors.primary, style = MaterialTheme.typography.titleMedium)
+            } else {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(icon, contentDescription = null, tint = colors.onSurface)
+                    Text(label, modifier = labelModifier, color = colors.primary, style = MaterialTheme.typography.bodyLarge)
+                }
             }
-        } else {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(icon, contentDescription = null, tint = colors.onSurface)
-                Text(label, modifier = labelModifier, color = colors.primary, style = MaterialTheme.typography.bodyLarge)
-            }
+            if (module.experimental) ExperimentalModuleBadge()
         }
     }
 }

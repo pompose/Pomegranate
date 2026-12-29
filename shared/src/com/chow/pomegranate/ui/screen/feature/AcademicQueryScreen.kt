@@ -55,6 +55,7 @@ import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.session.LocalAccount
 import com.chow.pomegranate.session.SessionExpiredException
 import com.chow.pomegranate.session.SessionManager
+import com.chow.pomegranate.session.academicAction
 import com.chow.pomegranate.session.isLoggedInWithWait
 import com.chow.pomegranate.switch_semester
 import com.chow.pomegranate.ui.component.BackIconButton
@@ -70,6 +71,7 @@ import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.ui.screen.login.LoginRoute
 import com.chow.pomegranate.ui.screen.login.SecondClassLoginRoute
 import com.chow.pomegranate.utils.runSuspendCatching
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -166,8 +168,10 @@ internal fun <T : Any> AcademicQueryContent(
                         }
                     }
                     else -> value = runSuspendCatching {
-                        if (!session.isLoggedInWithWait(manual)) throw SessionExpiredException()
-                        load()
+                        withContext(academicAction(manual)) {
+                            if (!session.isLoggedInWithWait(manual)) throw SessionExpiredException()
+                            load()
+                        }
                     }.fold(
                         onSuccess = { LocalAcademicLoad.Data(it) },
                         onFailure = {

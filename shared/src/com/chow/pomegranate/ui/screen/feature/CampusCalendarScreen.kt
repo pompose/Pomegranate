@@ -99,6 +99,7 @@ import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.session.SessionManager
 import com.chow.pomegranate.session.SessionExpiredException
 import com.chow.pomegranate.session.LocalAccount
+import com.chow.pomegranate.session.academicAction
 import com.chow.pomegranate.ui.component.AnimatedLazyColumn
 import com.chow.pomegranate.ui.component.CachedAcademicTimestamp
 import com.chow.pomegranate.ui.component.EmptyContent
@@ -166,7 +167,9 @@ internal fun CampusCalendarScreen() {
             schoolRefreshing = manual
             val result = try {
                 runSuspendCatching {
-                    calendars.get(semester, owner, refresh = manual) { updatingCachedAt = it }
+                    withContext(academicAction(manual)) {
+                        calendars.get(semester, owner, refresh = manual) { updatingCachedAt = it }
+                    }
                 }
             } finally {
                 updatingCachedAt = null

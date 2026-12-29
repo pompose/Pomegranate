@@ -4,7 +4,7 @@ import com.chow.pomegranate.repository.AppPreferenceRepository
 import com.chow.pomegranate.session.SecureStore
 import com.chow.pomegranate.session.SecureStoreUnavailableException
 
-enum class ConnectionPolicy { Automatic, Direct, Proxy }
+enum class ConnectionPolicy { Automatic, Direct, CampusVpn, Proxy }
 data class SavedWebVpnConnection(
     val policy: ConnectionPolicy,
     val account: String?,
