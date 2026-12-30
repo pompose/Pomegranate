@@ -124,8 +124,7 @@ internal fun CourseFiltersSheet(route: CourseFiltersRoute) {
     val any = stringResource(Res.string.no_filter)
     BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max = 720.dp)) {
         val inset = maxWidth.sheetInset()
-        val width = maxWidth - inset * 2
-        val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val available = (maxWidth - inset * 2) / LocalDensity.current.fontScale.coerceAtLeast(1f)
         Column(Modifier.fillMaxWidth()) {
             Column(
                 Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
@@ -161,22 +160,27 @@ internal fun CourseFiltersSheet(route: CourseFiltersRoute) {
                     label = stringResource(if (route.category.requiresFilters) Res.string.local_course_campus else Res.string.campus),
                     options = listOf(any, stringResource(Res.string.campus_canton_short), stringResource(Res.string.campus_foshan_short)),
                     selected = campuses.indexOfFirst { it?.name == campusName },
-                    columns = if (width >= 276.dp * scale) 3 else 1,
+                    columns = if (available >= 276.dp) 3 else 1,
                 ) { campusName = campuses[it]?.name }
                 CourseFilterOptions(
                     label = stringResource(Res.string.weekday),
                     options = shortDays,
                     descriptions = days,
                     selected = weekday?.minus(1),
-                    columns = if (width >= 328.dp * scale) 7 else 4,
+                    columns = if (available >= 276.dp) 7 else 4,
                     round = true,
                 ) { index -> weekday = (index + 1).takeUnless { it == weekday } }
                 CourseFilterOptions(
                     label = stringResource(Res.string.periods),
-                    options = if (width < 320.dp * scale) Section.entries.map { it.toString() } else periods,
+                    options = Section.entries.map { it.toString() },
                     descriptions = periods,
                     selected = sectionName?.let { Section.valueOf(it).ordinal },
-                    columns = if (width >= 238.dp * scale) 3 else 2,
+                    columns = when {
+                        available >= 288.dp -> 6
+                        available >= 160.dp -> 3
+                        else -> 2
+                    },
+                    compact = true,
                 ) { index -> sectionName = Section.entries[index].name.takeUnless { it == sectionName } }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!route.preferenceMode) CourseFilterToggle(stringResource(Res.string.only_courses_with_seats), full) {
