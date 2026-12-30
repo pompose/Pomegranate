@@ -1,6 +1,5 @@
 package com.chow.pomegranate.ui.screen.exam
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
@@ -31,6 +30,8 @@ import com.chow.pomegranate.service.academic.affairs.model.CourseExam
 import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.ui.component.AnimatedLazyColumn
 import com.chow.pomegranate.ui.component.EmptyMessage
+import com.chow.pomegranate.ui.component.ExpandableContent
+import com.chow.pomegranate.ui.component.ExpansionArrow
 import com.chow.pomegranate.ui.component.FileImportButton
 import com.chow.pomegranate.ui.component.PomLoadingIndicator
 import com.chow.pomegranate.ui.component.StudySearch
@@ -202,14 +203,14 @@ internal fun ExamDataSheet(
                                     enabled = !busy,
                                     onClick = { expandedTerm = if (expanded) null else term.toString() },
                                 ) {
-                                    Icon(
-                                        if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                        stringResource(if (expanded) Res.string.collapse else Res.string.expand),
+                                    ExpansionArrow(
+                                        expanded,
+                                        contentDescription = stringResource(if (expanded) Res.string.collapse else Res.string.expand),
                                     )
                                 }
                             }
                         }
-                        AnimatedVisibility(visible = expanded) {
+                        ExpandableContent(expanded) {
                             Column {
                                 entry.officialCount?.takeIf { it > 0 }?.let { count ->
                                     Surface(

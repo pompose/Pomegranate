@@ -219,26 +219,33 @@ private fun MailServerSettings(
     var expanded by remember(options.sender) {
         mutableStateOf(options.host != preset || options.port != "465")
     }
-    if (!needsServer) {
-        TextButton(onClick = { expanded = !expanded }) {
-            Text(stringResource(Res.string.meter_advanced))
-            Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
+    Column {
+        if (!needsServer) {
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(stringResource(Res.string.meter_advanced))
+                ExpansionArrow(expanded)
+            }
         }
-    }
-    if (needsServer || expanded) {
-        PomTextField(
-            options.host, { update(options.copy(host = it)) }, Modifier.fillMaxWidth(),
-            inputTransformation = InputTransformation.byValue { _, text -> text.trim() },
-            label = stringResource(Res.string.meter_host), placeholder = "smtp.example.com", enabled = !disabled,
-            isError = invalid && !options.validHost(allowEmptyHost),
-        )
-        PomTextField(
-            options.port, { update(options.copy(port = it)) },
-            Modifier.fillMaxWidth(),
-            inputTransformation = InputTransformation.byValue { _, text -> text.filter(Char::isDigit).take(5) },
-            label = stringResource(Res.string.meter_port), enabled = !disabled,
-            isError = invalid && options.port.toIntOrNull() !in 1..65535,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        )
+        ExpandableContent(needsServer || expanded) {
+            Column(
+                modifier = Modifier.padding(top = if (needsServer) 0.dp else 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                PomTextField(
+                    options.host, { update(options.copy(host = it)) }, Modifier.fillMaxWidth(),
+                    inputTransformation = InputTransformation.byValue { _, text -> text.trim() },
+                    label = stringResource(Res.string.meter_host), placeholder = "smtp.example.com", enabled = !disabled,
+                    isError = invalid && !options.validHost(allowEmptyHost),
+                )
+                PomTextField(
+                    options.port, { update(options.copy(port = it)) },
+                    Modifier.fillMaxWidth(),
+                    inputTransformation = InputTransformation.byValue { _, text -> text.filter(Char::isDigit).take(5) },
+                    label = stringResource(Res.string.meter_port), enabled = !disabled,
+                    isError = invalid && options.port.toIntOrNull() !in 1..65535,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            }
+        }
     }
 }

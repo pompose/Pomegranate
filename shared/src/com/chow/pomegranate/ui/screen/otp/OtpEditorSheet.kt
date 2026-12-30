@@ -1,7 +1,5 @@
 package com.chow.pomegranate.ui.screen.otp
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,7 +20,6 @@ import androidx.compose.foundation.text.input.byValue
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.twotone.ContentPaste
 import androidx.compose.material.icons.twotone.QrCodeScanner
 import androidx.compose.material3.Button
@@ -47,7 +44,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -90,6 +86,8 @@ import com.chow.pomegranate.tool.otp.OtpAuthAccount
 import com.chow.pomegranate.tool.otp.TotpGenerator
 import com.chow.pomegranate.tool.otp.parseOtpAuthUri
 import com.chow.pomegranate.ui.component.AppSnackbarHost
+import com.chow.pomegranate.ui.component.ExpandableContent
+import com.chow.pomegranate.ui.component.ExpansionArrow
 import com.chow.pomegranate.ui.component.VisibilityIconButton
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import kotlinx.coroutines.CancellationException
@@ -135,10 +133,6 @@ internal fun OtpEditorSheet(accountId: Long?, repository: OtpAccountRepository =
     val periodValid = (period.toLongOrNull() ?: 0) > 0
     val valid =
         issuer.isNotBlank() && accountName.isNotBlank() && secretValid && digitsValid && periodValid
-    val rotation by animateFloatAsState(
-        if (advanced) 180f else 0f,
-        MaterialTheme.motionScheme.defaultSpatialSpec(), label = "OTP advanced options",
-    )
     val dismiss = {
         if (backStack.lastOrNull() == OtpEditorRoute(accountId)) backStack.removeLastOrNull()
         Unit
@@ -297,10 +291,10 @@ internal fun OtpEditorSheet(accountId: Long?, repository: OtpAccountRepository =
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Icon(Icons.Rounded.ExpandMore, null, Modifier.rotate(rotation))
+                            ExpansionArrow(advanced)
                         }
                     }
-                    AnimatedVisibility(advanced) {
+                    ExpandableContent(advanced) {
                         BoxWithConstraints(Modifier.padding(top = 16.dp)) {
                             val largeFont = LocalDensity.current.fontScale > 1.3f
                             if (maxWidth < 260.dp || largeFont) {

@@ -16,11 +16,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.twotone.SearchOff
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -60,6 +57,8 @@ import com.chow.pomegranate.ui.component.AnimatedLazyColumn
 import com.chow.pomegranate.ui.component.AnimatedLazyRow
 import com.chow.pomegranate.ui.component.CachedAcademicTimestamp
 import com.chow.pomegranate.ui.component.EmptyContent
+import com.chow.pomegranate.ui.component.ExpandableContent
+import com.chow.pomegranate.ui.component.ExpansionArrow
 import com.chow.pomegranate.ui.component.StudySearch
 import com.chow.pomegranate.ui.component.ToolbarContentSpacing
 import com.chow.pomegranate.ui.component.occurrenceKeys
@@ -175,7 +174,7 @@ internal fun ExemptionScreen(viewModel: ExemptionViewModel = koinViewModel()) {
 }
 
 @Composable
-private fun ExemptionCard(item: ExemptionItem) {
+internal fun ExemptionCard(item: ExemptionItem) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -186,10 +185,7 @@ private fun ExemptionCard(item: ExemptionItem) {
         color = colors.surfaceContainerLow,
         border = BorderStroke(0.5.dp, colors.outlineVariant),
     ) {
-        Column(
-            modifier = Modifier.animateContentSize().padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -198,12 +194,12 @@ private fun ExemptionCard(item: ExemptionItem) {
                 if (!item.status.isNullOrBlank()) {
                     ExemptionStatusBadge(item.statusKey())
                 }
-                Icon(
-                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                ExpansionArrow(
+                    expanded,
+                    modifier = Modifier.size(18.dp),
                     contentDescription = stringResource(
                         if (expanded) Res.string.collapse_course_info else Res.string.expand_course_info
                     ),
-                    modifier = Modifier.size(18.dp),
                     tint = colors.onSurfaceVariant,
                 )
             }
@@ -212,19 +208,21 @@ private fun ExemptionCard(item: ExemptionItem) {
                 item.appliedDate?.let { stringResource(Res.string.application_date_value, it) },
             ).joinToString(" · ")
             if (summary.isNotEmpty()) {
-                Text(summary, style = type.bodySmall, color = colors.onSurfaceVariant)
+                Text(summary, Modifier.padding(top = 4.dp), style = type.bodySmall, color = colors.onSurfaceVariant)
             }
             if (!item.reason.isNullOrBlank()) {
                 Text(
                     stringResource(Res.string.application_reason_value, item.reason),
+                    modifier = Modifier.padding(top = 4.dp)
+                        .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
                     style = type.bodyMedium,
                     maxLines = if (expanded) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (expanded) {
+            ExpandableContent(expanded) {
                 Surface(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     shape = MaterialTheme.shapes.small,
                     color = colors.surfaceContainerHigh,
                     contentColor = colors.onSurfaceVariant,

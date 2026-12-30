@@ -1,16 +1,20 @@
 package com.chow.pomegranate.ui.screen.feature
 
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -344,8 +348,6 @@ internal fun SchoolTimetableDetail(route: StudyDetailRoute, timetable: CourseTim
     ) {
         val inset = maxWidth.scaleBetween(320.dp, 400.dp, 12.dp, 16.dp)
         key(route) {
-            val groups = remember(timetable) { timetable.courses.schoolMeetingGroups() }
-            var expanded by rememberSaveable { mutableIntStateOf(-1) }
             Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = inset)) {
                 Row(
                     Modifier.padding(horizontal = 6.dp).padding(top = if (pane) 20.dp else 4.dp, bottom = 14.dp),
@@ -366,23 +368,47 @@ internal fun SchoolTimetableDetail(route: StudyDetailRoute, timetable: CourseTim
                         Icon(Icons.Rounded.Close, stringResource(Res.string.close_details))
                     }
                 }
-                AnimatedLazyColumn(
-                    modifier = Modifier.weight(1f, fill = false),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    groups.forEachIndexed { groupIndex, group ->
-                        val open = groupIndex == expanded
-                        item(key = "meeting:$groupIndex") {
-                            SchoolMeetingCard(
-                                group, pane, open, owner, semester, personal,
-                                onToggle = { expanded = if (open) -1 else groupIndex },
-                            )
-                        }
-                        if (open) {
-                            itemsIndexed(group, key = { index, _ -> "class:$groupIndex:$index" }) { index, course ->
-                                SchoolClassRow(course, index, owner, semester, personal)
-                            }
+                SchoolMeetingList(timetable, pane, owner, personal, Modifier.weight(1f, fill = false))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SchoolMeetingList(
+    timetable: CourseTimetable,
+    pane: Boolean,
+    account: LocalAccount?,
+    personal: Pair<Set<TimetableCourse>, List<TimetableCourse>>?,
+    modifier: Modifier = Modifier,
+    state: LazyListState = rememberLazyListState(),
+) {
+    val groups = remember(timetable) { timetable.courses.schoolMeetingGroups() }
+    var expanded by rememberSaveable { mutableIntStateOf(-1) }
+    val transitions = groups.mapIndexed { index, group ->
+        if (group.size == 1) null else key(index) {
+            updateTransition(expanded == index, label = "School meeting classes")
+        }
+    }
+    LazyColumn(modifier, state, contentPadding = PaddingValues(bottom = 24.dp)) {
+        groups.forEachIndexed { groupIndex, group ->
+            val open = expanded == groupIndex
+            item(key = "meeting:$groupIndex") {
+                Column {
+                    if (groupIndex > 0) Spacer(Modifier.height(10.dp))
+                    SchoolMeetingCard(
+                        group, pane, open, account, timetable.semester, personal,
+                        onToggle = { expanded = if (open) -1 else groupIndex },
+                    )
+                }
+            }
+            // 班级行保留独立的列表键，间距随行一起收起，退出动画结束后再移除。
+            val transition = transitions[groupIndex] ?: return@forEachIndexed
+            if (transition.currentState || transition.targetState || transition.isRunning) {
+                itemsIndexed(group, key = { index, _ -> "class:$groupIndex:$index" }) { index, course ->
+                    transition.ExpandableContent {
+                        Box(Modifier.padding(top = 10.dp)) {
+                            SchoolClassRow(course, index, account, timetable.semester, personal)
                         }
                     }
                 }
@@ -459,9 +485,9 @@ private fun SchoolMeetingCard(
                     Text(stringResource(Res.string.class_group), Modifier.weight(1f), style = type.titleSmall)
                     Text(stringResource(Res.string.timetable_session_count, group.size.toString()),
                         style = type.labelLarge, color = colors.onSurfaceVariant)
-                    Icon(
-                        if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        stringResource(if (open) Res.string.collapse else Res.string.expand),
+                    ExpansionArrow(
+                        open,
+                        contentDescription = stringResource(if (open) Res.string.collapse else Res.string.expand),
                     )
                 }
             } else {

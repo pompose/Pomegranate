@@ -31,6 +31,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.chow.pomegranate.*
 import com.chow.pomegranate.ui.component.AccountSuggestions
+import com.chow.pomegranate.ui.component.ExpansionArrow
 import com.chow.pomegranate.ui.component.ExpressiveIconBadge
 import com.chow.pomegranate.ui.component.PomTextField
 import com.chow.pomegranate.ui.component.PomStateTextField
@@ -317,7 +318,7 @@ private fun SettingsHeader(
                 style = MaterialTheme.typography.bodySmall, color = if (invalid) colors.error else colors.onSurfaceVariant,
             )
         }
-        Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = colors.onSurfaceVariant)
+        ExpansionArrow(expanded, tint = colors.onSurfaceVariant)
     }
 }
 

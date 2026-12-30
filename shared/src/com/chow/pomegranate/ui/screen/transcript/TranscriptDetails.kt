@@ -1,6 +1,5 @@
 package com.chow.pomegranate.ui.screen.transcript
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -9,8 +8,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.*
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
@@ -499,7 +496,7 @@ private fun GradeHistoryRow(record: TranscriptGradeRecord) {
             textAlign = TextAlign.End,
         )
     }
-    AnimatedVisibility(visible = expanded && breakdown.isNotEmpty()) {
+    ExpandableContent(expanded && breakdown.isNotEmpty()) {
         Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) { GradeValues(breakdown) }
     }
 }
@@ -522,9 +519,8 @@ private fun GradeDisclosureRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         content()
-        if (onClick == null) Spacer(Modifier.size(20.dp)) else Icon(
-            if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-            contentDescription = null,
+        if (onClick == null) Spacer(Modifier.size(20.dp)) else ExpansionArrow(
+            expanded,
             modifier = Modifier.size(20.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )

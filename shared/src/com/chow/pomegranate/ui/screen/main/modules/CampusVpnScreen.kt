@@ -1,19 +1,17 @@
 package com.chow.pomegranate.ui.screen.main.modules
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -21,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -32,9 +31,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
@@ -75,6 +77,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
+import kotlin.math.roundToInt
 
 internal expect val supportsAutomaticVpn: Boolean
 internal expect val supportsVpnRecords: Boolean
@@ -166,13 +169,25 @@ private fun CampusVpnScreen(form: VpnForm) {
         }
     }
     val listState = rememberLazyListState()
-    val scrolled by remember(listState) { derivedStateOf { listState.canScrollBackward } }
+    val cardScroll = rememberVpnCardScrollBehavior(listState)
+    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    suspend fun scrollToTop() {
+        if (listState.canScrollBackward) listState.animateScrollToItem(0)
+        // Programmatic scrolling bypasses nested scroll.
+        val state = cardScroll.state
+        if (state.heightOffset != 0f) {
+            animate(state.heightOffset, 0f, animationSpec = spatial) { value, _ -> state.heightOffset = value }
+        }
+    }
+    val showBackToTop by remember(listState) {
+        derivedStateOf { listState.canScrollBackward && listState.lastScrolledBackward }
+    }
     var previousCount by remember { mutableIntStateOf(accounts.size) }
     LaunchedEffect(accounts.size, stack.lastOrNull()) {
         if (stack.lastOrNull() != CampusVpnRoute) return@LaunchedEffect
         val added = accounts.size > previousCount
         previousCount = accounts.size
-        if (added && listState.canScrollBackward) listState.animateScrollToItem(0)
+        if (added || accounts.isEmpty()) scrollToTop()
     }
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -205,7 +220,7 @@ private fun CampusVpnScreen(form: VpnForm) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.End,
             ) {
-                BackToTopButton(listState)
+                BackToTopButton(showBackToTop) { scope.launch { scrollToTop() } }
                 if (editable) SmallFloatingActionButton(onClick = { accountDialog() }) {
                     Icon(Icons.Rounded.Add, contentDescription = stringResource(Res.string.add_account))
                 }
@@ -229,7 +244,7 @@ private fun CampusVpnScreen(form: VpnForm) {
                     connection = form.connection,
                     compact = compactLandscape,
                     splitPane = wide,
-                    collapsed = !wide && scrolled,
+                    collapse = if (wide) 0f else cardScroll.state.collapsedFraction,
                     enabled = !addOnPlay || editable,
                     onToggle = { if (addOnPlay) accountDialog(forConnection = true) else form.toggleConnection() },
                 )
@@ -278,7 +293,10 @@ private fun CampusVpnScreen(form: VpnForm) {
                     ) { card() }
                 }
             } else {
-                Column(content.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(
+                    content.padding(top = 12.dp).nestedScroll(cardScroll.nestedScrollConnection),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
                     card()
                     list(Modifier.fillMaxWidth().weight(1f))
                 }
@@ -300,6 +318,21 @@ private fun CampusVpnScreen(form: VpnForm) {
     }
 }
 
+@Composable
+internal fun rememberVpnCardScrollBehavior(listState: LazyListState): TopAppBarScrollBehavior {
+    // The switch shrinks by 32 dp and the vertical padding by up to 28 dp.
+    val range = with(LocalDensity.current) { 60.dp.toPx() }
+    val state = remember(listState, range) {
+        val scrolled = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+        TopAppBarState(-range, if (scrolled) -range else 0f, 0f)
+    }
+    return TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        state = state,
+        canScroll = { state.heightOffset < 0f || listState.canScrollForward || listState.canScrollBackward },
+        snapAnimationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+    )
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SiteCard(
@@ -308,7 +341,7 @@ private fun SiteCard(
     connection: VpnConnectionState,
     compact: Boolean,
     splitPane: Boolean,
-    collapsed: Boolean,
+    collapse: Float,
     enabled: Boolean,
     onToggle: () -> Unit,
 ) {
@@ -317,7 +350,6 @@ private fun SiteCard(
         if (status.canStop) 1f else 0f,
         tween(320), label = "VPN switch",
     )
-    val collapse by animateFloatAsState(if (collapsed) 1f else 0f, tween(240), label = "VPN card")
     val switchSize = when {
         compact -> 56.dp
         splitPane -> 72.dp
@@ -354,7 +386,7 @@ private fun SiteCard(
                     verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SiteHeading(site, collapsed = false, modifier = Modifier.weight(1f))
+                        SiteHeading(site, collapse = 0f, modifier = Modifier.weight(1f))
                         VpnSwitch(status, progress, switchSize, enabled, onToggle)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -381,7 +413,7 @@ private fun SiteCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SiteHeading(site, collapsed)
+                    SiteHeading(site, collapse)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -404,20 +436,22 @@ private fun SiteCard(
 }
 
 @Composable
-private fun SiteHeading(site: VpnSite, collapsed: Boolean, modifier: Modifier = Modifier) {
+internal fun SiteHeading(site: VpnSite, collapse: Float, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier) {
         Text(
             site.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = FitLabelSize(16.sp, 22.sp),
         )
-        AnimatedVisibility(
-            visible = !collapsed,
-            enter = expandVertically(tween(240)) + fadeIn(tween(180)),
-            exit = shrinkVertically(tween(240)) + fadeOut(tween(140)),
-        ) {
+        if (collapse < 1f) {
             Text(
-                site.address, modifier = Modifier.padding(bottom = 2.dp),
+                site.address,
+                modifier = Modifier.clipToBounds().layout { measurable, constraints ->
+                    val address = measurable.measure(constraints)
+                    layout(address.width, (address.height * (1f - collapse)).roundToInt()) {
+                        address.placeRelativeWithLayer(0, 0) { alpha = 1f - collapse }
+                    }
+                }.padding(top = 4.dp, bottom = 2.dp),
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = FitLabelSize(10.sp, 14.sp),
             )

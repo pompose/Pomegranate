@@ -1,6 +1,5 @@
 package com.chow.pomegranate.ui.screen.login
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -457,15 +456,11 @@ private fun LoginScreen(
                         enabled = !formLocked,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(stringResource(Res.string.set_second_classroom_password)); Spacer(
-                        Modifier.width(8.dp)
-                    )
-                        Icon(
-                            if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            null
-                        )
+                        Text(stringResource(Res.string.set_second_classroom_password))
+                        Spacer(Modifier.width(8.dp))
+                        ExpansionArrow(expanded)
                     }
-                    AnimatedVisibility(target == LoginTarget.SecondClassroom || expanded) {
+                    ExpandableContent(target == LoginTarget.SecondClassroom || expanded) {
                         PomStateTextField(
                             secondPassword,
                             fieldModifier(3),

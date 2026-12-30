@@ -1,14 +1,11 @@
 package com.chow.pomegranate.ui.screen.feature
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.twotone.SearchOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -223,11 +220,13 @@ private fun ProgressCourseItem(
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium
                 )
-                Icon(
-                    if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    if (expanded) stringResource(Res.string.collapse_course_info) else stringResource(
-                        Res.string.expand_course_info
-                    ), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant
+                ExpansionArrow(
+                    expanded,
+                    modifier = Modifier.size(20.dp),
+                    contentDescription = stringResource(
+                        if (expanded) Res.string.collapse_course_info else Res.string.expand_course_info
+                    ),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             FlowRow(
@@ -251,7 +250,7 @@ private fun ProgressCourseItem(
                     color = if (course.completed == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            AnimatedVisibility(expanded) {
+            ExpandableContent(expanded) {
                 Column(
                     Modifier.fillMaxWidth().padding(top = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
