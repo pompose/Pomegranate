@@ -23,7 +23,13 @@ with TemporaryDirectory() as tmp:
         folder = 'com.chow.pomegranate' if windows else 'com.chow.pomegranate.app'
         # Move to an installation-like path to catch archives tied to the build directory.
         installed = work / 'Application Files' / folder
-        shutil.copytree(desktop / 'app' / folder, installed, symlinks=True)
+        source = desktop / 'app'
+        if sys.platform == 'darwin' and 'MACOS_APP_DIR' in os.environ:
+            source = Path(os.environ['MACOS_APP_DIR'])
+            subprocess.run(['ditto', source / folder, installed], check=True)
+            subprocess.run(['codesign', '--verify', '--deep', '--strict', installed], check=True)
+        else:
+            shutil.copytree(source / folder, installed, symlinks=True)
         image = installed if windows else installed / 'Contents'
         app = image / ('com.chow.pomegranate.exe' if windows else 'MacOS/com.chow.pomegranate')
 

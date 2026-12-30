@@ -19,7 +19,7 @@
             projectRoot = "";
             targets = (AB0000000000000000000010, AB0000000000000000000020);
         };
-        AB0000000000000000000002 = { isa = XCConfigurationList; buildConfigurations = (AB0000000000000000000004); defaultConfigurationName = Debug; };
+        AB0000000000000000000002 = { isa = XCConfigurationList; buildConfigurations = (AB0000000000000000000004, AC0000000000000000000004); defaultConfigurationName = Debug; };
         AB0000000000000000000003 = { isa = PBXGroup; children = (AB0000000000000000000012, AB0000000000000000000022, AB0000000000000000000025, AB0000000000000000000026, AB0000000000000000000032, AD0000000000000000000004, AD0000000000000000000013, AD0000000000000000000023, AB0000000000000000000033); sourceTree = "<group>"; };
         AB0000000000000000000033 = { isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = ../../../iosApp/Configuration/Config.xcconfig; sourceTree = "<group>"; };
         AD0000000000000000000004 = { isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = CampusVPN.xcconfig; sourceTree = "<group>"; };
@@ -28,6 +28,12 @@
             baseConfigurationReference = AD0000000000000000000004;
             name = Debug;
             buildSettings = { CODE_SIGN_STYLE = Automatic; CODE_SIGN_IDENTITY = "Apple Development"; };
+        };
+        AC0000000000000000000004 = {
+            isa = XCBuildConfiguration;
+            baseConfigurationReference = AD0000000000000000000004;
+            name = Release;
+            buildSettings = { CODE_SIGNING_ALLOWED = NO; GCC_OPTIMIZATION_LEVEL = s; ENABLE_HARDENED_RUNTIME = YES; STRIP_INSTALLED_PRODUCT = YES; };
         };
 
         AB0000000000000000000010 = {
@@ -41,13 +47,19 @@
             productReference = AB0000000000000000000012;
             productType = "com.apple.product-type.application";
         };
-        AB0000000000000000000011 = { isa = XCConfigurationList; buildConfigurations = (AB0000000000000000000013); defaultConfigurationName = Debug; };
+        AB0000000000000000000011 = { isa = XCConfigurationList; buildConfigurations = (AB0000000000000000000013, AC0000000000000000000013); defaultConfigurationName = Debug; };
         AB0000000000000000000012 = { isa = PBXFileReference; explicitFileType = wrapper.application; path = com.chow.pomegranate.app; sourceTree = BUILT_PRODUCTS_DIR; };
         AD0000000000000000000013 = { isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = DesktopHost.xcconfig; sourceTree = "<group>"; };
         AB0000000000000000000013 = {
             isa = XCBuildConfiguration;
             baseConfigurationReference = AD0000000000000000000013;
             name = Debug;
+            buildSettings = {  };
+        };
+        AC0000000000000000000013 = {
+            isa = XCBuildConfiguration;
+            baseConfigurationReference = AD0000000000000000000013;
+            name = Release;
             buildSettings = {  };
         };
         AB0000000000000000000014 = {
@@ -73,13 +85,19 @@
             productReference = AB0000000000000000000022;
             productType = "com.apple.product-type.system-extension";
         };
-        AB0000000000000000000021 = { isa = XCConfigurationList; buildConfigurations = (AB0000000000000000000023); defaultConfigurationName = Debug; };
+        AB0000000000000000000021 = { isa = XCConfigurationList; buildConfigurations = (AB0000000000000000000023, AC0000000000000000000023); defaultConfigurationName = Debug; };
         AB0000000000000000000022 = { isa = PBXFileReference; explicitFileType = wrapper.system-extension; path = com.chow.pomegranate.MacCampusTunnel.systemextension; sourceTree = BUILT_PRODUCTS_DIR; };
         AD0000000000000000000023 = { isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = MacCampusTunnel.xcconfig; sourceTree = "<group>"; };
         AB0000000000000000000023 = {
             isa = XCBuildConfiguration;
             baseConfigurationReference = AD0000000000000000000023;
             name = Debug;
+            buildSettings = {  };
+        };
+        AC0000000000000000000023 = {
+            isa = XCBuildConfiguration;
+            baseConfigurationReference = AD0000000000000000000023;
+            name = Release;
             buildSettings = {  };
         };
         AB0000000000000000000024 = {

@@ -179,6 +179,7 @@ jobs:
   apple:
     needs: prepare
     runs-on: macos-26
+    environment: macos-release
     timeout-minutes: 150
     continue-on-error: true
     outputs:
@@ -195,10 +196,34 @@ jobs:
           java-version: '25'
       - name: Apply release version
         run: python .github/scripts/release_version.py --apply
-      - name: Build macOS installer
-        run: ./gradlew :desktopApp:packageDesktop
-      - name: Verify macOS runtime and AOT cache
+      - name: Build macOS app and embed the VPN system extension
+        run: |
+          ./gradlew :desktopApp:createReleaseDistributable
+          bash build-plugins/campus-vpn/build-macos-release.sh
+      - name: Sign embedded JNI libraries before AOT training
+        env:
+          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: python .github/scripts/macos_release.py libraries
+      - name: Rebuild AOT cache for signed libraries
+        run: python .github/scripts/macos_release.py train
+      - name: Sign the app, VPN extension and DMG with Developer ID
+        env:
+          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_HOST_PROFILE_BASE64: ${{ secrets.MACOS_HOST_PROFILE_BASE64 }}
+          MACOS_TUNNEL_PROFILE_BASE64: ${{ secrets.MACOS_TUNNEL_PROFILE_BASE64 }}
+        run: python .github/scripts/macos_release.py package
+      - name: Verify signed macOS runtime and AOT cache
+        env:
+          MACOS_APP_DIR: build/campusvpn/macos-release/products/Release
         run: python .github/scripts/verify_desktop_runtime.py
+      - name: Notarize and staple the single DMG
+        env:
+          MACOS_NOTARY_KEY_BASE64: ${{ secrets.MACOS_NOTARY_KEY_BASE64 }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+        run: python .github/scripts/macos_release.py notarize
       - name: Collect macOS installer
         run: python .github/scripts/collect_installer.py
       - name: Upload macOS installer
@@ -214,6 +239,7 @@ jobs:
     needs: [prepare, apple]
     if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.apple.outputs.artifact-id == '' }}
     runs-on: macos-15
+    environment: macos-release
     timeout-minutes: 150
     env: *apple_env
     steps: *apple_steps

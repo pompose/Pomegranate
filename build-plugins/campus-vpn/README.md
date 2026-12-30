@@ -76,9 +76,12 @@ macOS 或 Linux 需要 Android NDK 28.2.13676358、Bash、Perl、Make、curl、s
 
 ## 桌面端
 
-Windows、Linux 和未嵌入系统扩展的 macOS 构建优先使用应用目录下的 `campus-vpn/openconnect` 或 `openconnect.exe`。只有未随附客户端时才查找系统安装。正式包随附固定版本的 vpnc-script。使用系统客户端时仍需安装对应脚本。各平台需要具备创建隧道和配置路由的权限。小石榴不自动提权。内置客户端按秒向应用报告上下行累计字节数，不发送测速请求。
+GitHub 发布的 macOS 版本使用系统扩展。Windows、Linux 和未嵌入系统扩展的 macOS 构建优先使用应用目录下的 `campus-vpn/openconnect` 或 `openconnect.exe`。只有未随附客户端时才查找系统安装。正式包随附固定版本的 vpnc-script。使用系统客户端时仍需安装对应脚本。各平台需要具备创建隧道和配置路由的权限。小石榴不自动提权。内置客户端按秒向应用报告上下行累计字节数，不发送测速请求。
 
-- macOS 本机开发签名可在 `:desktopApp:createReleaseDistributable` 后运行 `build-plugins/campus-vpn/build-macos-development.sh`。Xcode 使用 iOS 工程里的开发团队，为主应用和 `com.chow.pomegranate.MacCampusTunnel` 分别申请 Mac 开发描述文件，产物写入 `build/campusvpn/macos-development/products/Debug/`。需要在 Xcode 登录并注册测试 Mac。将开发包放在“应用程序”目录，首次手动连接时批准网络扩展和 VPN 配置。此包通过系统扩展复用 iOS 的 Packet Tunnel。对外分发仍需单独使用 Developer ID 签名、分发描述文件和公证。
+- macOS 本机开发签名可在 `:desktopApp:createReleaseDistributable` 后运行 `build-plugins/campus-vpn/build-macos-development.sh`。Xcode 使用 iOS 工程里的开发团队，为主应用和 `com.chow.pomegranate.MacCampusTunnel` 分别申请 Mac 开发描述文件，产物写入 `build/campusvpn/macos-development/products/Debug/`。需要在 Xcode 登录并注册测试 Mac。将开发包放在“应用程序”目录，首次手动连接时批准网络扩展和 VPN 配置。此包通过系统扩展复用 iOS 的 Packet Tunnel。开发描述文件仅适用于已注册的测试 Mac。
+- GitHub 标签发布只生成一个 macOS DMG。主构建和备用构建共用 `macos-release` 环境，按顺序嵌入扩展、签名 JAR 中的原生库、重建 AOT 缓存、签名应用与 DMG、运行验证、提交 Apple 公证并装订公证票据。任一步失败都不会上传未通过检查的安装包。
+- 更换证书时同步更新环境中的 `MACOS_CERTIFICATE_BASE64`（加密 P12）、`MACOS_CERTIFICATE_PASSWORD`、`MACOS_HOST_PROFILE_BASE64` 和 `MACOS_TUNNEL_PROFILE_BASE64`。两个 Developer ID 分发描述文件都需要包含新证书及 `packet-tunnel-provider-systemextension` 权限，主应用另需系统扩展安装权限。
+- 公证凭证使用 `MACOS_NOTARY_KEY_BASE64`（P8）和 `MACOS_NOTARY_KEY_ID`，团队密钥另需 `MACOS_NOTARY_ISSUER_ID`。请将凭证保存在发布环境的 Secrets 中。
 - macOS 和 Linux 打包时由 `:desktopApp:buildDesktopVpn` 调用 `build-desktop.sh`。Linux 需安装 pkg-config、libxml2、OpenSSL、zlib 的开发包，macOS 使用 Xcode SDK 和校验过的 OpenSSL 源码。
 - Windows x64 与 OCR 一样在 MinGW 构建机上执行 `bash build-plugins/campus-vpn/build-desktop.sh Windows`，将整个 `build/campusvpn/client-Windows/` 复制到 Windows 打包机相同目录，包含 OpenConnect、Wintun、vpnc-script-win.js 和许可证。
 - 打包后执行 `.github/scripts/verify_desktop_runtime.py` 检查客户端路径、版本和 Array 支持。
