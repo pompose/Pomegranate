@@ -7,8 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,10 +21,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.PopupProperties
 import androidx.navigation3.runtime.result.ResultEffect
 import com.chow.pomegranate.*
 import com.chow.pomegranate.repository.TimetableCustomizationRepository
@@ -196,29 +196,9 @@ internal fun ExamEditSheet(
             }
             item {
                 Spacer(Modifier.height(12.dp))
-                var focused by remember { mutableStateOf(false) }
-                var dismissed by remember(location, campus) { mutableStateOf(false) }
-                Box(Modifier.fillMaxWidth()) {
-                    PomStateTextField(
-                        room, Modifier.fillMaxWidth().onFocusChanged {
-                            focused = it.hasFocus
-                        },
-                        label = stringResource(Res.string.exam_classroom),
-                        placeholder = stringResource(Res.string.exam_optional), enabled = !busy,
-                    )
-                    ExamSuggestions(focused && !dismissed && rooms.isNotEmpty(), focused, { dismissed = true }) {
-                        rooms.forEach { match ->
-                            DropdownMenuItem(
-                                text = { Text(match.examRoom) },
-                                trailingIcon = { Text(campusMapCampusText(match.campus)) },
-                                onClick = {
-                                    building = match.place.name
-                                    room.setTextAndPlaceCursorAtEnd(match.examRoom)
-                                    dismissed = true
-                                },
-                            )
-                        }
-                    }
+                ExamRoomInput(room, campus, rooms, enabled = !busy) { match ->
+                    building = match.place.name
+                    room.setTextAndPlaceCursorAtEnd(match.examRoom)
                 }
             }
             item {
@@ -329,32 +309,66 @@ private fun ExamCampusField(campus: Campus?, enabled: Boolean, onSelect: (Campus
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExamSuggestions(
     expanded: Boolean,
-    focused: Boolean,
     dismiss: () -> Unit,
+    field: @Composable (Modifier) -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val position = if (focused) MenuAnchorPosition.Above else MenuAnchorPosition.Below
-    DropdownMenuPopup(
-        expanded = expanded,
-        onDismissRequest = dismiss,
-        popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(position),
-        properties = PopupProperties(focusable = !focused),
+    val density = LocalDensity.current
+    val ime = WindowInsets.ime.getBottom(density)
+    val available = with(density) { (LocalWindowInfo.current.containerSize.height - ime).coerceAtLeast(0).toDp() }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { if (!it) dismiss() }) {
+        // Typing and the course picker control expansion. Tapping the text only moves the cursor.
+        field(Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = false))
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = dismiss,
+            modifier = Modifier.heightIn(max = available * .4f),
+            matchAnchorWidth = false,
+            content = content,
+        )
+    }
+}
+
+@Composable
+internal fun ExamRoomInput(
+    room: TextFieldState,
+    campus: Campus?,
+    rooms: List<CampusPlaceMatch>,
+    enabled: Boolean,
+    onChoose: (CampusPlaceMatch) -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    var dismissed by remember(room.text.toString().trim(), campus) { mutableStateOf(false) }
+    ExamSuggestions(
+        expanded = enabled && focused && !dismissed && rooms.isNotEmpty(),
+        dismiss = { dismissed = true },
+        field = { anchor ->
+            PomStateTextField(
+                room, anchor.onFocusChanged { focused = it.hasFocus },
+                label = stringResource(Res.string.exam_classroom),
+                placeholder = stringResource(Res.string.exam_optional), enabled = enabled,
+            )
+        },
     ) {
-        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 4.dp) {
-            Column(
-                Modifier.widthIn(min = 220.dp, max = 340.dp).heightIn(max = 256.dp)
-                    .verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
-                content = content,
+        rooms.forEach { match ->
+            DropdownMenuItem(
+                text = { Text(match.examRoom) },
+                trailingIcon = { Text(campusMapCampusText(match.campus)) },
+                onClick = {
+                    dismissed = true
+                    onChoose(match)
+                },
             )
         }
     }
 }
 
 @Composable
-private fun ExamCourseInput(
+internal fun ExamCourseInput(
     choices: List<ExamCourseChoice>,
     hasTimetable: Boolean,
     value: String,
@@ -366,61 +380,62 @@ private fun ExamCourseInput(
     var focused by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
     var showAll by remember { mutableStateOf(false) }
+    // Focus briefly leaves the arrow before the editable anchor receives it.
+    LaunchedEffect(focused) { if (!focused) expanded = false }
     val options = if (showAll) choices else choices.filter { it.matches(value.trim()) }
     val labels = remember(choices) {
         val counts = choices.groupingBy { it.label }.eachCount()
         choices.associateWith { if (counts[it.label] == 1) it.label else it.original }
     }
-    Box(Modifier.fillMaxWidth()) {
-        PomTextField(
-            value,
-            onValueChange = {
-                onInput(it)
-                showAll = false
-                expanded = it.isNotBlank()
-            },
-            modifier = Modifier.fillMaxWidth()
-                .onFocusChanged {
-                    if (!it.hasFocus) expanded = false
-                    focused = it.hasFocus
+    ExamSuggestions(
+        expanded = enabled && expanded && hasTimetable && (showAll || options.isNotEmpty()),
+        dismiss = { expanded = false },
+        field = { anchor ->
+            PomTextField(
+                value,
+                onValueChange = {
+                    onInput(it)
+                    showAll = false
+                    expanded = it.isNotBlank()
                 },
-            label = stringResource(Res.string.course_name),
-            placeholder = stringResource(Res.string.course_name_hint),
-            enabled = enabled,
-            trailingIcon = {
-                Row {
-                    if (value.isNotEmpty()) IconButton(onClick = {
-                        expanded = false
-                        onInput("")
-                    }, enabled = enabled) {
-                        Icon(Icons.Rounded.Close, stringResource(Res.string.search_clear))
+                modifier = anchor.onFocusChanged { focused = it.hasFocus },
+                label = stringResource(Res.string.course_name),
+                placeholder = stringResource(Res.string.course_name_hint),
+                enabled = enabled,
+                trailingIcon = {
+                    Row {
+                        if (value.isNotEmpty()) IconButton(onClick = {
+                            expanded = false
+                            onInput("")
+                        }, enabled = enabled) {
+                            Icon(Icons.Rounded.Close, stringResource(Res.string.search_clear))
+                        }
+                        if (hasTimetable) IconButton(enabled = enabled, onClick = {
+                            showAll = true
+                            expanded = true
+                        }) {
+                            Icon(Icons.Rounded.ExpandMore, stringResource(Res.string.exam_pick_course))
+                        }
                     }
-                    if (hasTimetable) IconButton(enabled = enabled, onClick = {
-                        showAll = true
-                        expanded = true
-                    }) {
-                        Icon(Icons.Rounded.ExpandMore, stringResource(Res.string.exam_pick_course))
-                    }
-                }
-            },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            onKeyboardAction = { focus.clearFocus() },
-        )
-        ExamSuggestions(enabled && expanded && hasTimetable && (showAll || options.isNotEmpty()), focused, { expanded = false }) {
-            if (options.isEmpty() && showAll) DropdownMenuItem(
-                text = { Text(stringResource(Res.string.no_matching_courses)) },
-                enabled = false, onClick = {},
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                onKeyboardAction = { focus.clearFocus() },
             )
-            options.forEach { choice ->
-                DropdownMenuItem(
-                    text = { Text(labels.getValue(choice)) },
-                    onClick = {
-                        expanded = false
-                        focus.clearFocus()
-                        onChoose(choice.original)
-                    },
-                )
-            }
+        },
+    ) {
+        if (options.isEmpty() && showAll) DropdownMenuItem(
+            text = { Text(stringResource(Res.string.no_matching_courses)) },
+            enabled = false, onClick = {},
+        )
+        options.forEach { choice ->
+            DropdownMenuItem(
+                text = { Text(labels.getValue(choice)) },
+                onClick = {
+                    expanded = false
+                    focus.clearFocus()
+                    onChoose(choice.original)
+                },
+            )
         }
     }
 }
