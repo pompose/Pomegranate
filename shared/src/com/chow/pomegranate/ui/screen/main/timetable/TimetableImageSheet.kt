@@ -118,7 +118,7 @@ internal fun TimetableImageSheet(route: TimetableImageRoute) {
     var cachedImage by remember(route, window, mode, style, ratio, colors, topInset) { mutableStateOf<ImageFile?>(null) }
 
     fun finish(message: String) {
-        if (stack.lastOrNull() == route) stack.removeLastOrNull()
+        stack.finishTimetableOption(route)
         feedback.launch { snackbar.showSnackbar(message) }
     }
 
@@ -239,7 +239,7 @@ internal fun TimetableImageSheet(route: TimetableImageRoute) {
         }
     }
     val actions: @Composable () -> Unit = {
-        ExportActions(!busy, { stack.removeLastOrNull() }, { export(true) }, { export(false) })
+        ExportActions(!busy, { if (stack.lastOrNull() == route) stack.removeLastOrNull() }, { export(true) }, { export(false) })
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth >= 600.dp && density.fontScale <= 1.5f) {

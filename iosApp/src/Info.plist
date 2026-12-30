@@ -10,6 +10,8 @@
 	<array><string>com.chow.pomegranate.electricity</string></array>
 	<key>UIBackgroundModes</key>
 	<array><string>fetch</string></array>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>按你设定的时间，在上课或考试前响铃。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>通过校园网查询宿舍用电记录</string>
 	<key>NSAppTransportSecurity</key>

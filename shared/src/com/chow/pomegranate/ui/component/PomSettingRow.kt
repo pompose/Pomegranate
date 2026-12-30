@@ -63,7 +63,7 @@ internal fun PomSettingValueRow(
 }
 
 @Composable
-private fun SettingRowSurface(
+internal fun SettingRowSurface(
     icon: ImageVector, variant: Int, modifier: Modifier, onClick: () -> Unit,
     content: @Composable RowScope.() -> Unit,
 ) {

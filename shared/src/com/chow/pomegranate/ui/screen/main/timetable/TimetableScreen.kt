@@ -23,7 +23,6 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material.icons.twotone.EventSeat
 import androidx.compose.material3.*
 import androidx.compose.material3.FloatingToolbarDefaults.floatingToolbarVerticalNestedScroll
 import androidx.compose.runtime.*
@@ -42,10 +41,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -58,16 +53,10 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.result.ResultEffect
 import com.chow.pomegranate.Res
-import com.chow.pomegranate.auto_generate_selection_timetable
 import com.chow.pomegranate.personal_timetable_invalid_response
 import com.chow.pomegranate.service.academic.affairs.internal.parser.TimetableFormatException
-import com.chow.pomegranate.back_to_current_week
-import com.chow.pomegranate.back_to_today
 import com.chow.pomegranate.classroom
-import com.chow.pomegranate.LocalOpenToday
 import com.chow.pomegranate.LocalTodayNavigation
-import com.chow.pomegranate.today_window
-import com.chow.pomegranate.export_timetable_image
 import com.chow.pomegranate.instructor
 import com.chow.pomegranate.next_day
 import com.chow.pomegranate.next_week
@@ -87,22 +76,15 @@ import com.chow.pomegranate.retry
 import com.chow.pomegranate.select_date
 import com.chow.pomegranate.select_week
 import com.chow.pomegranate.selection_generated
-import com.chow.pomegranate.selection_timetable_refresh_hint
-import com.chow.pomegranate.switch_semester
 import com.chow.pomegranate.service.academic.affairs.model.CourseExam
 import com.chow.pomegranate.service.academic.affairs.model.Timetable
-import com.chow.pomegranate.timetable_show_exams
 import com.chow.pomegranate.ui.screen.exam.ExamDetailRoute
 import com.chow.pomegranate.ui.screen.exam.examTimeNow
 import com.chow.pomegranate.utils.timeFormat
 import com.chow.pomegranate.service.academic.affairs.model.TimetableCourse
 import com.chow.pomegranate.service.foundation.Campus
 import com.chow.pomegranate.service.foundation.Semester
-import com.chow.pomegranate.show_audit_badge
-import com.chow.pomegranate.show_courses_outside_week
-import com.chow.pomegranate.show_selection_badge
 import com.chow.pomegranate.timetable
-import com.chow.pomegranate.timetable_card_style
 import com.chow.pomegranate.timetable_day_view
 import com.chow.pomegranate.timetable_notes
 import com.chow.pomegranate.timetable_options
@@ -113,7 +95,6 @@ import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.ui.theme.ExamColors
 import com.chow.pomegranate.ui.screen.campusmap.campusInLocation
 import com.chow.pomegranate.ui.screen.login.LoginRoute
-import com.chow.pomegranate.ui.screen.main.modules.Module
 import com.chow.pomegranate.utils.campusZone
 import com.chow.pomegranate.week_number
 import kotlin.math.roundToInt
@@ -163,21 +144,6 @@ private fun TimetableContent(
     val showOtherWeeks by viewModel.showOtherWeeks.collectAsState()
     val showExams by viewModel.showExams.collectAsState()
     val examAnchor by viewModel.examAnchor.collectAsState()
-    val autoGenerateTimetable by viewModel.autoGenerateTimetable.collectAsState()
-    var showSelectionHint by remember(autoGenerateTimetable != null) { mutableStateOf(false) }
-    if (showSelectionHint && autoGenerateTimetable == true) {
-        val snackbar = LocalSnackbarHostState.current
-        val message = stringResource(
-            Res.string.selection_timetable_refresh_hint,
-            stringResource(Module.CourseSelection.label),
-            stringResource(Res.string.refresh),
-        )
-        LaunchedEffect(snackbar, message) {
-            snackbar.showSnackbar(message)
-            showSelectionHint = false
-        }
-    }
-    val visibleBadges = LocalVisibleCourseBadges.current
     val savedDayView by viewModel.dayView.collectAsState()
     val weekCardStyle by viewModel.weekCardStyle.collectAsState()
     val dayCardStyle by viewModel.dayCardStyle.collectAsState()
@@ -235,7 +201,6 @@ private fun TimetableContent(
     val courseColors = remember(cardStyle, timetableCourses, colors, exams) {
         cardStyle.courseColors(timetableCourses, colors, exams)
     }
-    var showCardStyleDialog by rememberSaveable { mutableStateOf(false) }
     var previousMode by remember { mutableStateOf<Boolean?>(null) }
     var navigationTarget by remember { mutableStateOf<Int?>(null) }
 
@@ -304,17 +269,8 @@ private fun TimetableContent(
             )
         )
     }
-    if (showCardStyleDialog) {
-        TimetableCardStyleDialog(
-            dayView = useDayView,
-            selected = cardStyle,
-            onSelect = {
-                viewModel.setCardStyle(useDayView, it)
-                showCardStyleDialog = false
-            },
-            onDismiss = { showCardStyleDialog = false },
-        )
-    }
+    val showReturn = success != null && !historical &&
+        if (useDayView) dateAt(dayPager.currentPage) != today else displayedWeek != currentWeek
     var headerHeight by remember { mutableIntStateOf(0) }
     var timestampHeightPx by remember { mutableIntStateOf(0) }
     val systemBars = WindowInsets.systemBars
@@ -323,9 +279,6 @@ private fun TimetableContent(
             displayedWeek.takeIf { success != null },
             success?.takeUnless { it.examOnly }?.timetable,
             useDayView,
-            showOtherWeeks,
-            showExams,
-            autoGenerateTimetable,
             timestamp = {
                 val unplaced = examsByWeek.filterKeys { it == null || it !in 0 until TIMETABLE_MAX_WEEK }
                     .values.flatten()
@@ -352,39 +305,26 @@ private fun TimetableContent(
                 )
             },
             archivedSemester = semester.takeIf { historical },
-            showReturn = success != null && !historical && if (useDayView) dateAt(dayPager.currentPage) != today else displayedWeek != currentWeek,
-            onPickSemester = { backStack.add(PersonalTimetableSemestersRoute(semester)) },
+            showReturn = showReturn,
             onReturnToday = viewModel::returnToToday,
             onDayView = {
                 viewModel.setDayView(it)
                 viewingSelectedDay = false
             },
             onPickWeek = { backStack.add(TimetableWeekRoute(displayedWeek)) },
-            onShowOtherWeeks = viewModel::setShowOtherWeeks,
-            onShowExams = viewModel::setShowExams,
-            onAutoGenerateTimetable = { enabled ->
-                showSelectionHint = enabled
-                viewModel.setAutoGenerateTimetable(enabled)
-            },
             modifier = Modifier.onSizeChanged { headerHeight = it.height },
-            onBadgeVisibilityChange = viewModel::setBadgeVisible,
-            onExport = {
-                success?.let {
+            onOptions = {
+                if (backStack.lastOrNull() !is TimetableOptionsRoute) {
                     backStack.add(
-                        TimetableImageRoute(
-                            it.timetable.copy(userId = "", note = null), campus,
-                            customizations.mapValues { (_, value) -> value.copy(note = "") },
-                            weekCardStyle ?: TimetableCardStyle.Classic, visibleBadges,
-                            displayedWeek,
+                        TimetableOptionsRoute(
+                            dayView = useDayView, showReturn = showReturn, week = displayedWeek,
                             topInset = headerHeight.coerceAtLeast(systemBars.getTop(density)),
                             bottomInset = systemBars.getBottom(density),
                         )
                     )
                 }
             },
-            onPickCardStyle = { showCardStyleDialog = true },
             onNotes = { success?.let { backStack.add(TimetableNotesRoute(it.timetable.note.orEmpty())) } },
-            onRefresh = viewModel::refresh
         )
     }) { padding ->
         val horizontal = PaddingValues(
@@ -530,9 +470,6 @@ private fun TimetableHeader(
     week: Int?,
     timetable: Timetable?,
     dayView: Boolean,
-    showOtherWeeks: Boolean,
-    showExams: Boolean,
-    autoGenerateTimetable: Boolean?,
     timestamp: @Composable () -> Unit,
     canGoPrevious: Boolean,
     canGoNext: Boolean,
@@ -540,21 +477,13 @@ private fun TimetableHeader(
     onNext: () -> Unit,
     archivedSemester: Semester?,
     showReturn: Boolean,
-    onPickSemester: () -> Unit,
     onReturnToday: () -> Unit,
     onDayView: (Boolean) -> Unit,
     onPickWeek: () -> Unit,
-    onShowOtherWeeks: (Boolean) -> Unit,
-    onShowExams: (Boolean) -> Unit,
-    onAutoGenerateTimetable: (Boolean) -> Unit,
-    onBadgeVisibilityChange: (CourseBadge, Boolean) -> Unit,
     modifier: Modifier,
-    onExport: () -> Unit,
-    onPickCardStyle: () -> Unit,
+    onOptions: () -> Unit,
     onNotes: () -> Unit,
-    onRefresh: () -> Unit
 ) {
-    var menu by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val window = LocalWindowInfo.current.containerSize
     val width = with(density) { window.width.toDp() }
@@ -568,85 +497,11 @@ private fun TimetableHeader(
         "${timetable.semester} · ${stringResource(Res.string.selection_generated)}"
     } else archivedSemester?.toString()
     val options: @Composable () -> Unit = {
-        Box {
-            IconButton(
-                onClick = { menu = true },
-                modifier = if (compact) Modifier.size(compactActionSize) else Modifier
-            ) {
-                Icon(Icons.Rounded.MoreVert, stringResource(Res.string.timetable_options))
-            }
-            DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.refresh_timetable)) },
-                    leadingIcon = { Icon(Icons.Rounded.Refresh, null) },
-                    onClick = { menu = false; onRefresh() })
-                LocalOpenToday.current?.let { open ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.today_window)) },
-                        leadingIcon = { Icon(Icons.Rounded.Today, null) },
-                        onClick = { menu = false; open() },
-                    )
-                }
-                if (showReturn) DropdownMenuItem(
-                    text = {
-                        Text(
-                            if (dayView) stringResource(Res.string.back_to_today) else stringResource(
-                                Res.string.back_to_current_week
-                            )
-                        )
-                    },
-                    leadingIcon = { Icon(Icons.Rounded.Today, null) },
-                    onClick = { menu = false; onReturnToday() })
-                DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.switch_semester)) },
-                    leadingIcon = { Icon(Icons.Rounded.CalendarMonth, null) },
-                    onClick = { menu = false; onPickSemester() },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.export_timetable_image)) },
-                    leadingIcon = { Icon(Icons.Rounded.Image, null) },
-                    enabled = !timetable?.courses.isNullOrEmpty(),
-                    onClick = { menu = false; onExport() },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(Res.string.timetable_card_style)) },
-                    leadingIcon = { Icon(Icons.Rounded.Palette, null) },
-                    onClick = { menu = false; onPickCardStyle() },
-                )
-                TimetableCheckboxItem(
-                    stringResource(Res.string.show_courses_outside_week),
-                    Icons.Rounded.Visibility,
-                    showOtherWeeks,
-                    onShowOtherWeeks,
-                )
-                TimetableCheckboxItem(
-                    stringResource(Res.string.timetable_show_exams),
-                    Module.ExamSchedule.icon,
-                    showExams,
-                    onShowExams,
-                )
-                val visibleBadges = LocalVisibleCourseBadges.current
-                TimetableCheckboxItem(
-                    stringResource(Res.string.show_selection_badge),
-                    Module.CourseSelection.icon,
-                    CourseBadge.Selection in visibleBadges,
-                ) { onBadgeVisibilityChange(CourseBadge.Selection, it) }
-                TimetableCheckboxItem(
-                    stringResource(Res.string.show_audit_badge),
-                    Icons.TwoTone.EventSeat,
-                    CourseBadge.Audit in visibleBadges,
-                ) { onBadgeVisibilityChange(CourseBadge.Audit, it) }
-                if (autoGenerateTimetable != null) {
-                    TimetableCheckboxItem(
-                        stringResource(Res.string.auto_generate_selection_timetable),
-                        Icons.Rounded.EventRepeat,
-                        autoGenerateTimetable,
-                    ) { enabled ->
-                        if (enabled) menu = false
-                        onAutoGenerateTimetable(enabled)
-                    }
-                }
-            }
+        IconButton(
+            onClick = onOptions,
+            modifier = if (compact) Modifier.size(compactActionSize) else Modifier
+        ) {
+            Icon(Icons.Rounded.MoreVert, stringResource(Res.string.timetable_options))
         }
     }
     if (compact) {
@@ -777,25 +632,6 @@ private fun TimetableHeader(
             timestamp()
         })
     }
-}
-
-@Composable
-private fun TimetableCheckboxItem(
-    label: String,
-    icon: ImageVector,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    DropdownMenuItem(
-        text = { Text(label) },
-        leadingIcon = { Icon(icon, null) },
-        trailingIcon = { Checkbox(checked, onCheckedChange = null) },
-        modifier = Modifier.semantics {
-            role = Role.Checkbox
-            toggleableState = ToggleableState(checked)
-        },
-        onClick = { onCheckedChange(!checked) },
-    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

@@ -34,6 +34,9 @@ internal class MeterAccess(
     val backgroundRefreshAvailable: Boolean = true,
     val notificationUnavailable: StringResource? = null,
     val showNotificationSettingsMenu: Boolean = false,
+    // Completed foreground checks, including a return from Settings without granting access.
+    val notificationCheck: Int = 0,
+    val notificationSettingsRequired: () -> Boolean = { false },
 )
 
 @Composable

@@ -60,7 +60,10 @@ class BottomSheetSceneStrategy<T : Any>(private val listDetail: SceneStrategy<T>
             if (maxWidth != null) put(SheetWidthMetadata, maxWidth)
         }
 
-        internal fun sheetPage(): Map<String, Any> = mapOf(BottomSheetMetadata to Presentation.SheetPage)
+        internal fun sheetPage(maxWidth: Dp? = null): Map<String, Any> = buildMap {
+            put(BottomSheetMetadata, Presentation.SheetPage)
+            if (maxWidth != null) put(SheetWidthMetadata, maxWidth)
+        }
 
         fun adaptiveDetail(scrollBottomInset: Boolean = false): Map<String, Any> = buildMap {
             put(BottomSheetMetadata, Presentation.ListDetail)

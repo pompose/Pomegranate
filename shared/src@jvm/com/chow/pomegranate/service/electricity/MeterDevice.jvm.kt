@@ -3,6 +3,7 @@ package com.chow.pomegranate.service.electricity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -23,12 +24,18 @@ internal actual fun rememberMeterAccess(demo: Boolean): MeterAccess? {
     val scope = rememberCoroutineScope()
     var permission by remember { mutableStateOf<DesktopPermission?>(null) }
     var requesting by remember { mutableStateOf(false) }
+    var check by remember { mutableIntStateOf(0) }
     val focused = LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(focused, requesting) {
-        if (focused && !requesting) permission = notifications.permission()
+        if (focused && !requesting) {
+            permission = notifications.permission()
+            check++
+        }
     }
     return MeterAccess(
         notificationsEnabled = permission?.let { it == DesktopPermission.Allowed },
+        notificationCheck = check,
+        notificationSettingsRequired = { permission == DesktopPermission.Denied },
         notificationUnavailable = permission?.unavailable,
         requestNotifications = { result ->
             requesting = true

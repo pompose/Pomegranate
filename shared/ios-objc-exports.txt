@@ -1,6 +1,13 @@
 // Swift entry points used by ContentView.swift and iOSApp.swift.
 callable com.chow.pomegranate.MainTabs.*
 callable com.chow.pomegranate.service.electricity.AppleMeterRefresh.*
+callable com.chow.pomegranate.reminder.AppleClassAlarms.*
+callable com.chow.pomegranate.reminder.AppleClassAlarm.*
+function com.chow.pomegranate.reminder.AppleClassAlarmHost.authorized
+function com.chow.pomegranate.reminder.AppleClassAlarmHost.canRequest
+function com.chow.pomegranate.reminder.AppleClassAlarmHost.requestAccess
+function com.chow.pomegranate.reminder.AppleClassAlarmHost.openSettings
+function com.chow.pomegranate.reminder.AppleClassAlarmHost.reconcile
 
 // List protocol methods individually to avoid exporting inherited Kotlin Any methods.
 function com.chow.pomegranate.service.electricity.AppleMeterHost.schedule

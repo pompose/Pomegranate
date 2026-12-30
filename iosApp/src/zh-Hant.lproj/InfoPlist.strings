@@ -1,3 +1,4 @@
 "CFBundleDisplayName" = "小石榴";
+"NSAlarmKitUsageDescription" = "依你設定的時間，在上課或考試前響鈴。";
 "NSCameraUsageDescription" = "使用相機掃描 QR 碼，以新增 OTP 帳戶。";
 "NSPhotoLibraryUsageDescription" = "從相簿選取 QR 碼圖片，以新增 OTP 帳戶。";

@@ -198,6 +198,9 @@ import com.chow.pomegranate.ui.screen.main.timetable.TimetableDateRoute
 import com.chow.pomegranate.ui.screen.main.timetable.TimetableEditRoute
 import com.chow.pomegranate.ui.screen.main.timetable.TimetableImageRoute
 import com.chow.pomegranate.ui.screen.main.timetable.TimetableNotesRoute
+import com.chow.pomegranate.ui.screen.main.timetable.TimetableOptionsRoute
+import com.chow.pomegranate.ui.screen.main.timetable.TimetableViewModel
+import com.chow.pomegranate.ui.screen.main.timetable.LocalTimetableViewModel
 import com.chow.pomegranate.ui.screen.main.timetable.TimetableWeekRoute
 import com.chow.pomegranate.ui.screen.main.timetable.rememberTimetableCourseSceneStrategy
 import com.chow.pomegranate.ui.screen.notice.NoticeDetailRoute
@@ -234,6 +237,8 @@ import com.chow.pomegranate.ui.screen.settings.UpdateDownloadIndicator
 import com.chow.pomegranate.ui.screen.settings.VersionDetailsRoute
 import com.chow.pomegranate.ui.screen.settings.VersionHistoryRoute
 import com.chow.pomegranate.ui.screen.settings.WeekSettingRoute
+import com.chow.pomegranate.reminder.ClassReminderRoute
+import com.chow.pomegranate.reminder.ScheduleClassReminders
 import com.chow.pomegranate.ui.screen.settings.settingsEntry
 import com.chow.pomegranate.ui.screen.transcript.TranscriptDetailRoute
 import com.chow.pomegranate.ui.screen.transcript.TranscriptGpaRoute
@@ -269,6 +274,7 @@ private fun createSavedStateConfiguration() = SavedStateConfiguration {
             subclass(AvatarActionsRoute::class)
             subclass(MainRoute::class)
             subclass(SettingsRoute::class)
+            subclass(ClassReminderRoute::class)
             subclass(AppUpdateRoute::class)
             subclass(VersionHistoryRoute::class)
             subclass(VersionDetailsRoute::class)
@@ -286,6 +292,7 @@ private fun createSavedStateConfiguration() = SavedStateConfiguration {
             subclass(AuditCourseRemoveRoute::class)
             subclass(TimetableImageRoute::class)
             subclass(TimetableNotesRoute::class)
+            subclass(TimetableOptionsRoute::class)
             subclass(TimetableCourseRoute::class)
             subclass(TimetableEditRoute::class)
             subclass(TimetableWeekRoute::class)
@@ -444,6 +451,7 @@ fun App(
             val snackbarHostState = remember { SnackbarHostState() }
             val mainNavigationInsets = remember { MutableWindowInsets() }
             val feedbackScope = rememberCoroutineScope()
+            if (!isPreview) ScheduleClassReminders()
             if (!isPreview && demoEnabled == false) MeterPolling()
             if (!isPreview && onTodayChanged != null) PublishTodaySchedule(onTodayChanged)
 
@@ -460,6 +468,8 @@ fun App(
             // 切换数据作用域时保留 NavDisplay，避免重复注册页面的保存状态。
             val modeViewModels =
                 rememberViewModelStoreProvider(key = "pomegranate-mode:$demoEnabled")
+            // 课表和选项弹层共享同一份状态，按演示模式隔离，避免打开弹层时再次加载课表。
+            val timetableOwner = rememberViewModelStoreOwner("main-timetable", modeViewModels, savedStateRegistryOwner = null)
             val demoVpn = if (demoEnabled == true) {
                 val owner = rememberViewModelStoreOwner("demo-vpn", modeViewModels, savedStateRegistryOwner = null)
                 viewModel(viewModelStoreOwner = owner) { DemoVpnSession() }
@@ -497,7 +507,7 @@ fun App(
                 val handlesLoginLocally = when (val destination = backStack.lastOrNull()) {
                     CourseSelectionRoute, is CourseRequestOrderRoute, is CourseGroupPickerRoute,
                     is CourseGroupExcludeRoute, is CourseGroupRemoveRoute -> true
-                    MainRoute, AcademicAlertRoute, ExamRoute, is ExamDetailRoute, is ExamOverlay, TranscriptRoute,
+                    MainRoute, ClassReminderRoute, AcademicAlertRoute, ExamRoute, is ExamDetailRoute, is ExamOverlay, TranscriptRoute,
                     ElectricityRoute, MeterSubscriptionsRoute, is MeterSettingsRoute, is ElectricityOverlay,
                     is TranscriptDetailRoute, is TranscriptGpaRoute, TranscriptGpaRulesRoute, is AdaptiveStudyDetailRoute,
                     AcademicProgramRoute, AcademicProgramSearchRoute, CampusCalendarRoute,
@@ -506,7 +516,7 @@ fun App(
                     SchoolTimetableDataRoute, is SchoolSemesterRoute,
                     is SchoolTimetableDeleteRoute, is PersonalTimetableSemestersRoute, is PersonalTimetableDeleteRoute,
                     is AuditBatchRoute, is AuditCourseRemoveRoute, is TimetableCourseRoute, is TimetableNotesRoute,
-                    is TimetableImageRoute, is TimetableWeekRoute, is TimetableDateRoute -> true
+                    is TimetableOptionsRoute, is TimetableImageRoute, is TimetableWeekRoute, is TimetableDateRoute -> true
                     is StudyDetailRoute -> destination.schoolTimetable != null
                     else -> false
                 }
@@ -548,6 +558,7 @@ fun App(
                 LocalClassroomReplacements provides classrooms,
                 LocalCourseNameReplacements provides courseNames,
                 LocalAppUpdateViewModel provides updateViewModel,
+                LocalTimetableViewModel provides koinViewModel<TimetableViewModel>(viewModelStoreOwner = timetableOwner),
             ) {
                 // 根布局自己铺主题背景色：NavDisplay 转场时两侧场景可能都还没画上，
                 // 不铺的话会直接露出窗口背景（深色模式下就是那一闪的白）

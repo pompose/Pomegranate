@@ -1,3 +1,4 @@
 "CFBundleDisplayName" = "Pomegranate";
+"NSAlarmKitUsageDescription" = "Ring an alarm before classes or exams at the time you choose.";
 "NSCameraUsageDescription" = "Scan a QR code to add an OTP account.";
 "NSPhotoLibraryUsageDescription" = "Choose a QR code image to add an OTP account.";

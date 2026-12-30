@@ -42,8 +42,9 @@ Java_com_chow_pomegranate_service_electricity_MacMeterNotifications_authorizatio
                 }];
                 return;
             }
-            result = settings.authorizationStatus == UNAuthorizationStatusAuthorized ||
-                     settings.authorizationStatus == UNAuthorizationStatusProvisional;
+            result = settings.authorizationStatus == UNAuthorizationStatusDenied ? -2 :
+                     (settings.authorizationStatus == UNAuthorizationStatusAuthorized ||
+                      settings.authorizationStatus == UNAuthorizationStatusProvisional);
             dispatch_semaphore_signal(done);
         }];
         dispatch_time_t timeout = dispatch_time(DISPATCH_TIME_NOW, (request ? 120LL : 5LL) * NSEC_PER_SEC);

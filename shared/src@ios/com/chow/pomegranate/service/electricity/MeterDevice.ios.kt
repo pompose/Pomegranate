@@ -2,6 +2,7 @@ package com.chow.pomegranate.service.electricity
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,7 +25,7 @@ import kotlin.coroutines.resume
 interface AppleMeterHost {
     fun schedule(delayMillis: Long): Boolean
     fun backgroundRefreshAvailable(): Boolean
-    fun notificationsEnabled(result: (Boolean) -> Unit)
+    fun notificationsEnabled(result: (Boolean, Boolean) -> Unit)
     fun openNotificationSettings()
     fun requestNotifications(result: (Boolean) -> Unit)
     fun post(id: String, title: String, message: String, result: (Boolean) -> Unit)
@@ -68,19 +69,31 @@ internal actual fun rememberMeterAccess(demo: Boolean): MeterAccess? {
     if (demo) return null
     val host = AppleMeterRefresh.host
     var enabled by remember { mutableStateOf<Boolean?>(null) }
+    var denied by remember { mutableStateOf(false) }
+    var check by remember { mutableIntStateOf(0) }
     var backgroundAvailable by remember { mutableStateOf(host.backgroundRefreshAvailable()) }
     LifecycleResumeEffect(host) {
         backgroundAvailable = host.backgroundRefreshAvailable()
-        host.notificationsEnabled { enabled = it }
-        onPauseOrDispose {}
+        var active = true
+        host.notificationsEnabled { allowed, blocked ->
+            if (active) {
+                enabled = allowed
+                denied = blocked
+                check++
+            }
+        }
+        onPauseOrDispose { active = false }
     }
     return MeterAccess(
         notificationsEnabled = enabled,
+        notificationCheck = check,
+        notificationSettingsRequired = { denied },
         backgroundRefreshAvailable = backgroundAvailable,
         openNotificationSettings = host::openNotificationSettings,
         requestNotifications = { result ->
             host.requestNotifications { granted ->
                 enabled = granted
+                denied = !granted
                 result(granted)
             }
         },

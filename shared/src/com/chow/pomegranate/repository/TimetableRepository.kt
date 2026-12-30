@@ -34,6 +34,36 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import org.koin.core.annotation.Single
 
+private val storagePrefix = "personal_timetable:"
+private val auditPrefix = "audited_courses:"
+private val selectionPrefix = "selection_courses:"
+private val autoGenerateKey = "auto_generate_selection_timetable"
+private val courseSerializer = ListSerializer(TimetableCourse.serializer())
+
+internal fun AcademicSnapshotRepository.savedTimetable(account: LocalAccount, semester: Semester) =
+    observe(account, "$storagePrefix$semester", Timetable.serializer())
+
+/** 只读取个人课表，供没有登录会话的本地提醒任务使用。 */
+internal fun AcademicSnapshotRepository.personalCourses(account: LocalAccount, semester: Semester) = combine(
+    savedTimetable(account, semester),
+    selectionCourses(account, semester),
+    observe(account, "$auditPrefix$semester", courseSerializer),
+) { saved, selected, audited ->
+    saved?.takeIf { it.semester == semester && it.userId == account.userId }
+        .withSelectionCourses(account, semester, selected)
+        .withAuditedCourses(account, semester, audited.orEmpty())?.courses.orEmpty()
+}
+
+private fun AcademicSnapshotRepository.selectionCourses(account: LocalAccount, semester: Semester) =
+    visibleSelection(account, observe(account, "$selectionPrefix$semester", courseSerializer).map { it.orEmpty() })
+
+/** 关闭后不读取选课缓存，重新开启时恢复尚未正式排课的课次。 */
+@OptIn(ExperimentalCoroutinesApi::class)
+private fun <T> AcademicSnapshotRepository.visibleSelection(account: LocalAccount, cached: Flow<List<T>>) =
+    observe(account, autoGenerateKey, Boolean.serializer()).flatMapLatest { enabled ->
+        if (enabled == true) cached else flowOf(emptyList())
+    }
+
 /** 课表数据仓库。 */
 @Single
 class TimetableRepository(
@@ -41,11 +71,6 @@ class TimetableRepository(
     private val session: SessionManager,
     private val snapshots: AcademicSnapshotRepository,
 ) {
-    private val storagePrefix = "personal_timetable:"
-    private val auditPrefix = "audited_courses:"
-    private val selectionPrefix = "selection_courses:"
-    private val autoGenerateKey = "auto_generate_selection_timetable"
-    private val courseSerializer = ListSerializer(TimetableCourse.serializer())
     private val mutex = Mutex()
     private val auditMutex = Mutex()
     private val synced = mutableMapOf<Pair<LocalAccount, Semester>, Timetable>()
@@ -59,7 +84,7 @@ class TimetableRepository(
         snapshots.read(account, "$storagePrefix$semester", Timetable.serializer())
 
     internal fun observeSaved(account: LocalAccount, semester: Semester) =
-        snapshots.observe(account, "$storagePrefix$semester", Timetable.serializer())
+        snapshots.savedTimetable(account, semester)
 
     internal fun observeSavedSnapshot(account: LocalAccount, semester: Semester) =
         snapshots.observeSnapshot(account, "$storagePrefix$semester", Timetable.serializer())
@@ -74,20 +99,10 @@ class TimetableRepository(
     internal fun observeAuditedSemesters(account: LocalAccount) = snapshots.observeSemesters(account, auditPrefix)
 
     internal fun observeSelectionSemesters(account: LocalAccount) =
-        visibleSelection(account, snapshots.observeSemesters(account, selectionPrefix))
+        snapshots.visibleSelection(account, snapshots.observeSemesters(account, selectionPrefix))
 
     internal fun observeSelectionCourses(account: LocalAccount, semester: Semester) =
-        visibleSelection(
-            account,
-            snapshots.observe(account, "$selectionPrefix$semester", courseSerializer).map { it.orEmpty() },
-        )
-
-    /** 关闭后不读取选课缓存，重新开启时恢复尚未正式排课的课次。 */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private fun <T> visibleSelection(account: LocalAccount, cached: Flow<List<T>>) =
-        observeAutoGeneration(account).flatMapLatest { enabled ->
-            if (enabled) cached else flowOf(emptyList())
-        }
+        snapshots.selectionCourses(account, semester)
 
     internal fun observeAutoGeneration(account: LocalAccount) =
         snapshots.observe(account, autoGenerateKey, Boolean.serializer()).map { it == true }

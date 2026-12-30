@@ -84,6 +84,9 @@ import com.chow.pomegranate.ui.screen.main.timetable.PersonalTimetableSemestersS
 import com.chow.pomegranate.ui.screen.main.timetable.TimetableImageSheet
 import com.chow.pomegranate.ui.screen.main.timetable.TimetableImageRoute
 import com.chow.pomegranate.ui.screen.main.timetable.TimetableNotesRoute
+import com.chow.pomegranate.ui.screen.main.timetable.TimetableOptionsRoute
+import com.chow.pomegranate.ui.screen.main.timetable.TimetableOptionsSheet
+import com.chow.pomegranate.ui.screen.main.timetable.LocalTimetableViewModel
 import com.chow.pomegranate.ui.screen.main.timetable.TimetableCourseRoute
 import com.chow.pomegranate.ui.screen.main.timetable.TimetableCourseSheet
 import com.chow.pomegranate.ui.screen.main.timetable.TimetableWeekRoute
@@ -134,7 +137,10 @@ private val MainSection.route: NavKey
  * 主页导航入口。
  */
 fun EntryProviderScope<NavKey>.mainEntry(onBottomNavigationHeightChanged: (Int) -> Unit) {
-    entry<TimetableImageRoute>(metadata = BottomSheetSceneStrategy.bottomSheet(maxWidth = 960.dp)) {
+    entry<TimetableOptionsRoute>(metadata = BottomSheetSceneStrategy.bottomSheet()) {
+        TimetableOptionsSheet(it, checkNotNull(LocalTimetableViewModel.current))
+    }
+    entry<TimetableImageRoute>(metadata = BottomSheetSceneStrategy.sheetPage(maxWidth = 960.dp)) {
         TimetableImageSheet(it)
     }
     entry<TimetableNotesRoute>(metadata = BottomSheetSceneStrategy.bottomSheet()) {
@@ -142,7 +148,7 @@ fun EntryProviderScope<NavKey>.mainEntry(onBottomNavigationHeightChanged: (Int) 
             it
         )
     }
-    entry<PersonalTimetableSemestersRoute>(metadata = BottomSheetSceneStrategy.bottomSheet()) {
+    entry<PersonalTimetableSemestersRoute>(metadata = BottomSheetSceneStrategy.sheetPage()) {
         PersonalTimetableSemestersSheet(it)
     }
     entry<PersonalTimetableDeleteRoute>(metadata = AlertDialogSceneStrategy.alertDialog()) {
@@ -234,8 +240,7 @@ private fun MainContent(
         TimetableRoute,
     )
     val appBackStack = LocalBackStack.current
-    // 随主页面保留课表状态，由 ViewModel 跟踪当前本地账号。
-    val timetableViewModel = koinViewModel<TimetableViewModel>()
+    val timetableViewModel = LocalTimetableViewModel.current ?: koinViewModel<TimetableViewModel>()
     val onNavigate: (NavKey) -> Unit = { destination ->
         if (destination != TimetableRoute && appBackStack.lastOrNull() is TimetableCourseRoute) appBackStack.removeLastOrNull()
         backStack.selectTopLevel(destination)

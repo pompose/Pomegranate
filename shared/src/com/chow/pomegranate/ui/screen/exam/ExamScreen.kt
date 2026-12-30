@@ -58,6 +58,8 @@ import com.chow.pomegranate.course_code_value
 import com.chow.pomegranate.days_of_week
 import com.chow.pomegranate.ended
 import com.chow.pomegranate.exam_add
+import com.chow.pomegranate.class_reminder_exam_entry
+import com.chow.pomegranate.reminder.ClassReminderRoute
 import com.chow.pomegranate.delete
 import com.chow.pomegranate.edit
 import com.chow.pomegranate.exam_import_invalid
@@ -261,6 +263,15 @@ private fun ExamScreen(viewModel: ExamViewModel = koinViewModel()) {
                                     if (active != null && backStack.lastOrNull() == ExamRoute) {
                                         backStack.add(ExamEditRoute(active.ownerKey, active.term))
                                     }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.class_reminder_exam_entry)) },
+                                leadingIcon = { Icon(Icons.Rounded.Notifications, null) },
+                                onClick = {
+                                    menu = false
+                                    dismissDetail()
+                                    if (backStack.lastOrNull() == ExamRoute) backStack.add(ClassReminderRoute)
                                 },
                             )
                             DropdownMenuItem(

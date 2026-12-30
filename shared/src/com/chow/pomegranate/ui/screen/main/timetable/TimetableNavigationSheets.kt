@@ -133,9 +133,10 @@ internal fun PersonalTimetableSemestersSheet(route: PersonalTimetableSemestersRo
                         current = semester == current,
                         saved = isSaved,
                         hasSelection = semester in generated,
-                        onSelect = {
+                        onSelect = select@{
+                            if (stack.lastOrNull() != route) return@select
                             results.sendResult(PersonalTimetableSemesterSelected(semester))
-                            stack.removeLastOrNull()
+                            stack.finishTimetableOption(route)
                         },
                         onDelete = if (isSaved && owner != null) ({
                             stack.add(PersonalTimetableDeleteRoute(owner.userId, owner.isDemo, semester))

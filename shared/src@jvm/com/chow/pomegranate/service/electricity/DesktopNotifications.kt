@@ -14,6 +14,7 @@ import org.jetbrains.compose.resources.StringResource
 internal enum class DesktopPermission(val unavailable: StringResource? = null) {
     Allowed,
     Blocked,
+    Denied,
     NoTray(Res.string.meter_tray_unavailable),
     NoMacApp(Res.string.meter_mac_app_required),
     Unavailable(Res.string.meter_mac_unavailable),
@@ -53,6 +54,7 @@ internal object MacMeterNotifications : DesktopNotifications {
         when (authorization(request)) {
             1 -> DesktopPermission.Allowed
             0 -> DesktopPermission.Blocked
+            -2 -> DesktopPermission.Denied
             else -> DesktopPermission.Unavailable
         }
     }

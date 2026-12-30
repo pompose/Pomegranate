@@ -7,17 +7,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,9 +28,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.chow.pomegranate.Res
-import com.chow.pomegranate.close
+import com.chow.pomegranate.timetable_classic_short
+import com.chow.pomegranate.timetable_colorful_short
 import com.chow.pomegranate.service.academic.affairs.model.CourseExam
 import com.chow.pomegranate.service.academic.affairs.model.TimetableCourse
 import com.chow.pomegranate.timetable_card_style_classic
@@ -94,51 +100,77 @@ private fun ColorScheme.colorfulCourseColor(index: Int): Color {
 }
 
 @Composable
-internal fun TimetableCardStyleDialog(
+internal fun TimetableCardStylePicker(
     dayView: Boolean,
     selected: TimetableCardStyle,
     onSelect: (TimetableCardStyle) -> Unit,
-    onDismiss: () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val swatchShape = MaterialTheme.shapes.extraSmall
     val title = if (dayView) Res.string.timetable_day_card_style else Res.string.timetable_week_card_style
     val styles = if (dayView) TimetableCardStyle.dayStyles else TimetableCardStyle.weekStyles
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(title)) },
-        text = {
-            Column(Modifier.selectableGroup()) {
-                for (style in styles) {
-                    val swatches = when (style) {
-                        TimetableCardStyle.Primary -> List(3) { colors.primaryContainer }
-                        TimetableCardStyle.Theme -> listOf(
-                            colors.primaryContainer, colors.tertiaryContainer, colors.secondaryContainer
-                        )
-                        TimetableCardStyle.Colorful -> List(3) { colors.colorfulCourseColor(it) }
-                        TimetableCardStyle.Classic -> listOf(
-                            colors.classicCourseColors().container, colors.surfaceVariant, colors.primary
-                        )
-                        TimetableCardStyle.Neutral -> List(3) { colors.surfaceContainerLow }
-                    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(title), Modifier.padding(start = 4.dp), style = MaterialTheme.typography.titleSmall)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = if (maxWidth >= 300.dp * LocalDensity.current.fontScale) 4 else 2
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (group in styles.chunked(columns)) {
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .selectable(selected == style, role = Role.RadioButton, onClick = { onSelect(style) }),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        RadioButton(selected = selected == style, onClick = null)
-                        Text(stringResource(style.label), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            for (swatch in swatches) {
-                                Box(Modifier.size(14.dp).background(swatch, swatchShape)
-                                    .border(0.5.dp, colors.outlineVariant, swatchShape))
-                            }
+                        for (style in group) {
+                            CardStyleChoice(
+                                style, selected == style, { onSelect(style) },
+                                Modifier.weight(1f).fillMaxHeight(),
+                            )
                         }
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.close)) } },
-    )
+        }
+    }
+}
+
+@Composable
+private fun CardStyleChoice(
+    style: TimetableCardStyle, active: Boolean, onSelect: () -> Unit, modifier: Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val swatchShape = MaterialTheme.shapes.extraSmall
+    val swatches = when (style) {
+        TimetableCardStyle.Primary -> List(3) { colors.primaryContainer }
+        TimetableCardStyle.Theme -> listOf(
+            colors.primaryContainer, colors.tertiaryContainer, colors.secondaryContainer
+        )
+        TimetableCardStyle.Colorful -> List(3) { colors.colorfulCourseColor(it) }
+        TimetableCardStyle.Classic -> listOf(
+            colors.classicCourseColors().container, colors.surfaceVariant, colors.primary
+        )
+        TimetableCardStyle.Neutral -> List(3) { colors.surfaceContainerLow }
+    }
+    val label = when (style) {
+        TimetableCardStyle.Classic -> Res.string.timetable_classic_short
+        TimetableCardStyle.Colorful -> Res.string.timetable_colorful_short
+        else -> style.label
+    }
+    Surface(
+        modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = if (active) colors.secondaryContainer else colors.surfaceContainerLowest,
+        border = if (active) BorderStroke(1.5.dp, colors.primary) else null,
+    ) {
+        Column(
+            Modifier.selectable(active, role = Role.RadioButton, onClick = onSelect)
+                .heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                for (swatch in swatches) {
+                    Box(Modifier.size(12.dp).background(swatch, swatchShape)
+                        .border(0.5.dp, colors.outlineVariant, swatchShape))
+                }
+            }
+            Text(stringResource(label), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
+        }
+    }
 }

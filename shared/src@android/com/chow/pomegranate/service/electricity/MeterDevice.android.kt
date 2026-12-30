@@ -20,6 +20,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,19 +52,19 @@ private fun Context.needsNotificationPermission(): Boolean =
     Build.VERSION.SDK_INT >= 33 &&
         ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
 
-private fun Context.notificationAccess(): NotificationAccess {
+private fun Context.notificationAccess(channel: String = CHANNEL): NotificationAccess {
     if (needsNotificationPermission()) return NotificationAccess.AppBlocked
     val manager = checkNotNull(getSystemService(NotificationManager::class.java))
     if (!manager.areNotificationsEnabled()) return NotificationAccess.AppBlocked
-    if (manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) {
+    if (manager.getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE) {
         return NotificationAccess.ChannelBlocked
     }
     return NotificationAccess.Allowed
 }
 
-private fun Context.openMeterNotifications() {
-    val intent = if (notificationAccess() == NotificationAccess.ChannelBlocked) {
-        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL)
+private fun Context.openNotifications(channel: String) {
+    val intent = if (notificationAccess(channel) == NotificationAccess.ChannelBlocked) {
+        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, channel)
     } else {
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
     }.putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
@@ -74,18 +75,26 @@ private fun Context.openMeterNotifications() {
 }
 
 @Composable
-internal actual fun rememberMeterAccess(demo: Boolean): MeterAccess? {
+internal actual fun rememberMeterAccess(demo: Boolean): MeterAccess? = rememberNotificationAccess(CHANNEL)
+
+@Composable
+internal fun rememberNotificationAccess(channel: String): MeterAccess {
     val context = LocalContext.current
     val activity = LocalActivity.current
-    var access by remember(context) { mutableStateOf(context.notificationAccess()) }
+    val history = remember(context) { context.getSharedPreferences("notification_requests", Context.MODE_PRIVATE) }
+    fun canAskAgain() = activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true
+    var access by remember(context) { mutableStateOf(context.notificationAccess(channel)) }
+    var check by remember(context) { mutableIntStateOf(0) }
     LifecycleResumeEffect(context) {
-        access = context.notificationAccess()
+        access = context.notificationAccess(channel)
+        check++
         onPauseOrDispose {}
     }
     var pendingNotification by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
     var pendingNetwork by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        access = context.notificationAccess()
+        access = context.notificationAccess(channel)
+        history.edit().putBoolean("requested", true).apply()
         val result = pendingNotification
         pendingNotification = null
         result?.invoke(access == NotificationAccess.Allowed)
@@ -97,14 +106,18 @@ internal actual fun rememberMeterAccess(demo: Boolean): MeterAccess? {
     }
     return MeterAccess(
         notificationsEnabled = access == NotificationAccess.Allowed,
+        notificationCheck = check,
         channelBlocked = access == NotificationAccess.ChannelBlocked,
-        shouldExplainNotifications = {
-            context.needsNotificationPermission() &&
-                activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == true
+        notificationSettingsRequired = {
+            // Rationale is false both before the first request and after permanent denial.
+            !context.needsNotificationPermission() || (!canAskAgain() && history.getBoolean("requested", false))
         },
-        openNotificationSettings = context::openMeterNotifications,
+        shouldExplainNotifications = {
+            context.needsNotificationPermission() && canAskAgain()
+        },
+        openNotificationSettings = { context.openNotifications(channel) },
         requestNotifications = { result ->
-            access = context.notificationAccess()
+            access = context.notificationAccess(channel)
             if (context.needsNotificationPermission()) {
                 pendingNotification = result
                 notifications.launch(Manifest.permission.POST_NOTIFICATIONS)

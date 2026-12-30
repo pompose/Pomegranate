@@ -85,6 +85,9 @@ import com.chow.pomegranate.app_name
 import com.chow.pomegranate.apply
 import com.chow.pomegranate.auto
 import com.chow.pomegranate.check_for_updates
+import com.chow.pomegranate.class_reminder
+import com.chow.pomegranate.reminder.ClassReminderRoute
+import com.chow.pomegranate.reminder.ClassReminderScreen
 import com.chow.pomegranate.connection_method
 import com.chow.pomegranate.demo_mode
 import com.chow.pomegranate.dev_by_chow
@@ -164,6 +167,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntry(updateInstaller: UpdateIns
     entry<VersionHistoryRoute> { VersionHistoryScreen(updateInstaller?.target) }
     entry<VersionDetailsRoute> { VersionDetailsScreen(it.tag, updateInstaller?.target) }
     entry<WeekSettingRoute>(metadata = BottomSheetSceneStrategy.bottomSheet()) { WeekSettingSheet(it) }
+    entry<ClassReminderRoute> { ClassReminderScreen() }
     entry<ClassroomRulesRoute> { ClassroomRulesScreen() }
     entry<ClassroomRuleEditorRoute>(metadata = BottomSheetSceneStrategy.bottomSheet()) {
         ClassroomRuleEditorSheet(
@@ -301,6 +305,12 @@ private fun SettingsContent(
                         )
                     },
                     onClick = { backStack.add(weekSetting) })
+            }
+
+            item(key = "class_reminder") {
+                PomSettingRow(
+                    stringResource(Res.string.class_reminder), Icons.Outlined.Notifications, 3,
+                    onClick = { backStack.add(ClassReminderRoute) })
             }
 
             item(key = "replacements") {

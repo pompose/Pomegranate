@@ -3,6 +3,7 @@ package com.chow.pomegranate.repository
 import com.chow.pomegranate.data.local.PreferenceKeys
 import com.chow.pomegranate.service.academic.affairs.model.CourseExam
 import com.chow.pomegranate.service.academic.affairs.model.ExamSchedule
+import com.chow.pomegranate.service.academic.affairs.model.Timetable
 import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.session.LocalAccount
 import com.chow.pomegranate.session.SessionManager
@@ -29,6 +30,33 @@ internal fun ExamSchedule.personalExams(
     return withImports(manual).withImports(if (includeImports) selected else emptyList())
 }
 
+/** 提醒和课表共用个人场次筛选，是否在课表中显示不影响通知。 */
+internal fun AcademicSnapshotRepository.personalExams(
+    owner: LocalAccount,
+    term: Semester,
+    display: ExamDisplayPreferences,
+    timetable: Flow<Timetable?> = savedTimetable(owner, term),
+): Flow<List<CourseExam>> {
+    val selected = combine(
+        observe(owner, "exam_import:$term", ExamTable.serializer()),
+        timetable,
+    ) { table, saved ->
+        val courses = saved?.takeIf { it.semester == term && (owner.isDemo || it.userId == owner.userId) }
+        table?.match(courses?.courses.orEmpty(), browseAll = true)
+            .orEmpty().filter { it.selected }.map { it.exam }
+    }
+    return combine(
+        observe(owner, "exam:$term", ExamSchedule.serializer()),
+        observe(owner, "exam_manual:$term", manualSerializer),
+        selected, display.showImportsWithOfficial,
+    ) { saved, manual, imported, showImports ->
+        val official = saved?.takeIf { it.semester == term && (owner.isDemo || it.userId == owner.userId) }
+            ?: ExamSchedule(owner.userId, term, emptyList())
+        official.personalExams(manual.orEmpty(), imported, showImports).exams
+            .distinct().sortedBy { it.startTime }
+    }
+}
+
 /** 课表和今日课表只消费个人场次。浏览全校考表时未选中的行不属于个人日程。 */
 @Single
 class PersonalExamRepository(
@@ -50,24 +78,7 @@ class PersonalExamRepository(
     internal fun observe(owner: LocalAccount, term: Semester): Flow<List<CourseExam>> =
         enabled.flatMapLatest { visible ->
             if (!visible) return@flatMapLatest flowOf(emptyList())
-            val selected = combine(
-                snapshots.observe(owner, "exam_import:$term", ExamTable.serializer()),
-                timetables.observeSaved(owner, term),
-            ) { table, saved ->
-                val courses = saved?.takeIf { it.semester == term && (owner.isDemo || it.userId == owner.userId) }
-                table?.match(courses?.courses.orEmpty(), browseAll = true)
-                    .orEmpty().filter { it.selected }.map { it.exam }
-            }
-            combine(
-                snapshots.observe(owner, "exam:$term", ExamSchedule.serializer()),
-                snapshots.observe(owner, "exam_manual:$term", manualSerializer),
-                selected, display.showImportsWithOfficial,
-            ) { saved, manual, imported, showImports ->
-                val official = saved?.takeIf { it.semester == term && (owner.isDemo || it.userId == owner.userId) }
-                    ?: ExamSchedule(owner.userId, term, emptyList())
-                official.personalExams(manual.orEmpty(), imported, showImports).exams
-                    .distinct().sortedBy { it.startTime }
-            }
+            snapshots.personalExams(owner, term, display, timetables.observeSaved(owner, term))
         }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     private val requests = Mutex()

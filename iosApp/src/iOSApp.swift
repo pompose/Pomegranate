@@ -8,6 +8,9 @@ import UserNotifications
 struct iOSApp: App {
     init() {
         AppleCampusVpn.shared.install(delegate: CampusVPN())
+        if #available(iOS 26.0, *) {
+            AppleClassAlarms.shared.install(delegate: ClassAlarmHost())
+        }
         let host = ElectricityHost()
         AppleMeterRefresh.shared.install(delegate: host)
         BGTaskScheduler.shared.register(forTaskWithIdentifier: ElectricityHost.identifier, using: .main) { task in
@@ -83,10 +86,11 @@ private final class ElectricityHost: NSObject, AppleMeterHost, UNUserNotificatio
         }
     }
 
-    func notificationsEnabled(result: @escaping (KotlinBoolean) -> Void) {
+    func notificationsEnabled(result: @escaping (KotlinBoolean, KotlinBoolean) -> Void) {
         UNUserNotificationCenter.current().getNotificationSettings { settings in
             let enabled = settings.authorizationStatus == .authorized
-            DispatchQueue.main.async { result(KotlinBoolean(bool: enabled)) }
+            let denied = settings.authorizationStatus == .denied
+            DispatchQueue.main.async { result(KotlinBoolean(bool: enabled), KotlinBoolean(bool: denied)) }
         }
     }
 
@@ -123,7 +127,21 @@ private final class ElectricityHost: NSObject, AppleMeterHost, UNUserNotificatio
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner, .sound])
+        let content = notification.request.content
+        if content.interruptionLevel == .passive {
+            completionHandler([.list])
+        } else {
+            completionHandler(content.sound == nil ? [.banner] : [.banner, .sound])
+        }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        guard response.actionIdentifier == "class.skip" else {
+            completionHandler()
+            return
+        }
+        AppleClassAlarms.shared.skip(identifier: response.notification.request.identifier, done: completionHandler)
     }
 
     func connect(host: String, port: Int32) -> MeterMailConnection? {
