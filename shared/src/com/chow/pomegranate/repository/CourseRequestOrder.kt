@@ -16,11 +16,31 @@ data class CourseGroup(
 ) {
     fun rank(id: String): Int? = members.indexOf(id).takeIf { it >= 0 }
 
+    internal fun sameCourseIds(id: String, codes: Map<String, String>): List<String> {
+        val code = codes[id]
+        return members.filter { it == id || !code.isNullOrBlank() && codes[it] == code }
+    }
+
     internal fun retaining(ids: Set<String>) = copy(members = members.filter { it in ids })
 
     internal fun move(from: Int, to: Int) = copy(
         members = members.toMutableList().apply { add(to, removeAt(from)) },
     )
+}
+
+// 组内用教学班 ID，未分组用收藏 key，避免把筛选后的下标写回完整列表。
+internal data class FavoriteInsertion(val anchor: String, val after: Boolean)
+
+internal sealed interface FavoriteMove {
+    data class Groups(val fromId: String, val toId: String) : FavoriteMove
+    data class Ungrouped(val fromKey: String, val toKey: String) : FavoriteMove
+    data class Members(val groupId: String, val fromId: String, val toId: String) : FavoriteMove
+    data class IntoGroup(
+        val groupId: String, val ids: List<String>, val insertion: FavoriteInsertion? = null,
+    ) : FavoriteMove
+    data class OutOfGroup(
+        val groupId: String, val classId: String, val insertion: FavoriteInsertion? = null,
+    ) : FavoriteMove
 }
 
 @Serializable
@@ -51,6 +71,9 @@ internal fun List<FavoriteCourse>.resolveGroups(saved: List<CourseGroup>): List<
             val members = kept.members + additions
             if (!group.automatic || members.size >= 2) add(kept.copy(members = members))
         }
+        // 手动分组优先认领成员，展示顺序仍按用户保存的位置。
+        val positions = saved.mapIndexed { index, group -> group.id to index }.toMap()
+        sortBy { positions[it.id] }
         val ungrouped = classes.filter { it.course.id in remaining && it.course.id in codes }
         for (rows in ungrouped.groupBy { it.course.courseId }.values) {
             if (rows.size < 2) continue

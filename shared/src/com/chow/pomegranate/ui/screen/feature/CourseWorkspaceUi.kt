@@ -193,7 +193,7 @@ internal fun CoursePrioritySelector(workspace: CourseSelectionWorkspace, item: C
                 Text(priority?.let { stringResource(Res.string.preference_rank, it) }
                     ?: stringResource(Res.string.set_preferences))
             },
-            trailingIcon = { Icon(Icons.Rounded.ExpandMore, null, Modifier.size(16.dp)) })
+            trailingIcon = { ExpansionArrow(expanded, Modifier.size(16.dp)) })
         DropdownMenu(expanded, { expanded = false }) {
             (1..3).forEach { p ->
                 DropdownMenuItem(text = {

@@ -8,7 +8,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -24,6 +23,7 @@ import androidx.navigation3.runtime.result.LocalResultEventBus
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.expand_course_aliases
 import com.chow.pomegranate.server_course_query
+import com.chow.pomegranate.ui.component.ExpansionArrow
 import com.chow.pomegranate.ui.component.LocalCourseNameReplacements
 import com.chow.pomegranate.clear_search
 import com.chow.pomegranate.course
@@ -308,7 +308,7 @@ internal fun FilterChoice(
             AssistChip(
                 onClick = { expanded = true },
                 label = { Text(value, style = MaterialTheme.typography.labelMedium) },
-                trailingIcon = { Icon(Icons.Rounded.ExpandMore, null, Modifier.size(16.dp)) },
+                trailingIcon = { ExpansionArrow(expanded, Modifier.size(16.dp)) },
             )
             DropdownMenu(expanded, onDismissRequest = { expanded = false }, modifier = Modifier.heightIn(max = 280.dp)) {
                 options.forEachIndexed { index, option ->

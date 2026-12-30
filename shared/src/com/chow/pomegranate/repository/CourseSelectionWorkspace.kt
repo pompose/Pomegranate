@@ -142,6 +142,8 @@ data class CourseWorkspaceState(
     internal fun isSelected(course: SelectableCourse) = selectionOverrides[course.id]
         ?: (course.isSelected || course.id in selectedIds || "${course.courseId}:${course.id}" in submittedPreferences)
 
+    internal val courseCodes by lazy { favorites.associate { it.course.id to it.course.courseId } }
+
     internal val groupByClass by lazy {
         buildMap { groups.forEach { group -> group.members.forEach { put(it, group) } } }
     }
@@ -349,21 +351,92 @@ class CourseSelectionWorkspace(
         saveFavorites(current, next)
     }
 
-    internal suspend fun saveGroup(ownerKey: String, draft: CourseGroup, remove: Boolean = false) = storage.withLock {
+    private fun editableWorkspace(ownerKey: String): CourseWorkspaceState {
         val current = state.value
-        val original = current.groups.find { it.id == draft.id }
-        val others = current.groups.filterNot { it.id == draft.id }
-        val name = draft.name.trim()
-        val members = draft.members.toSet()
         checkAcademicState(
             current.key.isNotBlank() && current.key == ownerKey && activeIdentity == identity() &&
                 !current.running && !current.expired,
             Res.string.course_list_reload,
         )
+        return current
+    }
+
+    internal suspend fun moveFavorite(ownerKey: String, move: FavoriteMove) = storage.withLock {
+        val current = editableWorkspace(ownerKey)
+        fun group(id: String) = current.groups.firstOrNull { it.id == id }
+            ?: throw AcademicStateException(Res.string.course_list_reload)
+
+        fun <T> List<T>.moved(from: String, to: String, key: (T) -> String?): List<T> {
+            val start = indexOfFirst { key(it) == from }
+            val end = indexOfFirst { key(it) == to }
+            checkAcademicState(start >= 0 && end >= 0, Res.string.course_list_reload)
+            return toMutableList().apply { add(end, removeAt(start)) }
+        }
+
+        fun <T> List<T>.inserting(
+            items: List<T>, at: FavoriteInsertion, key: (T) -> String?,
+        ): List<T> {
+            val index = indexOfFirst { key(it) == at.anchor }
+            checkAcademicState(index >= 0, Res.string.course_list_reload)
+            return toMutableList().apply { addAll(if (at.after) index + 1 else index, items) }
+        }
+
+        fun ungroupedKey(row: FavoriteCourse) = row.key.takeIf { row.course.id !in current.groupByClass }
+
+        when (move) {
+            is FavoriteMove.Groups -> saveFavorites(
+                current, current.favorites, current.groups.moved(move.fromId, move.toId) { it.id },
+            )
+            is FavoriteMove.Ungrouped -> {
+                val next = current.favorites.moved(move.fromKey, move.toKey, ::ungroupedKey)
+                saveFavorites(current, next)
+            }
+            is FavoriteMove.Members -> {
+                val group = group(move.groupId)
+                val members = group.members.moved(move.fromId, move.toId) { it }
+                saveGroup(current, group.copy(members = members))
+            }
+            is FavoriteMove.IntoGroup -> {
+                val group = group(move.groupId)
+                val members = move.insertion?.let { at -> group.members.inserting(move.ids, at) { it } }
+                    ?: (group.members + move.ids)
+                saveGroup(current, group.copy(members = members))
+            }
+            is FavoriteMove.OutOfGroup -> {
+                val group = group(move.groupId)
+                checkAcademicState(!group.automatic && move.classId in group.members, Res.string.course_list_reload)
+                val ids = group.sameCourseIds(move.classId, current.courseCodes)
+                val groups = current.groups.map {
+                    if (it.id == group.id) group.copy(members = group.members - ids.toSet()) else it
+                }
+                // 同课教学班移出后恢复自动分组，保留刚刚调整的选课顺位。
+                val next = if (ids.size == 1) groups else groups + CourseGroup(
+                    name = current.favorites.first { it.course.id == move.classId }.course.name,
+                    members = ids,
+                    automatic = true,
+                )
+                val favorites = if (move.insertion != null && ids.size == 1) {
+                    val (moving, rest) = current.favorites.partition { it.course.id == move.classId }
+                    rest.inserting(moving, move.insertion, ::ungroupedKey)
+                } else current.favorites
+                saveFavorites(current, favorites, next)
+            }
+        }
+    }
+
+    internal suspend fun saveGroup(ownerKey: String, draft: CourseGroup, remove: Boolean = false) = storage.withLock {
+        saveGroup(editableWorkspace(ownerKey), draft, remove)
+    }
+
+    private suspend fun saveGroup(current: CourseWorkspaceState, draft: CourseGroup, remove: Boolean = false) {
+        val original = current.groups.find { it.id == draft.id }
+        val others = current.groups.filterNot { it.id == draft.id }
+        val name = draft.name.trim()
+        val members = draft.members.toSet()
         if (remove) {
             checkAcademicState(original?.automatic == false, Res.string.course_list_reload)
             saveFavorites(current, current.favorites, others)
-            return@withLock
+            return
         }
         checkAcademicState(
             name.isNotBlank() && others.none { !it.automatic && it.name == name } &&

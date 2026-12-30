@@ -1,9 +1,11 @@
 package com.chow.pomegranate.ui.component
 
+import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
@@ -81,17 +83,21 @@ internal fun AnimatedStaggeredCardGrid(
     verticalItemSpacing: Dp = 12.dp,
     gap: Dp = 12.dp,
     maxColumns: Int = Int.MAX_VALUE,
+    expansions: Collection<Transition<Boolean>> = emptyList(),
     content: AnimatedStaggeredScope.() -> Unit,
 ) {
+    // 展开时让后面的卡片直接跟随高度变化，避免位移动画追赶布局、遮住相邻卡片。
+    val animateItems = expansions.none { it.currentState != it.targetState || it.isRunning }
+    val itemPadding = if (expansions.isEmpty()) 0.dp else verticalItemSpacing
     LazyVerticalStaggeredGrid(
         columns = StaggeredCardColumns(minWidth, maxColumns),
         modifier = modifier,
         state = state,
         contentPadding = contentPadding,
-        verticalItemSpacing = verticalItemSpacing,
+        verticalItemSpacing = verticalItemSpacing - itemPadding,
         horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
     ) {
-        AnimatedStaggeredScope(this).content()
+        AnimatedStaggeredScope(this, animateItems, itemPadding).content()
     }
 }
 
@@ -134,22 +140,27 @@ private fun LazyGridItemScope.MovingCard(content: @Composable () -> Unit) {
     Column(Modifier.animateItem(placementSpec = tween(150))) { content() }
 }
 
-internal class AnimatedStaggeredScope(private val grid: LazyStaggeredGridScope) {
+internal class AnimatedStaggeredScope(
+    private val grid: LazyStaggeredGridScope,
+    private val animateItems: Boolean,
+    private val itemPadding: Dp,
+) {
     fun item(
         key: Any? = null,
         span: StaggeredGridItemSpan? = null,
         contentType: Any? = null,
         content: @Composable () -> Unit,
     ) {
-        grid.item(key = key, span = span, contentType = contentType) { MovingCard(content) }
+        grid.item(key = key, span = span, contentType = contentType) { MovingCard(content = content) }
     }
 
     fun <T> items(
         items: List<T>,
         key: ((T) -> Any)? = null,
+        expansion: Transition<Boolean>? = null,
         content: @Composable (T) -> Unit,
     ) {
-        grid.items(items, key = key) { item -> MovingCard { content(item) } }
+        grid.items(items, key = key) { item -> MovingCard(expansion) { content(item) } }
     }
 
     fun <T> itemsIndexed(
@@ -162,9 +173,22 @@ internal class AnimatedStaggeredScope(private val grid: LazyStaggeredGridScope) 
             MovingCard { content(index, item) }
         }
     }
-}
 
-@Composable
-private fun LazyStaggeredGridItemScope.MovingCard(content: @Composable () -> Unit) {
-    Column(Modifier.animateItem(placementSpec = tween(150))) { content() }
+    @Composable
+    private fun LazyStaggeredGridItemScope.MovingCard(
+        expansion: Transition<Boolean>? = null,
+        content: @Composable () -> Unit,
+    ) {
+        val modifier = Modifier.animateItem(placementSpec = if (animateItems) tween(150) else null)
+        if (expansion == null) {
+            Column(modifier.padding(bottom = itemPadding)) { content() }
+        } else {
+            // 组内行的间距也跟随内容收起，移除空行时列表不会跳动。
+            Column(modifier) {
+                expansion.ExpandableContent {
+                    Column(Modifier.padding(bottom = itemPadding)) { content() }
+                }
+            }
+        }
+    }
 }

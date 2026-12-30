@@ -1303,6 +1303,9 @@
     <string name="choice_exclude_action">移出</string>
     <string name="choice_exclude_hint">課程仍在收藏中，已選狀態不變。</string>
     <string name="choice_exclude_sections">移出同課的 %1$d 個教學班</string>
+    <string name="choice_drag_out">拖到這裡移出分組</string>
+    <string name="choice_drag_member">拖曳排序或拖到未分組移出</string>
+    <string name="choice_drag_to_group">拖曳排序或移入分組，停在組名上可展開</string>
     <string name="choice_drag">拖曳排序</string>
     <string name="choice_add_count">新增（%1$d）</string>
     <string name="course_result_line">%1$s：%2$s</string>

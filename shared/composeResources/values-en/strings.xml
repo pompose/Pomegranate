@@ -1303,6 +1303,9 @@
     <string name="choice_exclude_action">Remove</string>
     <string name="choice_exclude_hint">Your favorites and enrollment stay the same.</string>
     <string name="choice_exclude_sections">Remove all %1$d sections</string>
+    <string name="choice_drag_out">Drop here to remove from group</string>
+    <string name="choice_drag_member">Drag to reorder or move to Ungrouped</string>
+    <string name="choice_drag_to_group">Drag to reorder or join a group. Hold over a group to expand it.</string>
     <string name="choice_drag">Drag to reorder</string>
     <string name="choice_add_count">Add (%1$d)</string>
     <string name="course_result_line">%1$s — %2$s</string>

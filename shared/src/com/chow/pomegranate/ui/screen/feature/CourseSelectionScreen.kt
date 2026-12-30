@@ -1,11 +1,14 @@
 package com.chow.pomegranate.ui.screen.feature
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
@@ -135,6 +138,7 @@ import com.chow.pomegranate.registration_round
 import com.chow.pomegranate.repository.*
 import com.chow.pomegranate.repository.credit
 import com.chow.pomegranate.repository.fields
+import com.chow.pomegranate.request_save_error
 import com.chow.pomegranate.retry
 import com.chow.pomegranate.course_search_hint
 import com.chow.pomegranate.continue_course_search
@@ -235,7 +239,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
     var favoriteQuery by rememberSaveable { mutableStateOf("") }
     var selectedQuery by rememberSaveable { mutableStateOf("") }
     var logQuery by rememberSaveable { mutableStateOf("") }
-    var isSelecting by rememberSaveable { mutableStateOf(false) }
+    var isSelecting by rememberSaveable(work.key) { mutableStateOf(false) }
     val favoriteGridState = rememberLazyStaggeredGridState()
     var expandedGroups by rememberSaveable(work.key) { mutableStateOf(emptyList<String>()) }
     val tab = CourseSelectionTab.entries[pager.currentPage]
@@ -265,6 +269,16 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
     val visibleFavorites = filterResults.getValue(activeFilter)
     val favoritesFiltered = favoriteQuery.isNotBlank() || activeFilter != FavoriteFilter.All
     val showEmptyGroups = !favoritesFiltered && work.groups.any { it.members.isEmpty() }
+    val sections = remember(work, visibleFavorites) {
+        visibleFavorites.groupBy { work.groupByClass[it.favorite.course.id]?.id }
+    }
+    val visibleGroups = remember(work.groups, sections, showEmptyGroups) {
+        work.groups.filter { it.id in sections || showEmptyGroups && it.members.isEmpty() }
+    }
+    val edits = rememberGroupEdits(workspace, work.key)
+    LaunchedEffect(edits.failed) {
+        if (edits.failed) snackbar.showSnackbar(language.text(Res.string.request_save_error))
+    }
     val showHistory = activeFilter == FavoriteFilter.All && work.archived.isNotEmpty()
     val batchDrop = if (tab == CourseSelectionTab.Selected) true else activeFilter.drop
         ?: visibleFavorites.mapNotNull { it.record.detail.action?.drop }.distinct().singleOrNull()
@@ -306,8 +320,8 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
 
     fun finishSelection() {
         if (work.running) return
-        isSelecting = false
         workspace.clearPending(drop)
+        isSelecting = false
     }
 
     fun beginSelection(items: List<CourseCartItem> = emptyList()) {
@@ -341,7 +355,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
         isBackEnabled = isSelecting && backStack.lastOrNull() == CourseSelectionRoute,
-        onBackCompleted = { finishSelection() })
+        onBackCompleted = ::finishSelection)
     var selectionPage by rememberSaveable { mutableIntStateOf(pager.settledPage) }
     var selectionOwner by rememberSaveable { mutableStateOf(work.key) }
     LaunchedEffect(pager.settledPage, work.key) {
@@ -353,8 +367,9 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
         selectionPage = pager.settledPage
         selectionOwner = work.key
     }
-    LaunchedEffect(work.report, work.running) {
-        if (!work.running && work.report != null && pending.isEmpty()) isSelecting = false
+    LaunchedEffect(work.report, work.running, work.expired) {
+        if (isSelecting && !work.running && work.report != null && pending.isEmpty()) isSelecting = false
+        if (work.expired) isSelecting = false
     }
     ResultEffect<CourseFilterSelection> { selection ->
         val previous = viewModel.uiState.value as? CourseSelectionUiState.Success
@@ -472,21 +487,25 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
             PomTopAppBar(
                 title = {
                     Text(
-                        if (isSelecting) if (work.running) stringResource(
-                            Res.string.submitting_courses_compact,
-                            work.completed,
-                            work.total
-                        ) else stringResource(
-                            Res.string.selected_course_count,
-                            if (drop) pending.size else work.registrationLimit(pending)
-                        ) else stringResource(Res.string.registration_title),
+                        when {
+                            !isSelecting -> stringResource(Res.string.registration_title)
+                            work.running -> stringResource(Res.string.submitting_courses_compact, work.completed, work.total)
+                            else -> stringResource(
+                                Res.string.selected_course_count,
+                                if (drop) pending.size else work.registrationLimit(pending),
+                            )
+                        },
                         maxLines = 1,
                         overflow = if (narrowAppBar) TextOverflow.Clip else TextOverflow.Ellipsis,
                         autoSize = if (narrowAppBar) TextAutoSize.StepBased(9.sp, 16.sp) else null,
                         style = if (narrowAppBar) MaterialTheme.typography.titleMedium else LocalTextStyle.current,
                     )
                 },
-                navigationIcon = { BackIconButton(onClick = { if (isSelecting) finishSelection() else backStack.removeLastOrNull() }) },
+                navigationIcon = {
+                    BackIconButton(onClick = {
+                        if (isSelecting) finishSelection() else backStack.removeLastOrNull()
+                    })
+                },
                 actions = {
                     if (isSelecting && batchDrop != null) {
                         val toggleLabel = stringResource(if (allSelected) Res.string.otp_deselect_all else Res.string.otp_select_all)
@@ -517,8 +536,10 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                         }
                     } else if (!isSelecting) {
                         if (tab == CourseSelectionTab.Favorites) {
+                            val canArrange = visibleGroups.size > 1 || visibleFavorites.size > 1 ||
+                                visibleGroups.any { !it.automatic && it.members.isNotEmpty() }
                             IconButton(
-                                enabled = batchItems.isNotEmpty() && !work.running && !refreshing,
+                                enabled = !work.expired && !work.running && !refreshing && (batchItems.isNotEmpty() || canArrange),
                                 onClick = { beginSelection() },
                             ) {
                                 Icon(Icons.Rounded.Checklist, stringResource(Res.string.select_multiple_courses))
@@ -786,7 +807,6 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                         } else {
                             val courseList: @Composable (CourseSelectionUiState.Success, LazyStaggeredGridState) -> Unit = { pageValue, gridState ->
                                 val candidates = when (tab) {
-                                    CourseSelectionTab.Favorites -> visibleFavorites.map { it.favorite }
                                     CourseSelectionTab.Select -> pageValue.searchResults.map {
                                         FavoriteCourse(it, pageValue.category.name)
                                     }
@@ -802,7 +822,22 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                     tab == CourseSelectionTab.Favorites -> visibleFavorites.map { it.record }
                                     else -> candidates.map { it.record(work) }
                                 }
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                                val expansions = if (tab == CourseSelectionTab.Favorites) {
+                                    visibleGroups.associate { group ->
+                                        group.id to key(group.id) {
+                                            updateTransition(group.id in expandedGroups, label = "Favorite group")
+                                        }
+                                    }
+                                } else emptyMap()
+                                val drag = if (tab == CourseSelectionTab.Favorites && isSelecting && !work.expired) {
+                                    remember(work, visibleGroups, sections) {
+                                        FavoriteGroupDrag(work, visibleGroups, sections) { edits.busy }
+                                    }
+                                } else null
+                                val gestures = if (drag != null && !edits.busy && !refreshing && !work.running && !work.expired) {
+                                    drag.gestures(gridState, edits::move)
+                                } else Modifier
+                                Box(Modifier.fillMaxSize().then(gestures), contentAlignment = Alignment.TopCenter) {
                                     if (tab == CourseSelectionTab.Select && records.isEmpty() && pageValue.isSearching) LoadingContent()
                                     else if (tab == CourseSelectionTab.Select && records.isEmpty() && pageValue.appendError) {
                                         CoursePageError(stringResource(Res.string.course_search_failed)) {
@@ -868,7 +903,8 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                             bottom = 16.dp + padding.calculateBottomPadding()
                                         ),
                                         verticalItemSpacing = 8.dp,
-                                        gap = 10.dp
+                                        gap = 10.dp,
+                                        expansions = expansions.values,
                                     ) {
                                         if (tab == CourseSelectionTab.Favorites && scrollControls) {
                                             item(key = "favorite-controls", span = StaggeredGridItemSpan.FullLine) {
@@ -907,6 +943,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                                 work,
                                                 enabled = !refreshing && !work.running,
                                                 source = source,
+                                                drag = drag,
                                                 group = if (tab == CourseSelectionTab.Favorites) work.groupByClass[source?.course?.id] else null,
                                                 selectedCourse = selected,
                                                 selecting = isSelecting && tab != CourseSelectionTab.Select,
@@ -943,38 +980,52 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                                 })
                                         }
                                         if (tab == CourseSelectionTab.Favorites && work.groups.isNotEmpty()) {
-                                            val sections = visibleFavorites.groupBy { work.groupByClass[it.favorite.course.id]?.id }
-                                            for (group in work.groups) {
+                                            for (group in drag?.groups ?: visibleGroups) {
                                                 val rows = sections[group.id].orEmpty()
-                                                if (rows.isEmpty() && !(showEmptyGroups && group.members.isEmpty())) continue
                                                 val expanded = group.id in expandedGroups
-                                                item(key = "group:${group.id}", span = StaggeredGridItemSpan.FullLine) {
+                                                item(key = group.id, span = StaggeredGridItemSpan.FullLine) {
                                                     FavoriteGroupHeader(
                                                         group, rows, work, enabled = !refreshing && !work.running,
+                                                        drag = drag,
                                                         selecting = isSelecting, expanded = expanded,
                                                         onExpand = {
                                                             expandedGroups = if (expanded) expandedGroups - group.id
                                                                 else expandedGroups + group.id
                                                         },
-                                                        onAdd = { backStack.add(CourseGroupPickerRoute(work.key, group.id)) },
-                                                        onEdit = { backStack.add(CourseRequestOrderRoute(work.key, group.id)) },
+                                                        onAdd = {
+                                                            if (!edits.busy) backStack.add(CourseGroupPickerRoute(work.key, group.id))
+                                                        },
+                                                        onEdit = {
+                                                            if (!edits.busy) backStack.add(CourseRequestOrderRoute(work.key, group.id))
+                                                        },
                                                         onToggle = { items ->
-                                                            if (isSelecting) toggleBatch(items, false) else beginSelection(items)
+                                                            if (!edits.busy) {
+                                                                if (isSelecting) toggleBatch(items, false) else beginSelection(items)
+                                                            }
                                                         },
                                                     )
                                                 }
-                                                if (expanded) items(rows, key = { it.record.id }) { card(it.favorite, null, it.record) }
+                                                favoriteGroupMembers(group.id, expansions.getValue(group.id), rows, drag) {
+                                                    card(it.favorite, null, it.record)
+                                                }
                                             }
-                                            val ungrouped = sections[null].orEmpty()
-                                            if (ungrouped.isNotEmpty()) {
+                                            val ungrouped = drag?.rows(null) ?: sections[null].orEmpty()
+                                            val canRemove = drag != null && visibleGroups.any {
+                                                !it.automatic && it.id in expandedGroups && it.members.isNotEmpty()
+                                            }
+                                            if (ungrouped.isNotEmpty() || canRemove) {
                                                 item(key = "ungrouped", span = StaggeredGridItemSpan.FullLine) {
-                                                    Text(
+                                                    if (drag != null) drag.UngroupedHeader() else Text(
                                                         stringResource(Res.string.choice_ungrouped),
                                                         Modifier.padding(vertical = 8.dp),
                                                         style = MaterialTheme.typography.titleMedium,
                                                     )
                                                 }
-                                                items(ungrouped, key = { it.record.id }) { card(it.favorite, null, it.record) }
+                                                items(ungrouped, key = { it.favorite.key }) { card(it.favorite, null, it.record) }
+                                            }
+                                        } else if (tab == CourseSelectionTab.Favorites) {
+                                            items(drag?.rows(null) ?: visibleFavorites, key = { it.favorite.key }) {
+                                                card(it.favorite, null, it.record)
                                             }
                                         } else {
                                             itemsIndexed(records, key = { index, record ->
@@ -1017,6 +1068,7 @@ private fun CourseSelectionContent(viewModel: CourseSelectionViewModel, paneWidt
                                             }
                                         }
                                     }
+                                    drag?.Preview(gridState, padding.calculateBottomPadding())
                                 }
                             }
                             if (tab == CourseSelectionTab.Select) {
@@ -1166,11 +1218,12 @@ internal fun courseStatusText(status: String): String =
     else studyLabel(status)
 
 @Composable
-private fun SelectionCourseCard(
+internal fun SelectionCourseCard(
     record: StudyRecord,
     work: CourseWorkspaceState,
     enabled: Boolean,
     source: FavoriteCourse?,
+    drag: FavoriteGroupDrag?,
     group: CourseGroup?,
     selectedCourse: SelectedCourse?,
     selecting: Boolean,
@@ -1182,6 +1235,9 @@ private fun SelectionCourseCard(
 ) {
     val course = source?.course
     val action = record.detail.action
+    val row = if (drag != null && source != null) drag.course(source) else null
+    val draggable = row?.takeIf { it.canDrag }
+    val rank = course?.let { if (drag != null) drag.rank(it.id) else group?.rank(it.id) }
     val showCheckbox = selecting && canSelect
     val selected = isStudyTwoPane() &&
         LocalBackStack.current.lastOrNull().studyDetailRoute()?.id == record.id
@@ -1191,133 +1247,141 @@ private fun SelectionCourseCard(
             if (action?.drop == true) work.pendingDrop.any { it.id == c.id }
             else work.pendingSelect.any { it.id == c.id && it.category == c.category }
         } == true
-    ExpressiveActionCard(
-        onClick = {
-            if (selecting) {
-                if (canSelect && enabled) onToggleSelection()
-            } else onDetail()
-        },
-        onLongClick = if (canSelect && enabled) {
-            { if (selecting) onToggleSelection() else onStartSelection() }
-        } else null,
-        modifier = Modifier.semantics { if (showCheckbox) this.selected = queued },
-        selected = if (selecting) showCheckbox && queued && source == null else selected
-    ) { _ ->
-        val palette = MaterialTheme.colorScheme
-        val favorite = work.favorites.any {
-            if (source != null) it.key == source.key else it.course.id == selectedCourse?.id
-        }
-        val status = record.value.takeIf { it.isNotBlank() }?.let { courseStatusText(it) }
-        val credits = course?.credits ?: selectedCourse?.credits
-        val actionResource = when {
-            selecting -> null
-            selectedCourse != null || action?.drop == true -> Res.string.drop_course
-            action == null || group != null -> null
-            else -> Res.string.select_course
-        }
-        val actionLabel = actionResource?.let { stringResource(it) }
-        val actions: @Composable () -> Unit = {
-            if (showCheckbox) Checkbox(
-                checked = queued,
-                onCheckedChange = { onToggleSelection() },
-                enabled = enabled,
-            )
-            if (actionLabel != null) FilledTonalButton(
-                onClick = onAction,
-                enabled = enabled && action != null,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
-                colors = if (action?.drop == true) ButtonDefaults.filledTonalButtonColors(
-                    containerColor = palette.errorContainer,
-                    contentColor = palette.onErrorContainer,
-                ) else ButtonDefaults.filledTonalButtonColors(),
-            ) {
-                val description = if (work.preferenceMode && actionResource == Res.string.select_course) {
-                    stringResource(Res.string.submit_preferences)
-                } else actionLabel
-                Text(actionLabel, Modifier.clearAndSetSemantics { contentDescription = description })
+    FavoriteDragCard(drag, row) { destination, floating ->
+        ExpressiveActionCard(
+            onClick = {
+                if (selecting) {
+                    if (canSelect && enabled) onToggleSelection()
+                } else onDetail()
+            },
+            onLongClick = if (drag == null && canSelect && enabled) {
+                { if (selecting) onToggleSelection() else onStartSelection() }
+            } else null,
+            modifier = destination.semantics { if (showCheckbox) this.selected = queued },
+            selected = if (selecting) showCheckbox && queued && source == null else selected
+        ) { _ ->
+            val palette = MaterialTheme.colorScheme
+            val favorite = work.favorites.any {
+                if (source != null) it.key == source.key else it.course.id == selectedCourse?.id
             }
-        }
-        val badges: @Composable () -> Unit = {
-            if (credits != null) CourseCreditBadge(credit(credits))
-            if (status != null) Text(
-                status, style = MaterialTheme.typography.labelMedium,
-                color = when {
-                    action?.drop == true -> palette.tertiary
-                    action != null -> palette.primary
-                    else -> palette.onSurfaceVariant
-                },
-            )
-        }
-        val title = record.title
-        val titleStyle = MaterialTheme.typography.titleMedium
-        val measurer = rememberTextMeasurer(cacheSize = 2)
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val density = LocalDensity.current
-            val scale = density.fontScale.coerceAtLeast(1f)
-            // 标题在按钮旁放不下时让它使用整行，底部让学分和操作并排。
-            val inset = if (favorite) 23.dp else 14.dp
-            val buttonStyle = MaterialTheme.typography.labelLarge
-            val wrapActions = actionLabel != null && with(density) {
-                val labelWidth = measurer.measure(actionLabel, buttonStyle, softWrap = false).size.width.toDp()
-                val buttonWidth = maxOf(ButtonDefaults.MinWidth, labelWidth + 24.dp)
-                val available = maxWidth - inset - 14.dp - buttonWidth
-                available < 176.dp * scale ||
-                    measurer.measure(title, titleStyle, softWrap = false).size.width > available.roundToPx()
+            val status = record.value.takeIf { it.isNotBlank() }?.let { courseStatusText(it) }
+            val credits = course?.credits ?: selectedCourse?.credits
+            val actionResource = when {
+                selecting || drag != null -> null
+                selectedCourse != null || action?.drop == true -> Res.string.drop_course
+                action == null || group != null -> null
+                else -> Res.string.select_course
             }
-            if (favorite) Icon(
-                Icons.Rounded.Star, stringResource(Res.string.favorites),
-                Modifier.align(Alignment.TopStart)
-                    .background(palette.tertiary, RoundedCornerShape(bottomEnd = 10.dp))
-                    .padding(start = 5.dp, top = 4.dp, end = 3.dp, bottom = 2.dp)
-                    .size(12.dp),
-                tint = palette.onTertiary,
-            )
-            Column(Modifier.padding(start = inset, end = 10.dp, top = 6.dp, bottom = 6.dp)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            val actionLabel = actionResource?.let { stringResource(it) }
+            val actions: @Composable () -> Unit = {
+                if (showCheckbox) Checkbox(
+                    checked = queued,
+                    onCheckedChange = { onToggleSelection() },
+                    enabled = enabled,
+                )
+                if (actionLabel != null) FilledTonalButton(
+                    onClick = onAction,
+                    enabled = enabled && action != null,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                    colors = if (action?.drop == true) ButtonDefaults.filledTonalButtonColors(
+                        containerColor = palette.errorContainer,
+                        contentColor = palette.onErrorContainer,
+                    ) else ButtonDefaults.filledTonalButtonColors(),
                 ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val description = if (work.preferenceMode && actionResource == Res.string.select_course) {
+                        stringResource(Res.string.submit_preferences)
+                    } else actionLabel
+                    Text(actionLabel, Modifier.clearAndSetSemantics { contentDescription = description })
+                }
+            }
+            val badges: @Composable () -> Unit = {
+                if (credits != null) CourseCreditBadge(credit(credits))
+                if (status != null) Text(
+                    status, style = MaterialTheme.typography.labelMedium,
+                    color = when {
+                        action?.drop == true -> palette.tertiary
+                        action != null -> palette.primary
+                        else -> palette.onSurfaceVariant
+                    },
+                )
+            }
+            val title = record.title
+            val titleStyle = MaterialTheme.typography.titleMedium
+            val measurer = rememberTextMeasurer(cacheSize = 2)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val density = LocalDensity.current
+                val scale = density.fontScale.coerceAtLeast(1f)
+                // 标题在按钮旁放不下时让它使用整行，底部让学分和操作并排。
+                val inset = when {
+                    draggable != null -> 50.dp
+                    favorite -> 23.dp
+                    else -> 14.dp
+                }
+                val buttonStyle = MaterialTheme.typography.labelLarge
+                val wrapActions = actionLabel != null && with(density) {
+                    val labelWidth = measurer.measure(actionLabel, buttonStyle, softWrap = false).size.width.toDp()
+                    val buttonWidth = maxOf(ButtonDefaults.MinWidth, labelWidth + 24.dp)
+                    val available = maxWidth - inset - 14.dp - buttonWidth
+                    available < 176.dp * scale ||
+                        measurer.measure(title, titleStyle, softWrap = false).size.width > available.roundToPx()
+                }
+                if (drag != null && draggable != null) {
+                    Box(Modifier.align(Alignment.CenterStart)) { drag.Handle(draggable, floating) }
+                } else if (favorite) Icon(
+                    Icons.Rounded.Star, stringResource(Res.string.favorites),
+                    Modifier.align(Alignment.TopStart)
+                        .background(palette.tertiary, RoundedCornerShape(bottomEnd = 10.dp))
+                        .padding(start = 5.dp, top = 4.dp, end = 3.dp, bottom = 2.dp)
+                        .size(12.dp),
+                    tint = palette.onTertiary,
+                )
+                Column(Modifier.padding(start = inset, end = 10.dp, top = 6.dp, bottom = 6.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (course != null && rank != null) {
+                                    val label = if (course.id in work.filledChoiceIds && action == null) {
+                                        stringResource(Res.string.choice_full_label)
+                                    } else stringResource(Res.string.choice_rank, rank + 1)
+                                    Text(
+                                        label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = palette.primary,
+                                    )
+                                }
+                                Text(title, style = titleStyle)
+                                if (!wrapActions) badges()
+                            }
+                            CourseCardMetadata(
+                                teacher = selectedCourse?.teacher ?: course?.teacher.orEmpty(),
+                                schedule = record.supporting,
+                                classroom = selectedCourse?.classroom ?: course?.classroom,
+                                schedules = course?.schedules,
+                            )
+                        }
+                        if (!wrapActions) actions()
+                    }
+                    record.courseConflict?.let {
+                        Text(courseConflictText(it), style = MaterialTheme.typography.bodySmall, color = palette.error)
+                    }
+                    if (wrapActions) Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         FlowRow(
+                            Modifier.weight(1f),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             itemVerticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (group != null && course != null) group.rank(course.id)?.let { rank ->
-                                val label = if (course.id in work.filledChoiceIds && action == null) {
-                                    stringResource(Res.string.choice_full_label)
-                                } else stringResource(Res.string.choice_rank, rank + 1)
-                                Text(
-                                    label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = palette.primary,
-                                )
-                            }
-                            Text(title, style = titleStyle)
-                            if (!wrapActions) badges()
-                        }
-                        CourseCardMetadata(
-                            teacher = selectedCourse?.teacher ?: course?.teacher.orEmpty(),
-                            schedule = record.supporting,
-                            classroom = selectedCourse?.classroom ?: course?.classroom,
-                            schedules = course?.schedules,
-                        )
+                        ) { badges() }
+                        actions()
                     }
-                    if (!wrapActions) actions()
-                }
-                record.courseConflict?.let {
-                    Text(courseConflictText(it), style = MaterialTheme.typography.bodySmall, color = palette.error)
-                }
-                if (wrapActions) Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FlowRow(
-                        Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        itemVerticalAlignment = Alignment.CenterVertically,
-                    ) { badges() }
-                    actions()
                 }
             }
         }
@@ -1469,6 +1533,22 @@ private fun NewCourseGroupButton(enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
+// 共用分组的过渡，收起后再移除各个网格项，保留每张卡片的拖动落点。
+internal fun AnimatedStaggeredScope.favoriteGroupMembers(
+    groupId: String,
+    expansion: Transition<Boolean>,
+    rows: List<FavoriteRow>,
+    drag: FavoriteGroupDrag?,
+    card: @Composable (FavoriteRow) -> Unit,
+) {
+    if (!expansion.currentState && !expansion.targetState && !expansion.isRunning) return
+    items(drag?.rows(groupId) ?: rows, key = { it.favorite.key }, expansion = expansion, content = card)
+    // 拖出时给原组保留一个卡位，避免少一行后未分组区域上移，改变指针下的落点。
+    drag?.vacancyHeight(groupId)?.let { height ->
+        item(key = "vacancy:$groupId") { Spacer(Modifier.height(height)) }
+    }
+}
+
 @Composable
 internal fun FavoriteGroupHeader(
     group: CourseGroup,
@@ -1481,6 +1561,7 @@ internal fun FavoriteGroupHeader(
     onAdd: () -> Unit,
     onEdit: () -> Unit,
     onToggle: (List<CourseCartItem>) -> Unit,
+    drag: FavoriteGroupDrag? = null,
 ) {
     val items = rows.batchCourses(drop = false)
     val filled = group.members.any { it in work.filledChoiceIds }
@@ -1492,53 +1573,67 @@ internal fun FavoriteGroupHeader(
         items.size -> ToggleableState.On
         else -> ToggleableState.Indeterminate
     }
-    OutlinedCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(end = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    val header = drag?.header(group)
+    val targeted = drag?.target == group
+    if (targeted && !expanded && rows.isNotEmpty()) {
+        val expand by rememberUpdatedState(onExpand)
+        LaunchedEffect(drag, group.id) {
+            delay(500)
+            if (drag.target == group) expand()
+        }
+    }
+    val palette = MaterialTheme.colorScheme
+    FavoriteDragCard(drag, header) { destination, floating ->
+        OutlinedCard(
+            modifier = destination.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.outlinedCardColors(containerColor = if (targeted) palette.primaryContainer else palette.surface),
+            border = if (targeted) BorderStroke(2.dp, palette.primary) else CardDefaults.outlinedCardBorder(),
         ) {
             Row(
-                Modifier.weight(1f).clickable(enabled = rows.isNotEmpty(), onClick = onExpand)
-                    .heightIn(min = 68.dp).padding(start = 4.dp),
+                Modifier.fillMaxWidth().padding(end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (rows.isNotEmpty()) {
-                    Icon(
-                        if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        stringResource(if (expanded) Res.string.collapse else Res.string.expand),
-                        Modifier.padding(horizontal = 12.dp),
-                    )
-                } else Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                    Text(group.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    val count = rows.distinctBy { it.favorite.course.id }.size
-                    val subtitle = when {
-                        group.members.isEmpty() -> stringResource(Res.string.choice_empty)
-                        filled -> stringResource(Res.string.choice_full_label)
-                        group.automatic -> stringResource(Res.string.choice_sections, count) + " · " + stringResource(Res.string.choice_auto)
-                        else -> stringResource(Res.string.course_count, count) + " · " + stringResource(Res.string.choice_one)
+                if (drag != null && header?.canDrag == true) drag.Handle(header, floating)
+                Row(
+                    Modifier.weight(1f).clickable(enabled = rows.isNotEmpty(), onClick = onExpand)
+                        .heightIn(min = 68.dp).padding(start = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (rows.isNotEmpty()) {
+                        ExpansionArrow(
+                            expanded,
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            contentDescription = stringResource(if (expanded) Res.string.collapse else Res.string.expand),
+                        )
+                    } else Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                        Text(group.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val count = rows.distinctBy { it.favorite.course.id }.size
+                        val subtitle = when {
+                            group.members.isEmpty() -> stringResource(Res.string.choice_empty)
+                            filled -> stringResource(Res.string.choice_full_label)
+                            group.automatic -> stringResource(Res.string.choice_sections, count) + " · " + stringResource(Res.string.choice_auto)
+                            else -> stringResource(Res.string.course_count, count) + " · " + stringResource(Res.string.choice_one)
+                        }
+                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                if (!work.expired) {
+                    if (group.members.isEmpty()) {
+                        TextButton(onClick = onAdd, enabled = canEdit) { Text(stringResource(Res.string.choice_add)) }
+                    }
+                    IconButton(onClick = onEdit, enabled = canEdit) {
+                        Icon(Icons.Rounded.Edit, stringResource(Res.string.choice_edit), Modifier.size(20.dp))
+                    }
+                }
+                if (showCheckbox) TriStateCheckbox(
+                    state = state,
+                    onClick = { onToggle(items) },
+                    enabled = enabled,
+                    modifier = Modifier.semantics { contentDescription = group.name },
+                )
             }
-            if (!work.expired) {
-                if (group.members.isEmpty()) {
-                    TextButton(onClick = onAdd, enabled = canEdit) { Text(stringResource(Res.string.choice_add)) }
-                }
-                IconButton(onClick = onEdit, enabled = canEdit) {
-                    Icon(Icons.Rounded.Edit, stringResource(Res.string.choice_edit), Modifier.size(20.dp))
-                }
-            }
-            if (showCheckbox) TriStateCheckbox(
-                state = state,
-                onClick = { onToggle(items) },
-                enabled = enabled,
-                modifier = Modifier.semantics { contentDescription = group.name },
-            )
         }
     }
 }

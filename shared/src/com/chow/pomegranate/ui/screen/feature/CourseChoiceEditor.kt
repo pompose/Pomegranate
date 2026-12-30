@@ -101,19 +101,6 @@ internal fun CourseChoiceEditor(
                     shadowElevation = if (dragging) 4.dp else 0.dp,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Row(
-                            Modifier.weight(1f).clickable(enabled = enabled) { menu = true }
-                                .heightIn(min = 68.dp).padding(start = 4.dp, end = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
-                                Box(Modifier.defaultMinSize(28.dp, 28.dp).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-                                    Text((index + 1).toString(), style = MaterialTheme.typography.labelLarge)
-                                }
-                            }
-                            CourseLabel(favorite, Modifier.weight(1f))
-                        }
                         Box {
                             if (order.size > 1) Icon(
                                 Icons.Rounded.DragHandle, stringResource(Res.string.choice_drag),
@@ -138,8 +125,7 @@ internal fun CourseChoiceEditor(
                                     onClick = { menu = false; onChange(draft.move(index, index + 1)) },
                                 )
                                 if (!fixed) {
-                                    val code = favorite.course.courseId
-                                    val siblings = order.filter { it == id || code.isNotBlank() && courses[it]?.course?.courseId == code }
+                                    val siblings = draft.sameCourseIds(id, work.courseCodes)
                                     DropdownMenuItem(
                                         text = {
                                             Text(
@@ -155,6 +141,19 @@ internal fun CourseChoiceEditor(
                                     )
                                 }
                             }
+                        }
+                        Row(
+                            Modifier.weight(1f).clickable(enabled = enabled) { menu = true }
+                                .heightIn(min = 68.dp).padding(start = 4.dp, end = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                                Box(Modifier.defaultMinSize(28.dp, 28.dp).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                                    Text((index + 1).toString(), style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                            CourseLabel(favorite, Modifier.weight(1f))
                         }
                     }
                 }

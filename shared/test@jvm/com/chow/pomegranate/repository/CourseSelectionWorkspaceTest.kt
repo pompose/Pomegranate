@@ -27,6 +27,83 @@ import kotlin.test.*
 
 class CourseSelectionWorkspaceTest {
     @Test
+    fun favoriteMovesKeepDisplayOrderSeparateFromRegistrationOrderAcrossRestarts() = runBlocking {
+        workspaceFixture { f ->
+            val w = f.workspace
+            val key = w.state.value.key
+            f.favoriteItems("a", "b", "c", "d")
+            val pair = listOf("x", "y").map { id ->
+                f.available.first().copy(id = id, courseId = "music", semesterId = null)
+            }
+            pair.forEach { w.toggleFavorite(it, CourseSelectCategory.General.name) }
+            val auto = w.state.value.groups.single()
+            val sports = CourseGroup(name = "体育", members = listOf("a", "b"))
+            w.saveGroup(key, sports)
+            val order = w.state.value.groups.reversed()
+            w.moveFavorite(key, FavoriteMove.Groups(order.first().id, order.last().id))
+            w.moveFavorite(key, FavoriteMove.Ungrouped("General:d", "General:c"))
+            w.moveFavorite(key, FavoriteMove.Members(sports.id, "b", "a"))
+            w.moveFavorite(key, FavoriteMove.Members(auto.id, "y", "x"))
+            val restored = f.newWorkspace()
+            restored.activate(f.overview)
+            val work = restored.state.value
+            assertEquals(order.map { it.id }, work.groups.map { it.id })
+            assertEquals(listOf("b", "a"), work.groupByClass.getValue("a").members)
+            assertEquals(listOf("y", "x"), work.groupByClass.getValue("x").members)
+            assertTrue(work.groupByClass.getValue("x").automatic)
+            val displayed = work.favoriteResults("").getValue(FavoriteFilter.All)
+            assertEquals(listOf("d", "c"), displayed.takeLast(2).map { it.favorite.course.id })
+            assertFailsWith<IllegalStateException> {
+                restored.moveFavorite(key, FavoriteMove.Ungrouped("General:a", "General:c"))
+            }
+            assertFailsWith<IllegalStateException> {
+                restored.moveFavorite("old", FavoriteMove.Groups(auto.id, sports.id))
+            }
+            assertFailsWith<IllegalStateException> {
+                restored.moveFavorite(key, FavoriteMove.OutOfGroup(auto.id, "x"))
+            }
+            restored.moveFavorite(key, FavoriteMove.IntoGroup(sports.id, listOf("y", "x")))
+            restored.moveFavorite(key, FavoriteMove.Members(sports.id, "y", "a"))
+            restored.moveFavorite(key, FavoriteMove.OutOfGroup(sports.id, "x"))
+            restored.moveFavorite(key, FavoriteMove.OutOfGroup(sports.id, "b"))
+            val reopened = f.newWorkspace()
+            reopened.activate(f.overview)
+            val result = reopened.state.value
+            assertEquals(listOf("a"), result.groups.single { it.id == sports.id }.members)
+            assertEquals(listOf("y", "x"), result.groups.single { it.automatic }.members)
+            assertNull(result.groupByClass["b"])
+            assertEquals(work.favorites.map { it.key }, result.favorites.map { it.key })
+        }
+    }
+
+    @Test
+    fun crossSectionDropsPersistAtTheChosenAnchorAndRejectStaleTargets() = runBlocking {
+        workspaceFixture { f ->
+            val w = f.workspace
+            val key = w.state.value.key
+            f.favoriteItems("a", "b", "c", "d", "e")
+            val group = CourseGroup(name = "体育", members = listOf("a", "b"))
+            w.saveGroup(key, group)
+            val into = FavoriteMove.IntoGroup(group.id, listOf("e"), FavoriteInsertion("b", after = false))
+            val out = FavoriteMove.OutOfGroup(group.id, "a", FavoriteInsertion("General:c", after = true))
+            w.moveFavorite(key, into)
+            w.moveFavorite(key, out)
+            assertFailsWith<IllegalStateException> {
+                w.moveFavorite(key, into.copy(ids = listOf("d"), insertion = FavoriteInsertion("a", after = false)))
+            }
+            assertFailsWith<IllegalStateException> {
+                w.moveFavorite(key, out.copy(classId = "b", insertion = FavoriteInsertion("General:e", after = true)))
+            }
+            val reopened = f.newWorkspace()
+            reopened.activate(f.overview)
+            val work = reopened.state.value
+            assertEquals(listOf("e", "b"), work.groups.single().members)
+            val displayed = work.favoriteResults("").getValue(FavoriteFilter.All)
+            assertEquals(listOf("e", "b", "c", "a", "d"), displayed.map { it.favorite.course.id })
+        }
+    }
+
+    @Test
     fun demoAddsTwoSectionsOnceAndRespectsRemovalAndRealAccounts() = runBlocking {
         workspaceFixture { f ->
             val category = CourseSelectCategory.General

@@ -33,6 +33,7 @@ import com.chow.pomegranate.choice_remove
 import com.chow.pomegranate.course_round_ended
 import com.chow.pomegranate.repository.CourseGroup
 import com.chow.pomegranate.repository.CourseSelectionWorkspace
+import com.chow.pomegranate.repository.FavoriteMove
 import com.chow.pomegranate.request_save_error
 import com.chow.pomegranate.ui.component.LocalAppCoroutineScope
 import com.chow.pomegranate.ui.component.PomTextField
@@ -59,7 +60,7 @@ internal data class CourseGroupRemoveRoute(val ownerKey: String, val groupId: St
 internal data class CourseGroupExcludeRoute(val editor: CourseRequestOrderRoute, val ids: List<String>) : NavKey
 
 // 写入不随弹层关闭而取消。各页面只展示工作区已保存的成员和顺序。
-private class GroupEdits(
+internal class GroupEdits(
     private val workspace: CourseSelectionWorkspace,
     private val ownerKey: String,
     private val scope: CoroutineScope,
@@ -69,12 +70,17 @@ private class GroupEdits(
     var failed by mutableStateOf(false)
         private set
 
-    fun save(group: CourseGroup, remove: Boolean = false, onSuccess: () -> Unit = {}) {
+    fun save(group: CourseGroup, remove: Boolean = false, onSuccess: () -> Unit = {}) =
+        write(onSuccess) { workspace.saveGroup(ownerKey, group, remove) }
+
+    fun move(move: FavoriteMove) = write { workspace.moveFavorite(ownerKey, move) }
+
+    private fun write(onSuccess: () -> Unit = {}, action: suspend () -> Unit) {
         if (busy) return
         busy = true
         failed = false
         scope.launch {
-            runSuspendCatching { workspace.saveGroup(ownerKey, group, remove) }
+            runSuspendCatching { action() }
                 .onSuccess { onSuccess() }
                 .onFailure { failed = true }
             busy = false
@@ -83,7 +89,7 @@ private class GroupEdits(
 }
 
 @Composable
-private fun rememberGroupEdits(workspace: CourseSelectionWorkspace, ownerKey: String): GroupEdits {
+internal fun rememberGroupEdits(workspace: CourseSelectionWorkspace, ownerKey: String): GroupEdits {
     val scope = LocalAppCoroutineScope.current ?: rememberCoroutineScope()
     return remember(workspace, ownerKey, scope) { GroupEdits(workspace, ownerKey, scope) }
 }
