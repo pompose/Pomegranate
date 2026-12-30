@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
@@ -43,6 +44,7 @@ import com.chow.pomegranate.show_older_semesters
 import com.chow.pomegranate.switch_semester
 import com.chow.pomegranate.ui.component.AnimatedLazyColumn
 import com.chow.pomegranate.ui.component.AppSnackbarHost
+import com.chow.pomegranate.ui.component.FitLabelSize
 import com.chow.pomegranate.ui.component.OfflineTimetableDeleteConfirmation
 import com.chow.pomegranate.ui.component.TimetableSemesterRow
 import com.chow.pomegranate.utils.runSuspendCatching
@@ -381,6 +383,8 @@ internal fun CompactCalendarDialog(
                             label,
                             Modifier.weight(1f).padding(bottom = 6.dp),
                             style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            autoSize = FitLabelSize(8.sp, MaterialTheme.typography.labelSmall.fontSize),
                             textAlign = TextAlign.Center,
                             color = colors.onSurfaceVariant
                         )

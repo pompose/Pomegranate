@@ -154,9 +154,14 @@ import com.chow.pomegranate.ui.screen.feature.CourseOperationRoute
 import com.chow.pomegranate.ui.screen.feature.CourseSelectionRoute
 import com.chow.pomegranate.ui.screen.feature.CourseTimetableRoute
 import com.chow.pomegranate.ui.screen.feature.EmptyRoomsRoute
+import com.chow.pomegranate.ui.screen.feature.RoomDateRoute
 import com.chow.pomegranate.ui.screen.feature.RoomFiltersRoute
 import com.chow.pomegranate.ui.screen.feature.RoomImportRoute
+import com.chow.pomegranate.ui.screen.feature.LocalRoomMenuAnchor
+import com.chow.pomegranate.ui.screen.feature.RoomMenuAnchor
+import com.chow.pomegranate.ui.screen.feature.RoomMenuSceneStrategy
 import com.chow.pomegranate.ui.screen.feature.RoomOverlay
+import com.chow.pomegranate.ui.screen.feature.RoomPickerRoute
 import com.chow.pomegranate.ui.screen.feature.RoomSourceRoute
 import com.chow.pomegranate.ui.screen.feature.RoomWeekRoute
 import com.chow.pomegranate.ui.screen.feature.emptyRoomsEntries
@@ -371,6 +376,8 @@ private fun createSavedStateConfiguration() = SavedStateConfiguration {
             subclass(RoomImportRoute::class)
             subclass(RoomSourceRoute::class)
             subclass(RoomFiltersRoute::class)
+            subclass(RoomDateRoute::class)
+            subclass(RoomPickerRoute::class)
             subclass(RoomWeekRoute::class)
             subclass(AcademicPlanRoute::class)
             subclass(AcademicProgressRoute::class)
@@ -552,6 +559,7 @@ fun App(
             CompositionLocalProvider(
                 LocalAppCoroutineScope provides feedbackScope,
                 LocalBackStack provides backStack,
+                LocalRoomMenuAnchor provides remember { RoomMenuAnchor() },
                 LocalTodayNavigation provides todayNavigation,
                 LocalSnackbarHostState provides snackbarHostState,
                 LocalModuleStyle provides moduleStyle,
@@ -645,6 +653,7 @@ fun App(
                         entries = entries,
                         sceneStrategies = listOf(
                             timetableSceneStrategy,
+                            RoomMenuSceneStrategy,
                             bottomSheetSceneStrategy,
                             alertDialogSceneStrategy,
                             dialogListDetailSceneStrategy,
