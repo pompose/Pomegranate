@@ -176,7 +176,7 @@ internal fun ServiceRow(contact: CampusContact, query: String, onClick: () -> Un
         modifier = Modifier.semantics { onClick(label = infoLabel, action = null) },
     ) { pressed ->
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -186,9 +186,19 @@ internal fun ServiceRow(contact: CampusContact, query: String, onClick: () -> Un
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(contact.name, style = MaterialTheme.typography.titleMedium)
-                contact.matchingMethod(query)?.let { match ->
+                val match = contact.matchingMethod(query)
+                val subtitle = if (match == null) contact.subtitle else match.office
+                if (subtitle != null) {
                     Text(
-                        "${match.type.label()} · ${match.value.removePrefix("https://")}",
+                        subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (match != null) {
+                    val channel = match.label?.takeIf { match.type == ContactType.Location } ?: match.type.label()
+                    Text(
+                        "$channel · ${match.value.removePrefix("https://")}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -307,6 +317,9 @@ private fun MethodRow(method: ContactMethod, actions: ContactActions, showLabel:
             Column(Modifier.padding(vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (showLabel) method.label?.let {
                     Text(it, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                }
+                method.office?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 }
                 when (method.type) {
                     ContactType.Phone -> PhoneNumber(method.value, actions.copy)

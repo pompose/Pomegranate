@@ -1,6 +1,8 @@
 package com.chow.pomegranate.ui.screen.contact
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Assignment
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -14,6 +16,7 @@ internal data class ContactMethod(
     val type: ContactType,
     val value: String,
     val label: String? = null,
+    val office: String? = null,
 ) {
     val uri: String?
         get() = when (type) {
@@ -33,7 +36,17 @@ internal data class CampusContact(
     val methods: List<ContactMethod>,
     val hours: String? = null,
     val emergency: EmergencyLine? = null,
+    val subtitle: String = methods.defaultSubtitle(),
 )
+
+private fun List<ContactMethod>.defaultSubtitle(): String {
+    firstNotNullOfOrNull { it.office }?.let { return it }
+    firstOrNull { it.type == ContactType.Location }?.let { location ->
+        return listOfNotNull(location.label, location.value).joinToString(" · ")
+    }
+    if (all { it.type == ContactType.Phone }) return joinToString(" · ") { it.label ?: it.value }
+    return first().label ?: first().value
+}
 
 internal data class ContactGroup(
     val title: String,
@@ -43,12 +56,13 @@ internal data class ContactGroup(
 private fun String.searchKey() = filterNot { it.isWhitespace() || it == '-' }.lowercase()
 
 private fun ContactMethod.matches(key: String) =
-    key in value.searchKey() || key in label.orEmpty().searchKey()
+    key in value.searchKey() || key in label.orEmpty().searchKey() || key in office.orEmpty().searchKey()
 
 /** 结果摘要与详情页的默认渠道使用同一次匹配规则。 */
 internal fun CampusContact.matchingMethod(query: String): ContactMethod? {
     val key = query.searchKey()
-    return if (key.isEmpty()) null else methods.firstOrNull { it.matches(key) }
+    // 按服务名称搜索时保留默认渠道，避免「财务部」命中同名公众号而跳过电话。
+    return if (key.isEmpty() || key in name.searchKey()) null else methods.firstOrNull { it.matches(key) }
 }
 
 internal fun List<ContactGroup>.searchContacts(query: String): List<ContactGroup> {
@@ -57,7 +71,8 @@ internal fun List<ContactGroup>.searchContacts(query: String): List<ContactGroup
     return mapNotNull { group ->
         if (key in group.title.searchKey()) return@mapNotNull group
         val matches = group.contacts.filter { contact ->
-            key in contact.name.searchKey() || contact.methods.any { it.matches(key) }
+            key in contact.name.searchKey() || key in contact.subtitle.searchKey() ||
+                contact.methods.any { it.matches(key) }
         }
         if (matches.isEmpty()) null else group.copy(contacts = matches)
     }
@@ -69,7 +84,8 @@ internal fun List<ContactGroup>.contactsForPage(page: Int, query: String): List<
     return groups.searchContacts(query).flatMap { it.contacts }
 }
 
-private fun phone(value: String, label: String? = null) = ContactMethod(ContactType.Phone, value, label)
+private fun phone(value: String, label: String? = null, office: String? = null) =
+    ContactMethod(ContactType.Phone, value, label, office)
 
 /**
  * 紧急求助保留原版校内抄录的号码。公众号使用微信可搜索的原名。
@@ -134,10 +150,21 @@ internal fun campusDirectory(campus: Campus): List<ContactGroup> {
                 hours = stringResource(if (canton) Res.string.contact_hours_gz else Res.string.contact_hours_fs),
             )
         )
+        // https://xxb.gdufe.edu.cn/2026/0907/c11512a242509/page.htm
+        val cardDesk = stringResource(Res.string.contact_card_desk)
         add(
             CampusContact(
                 "card", stringResource(Res.string.contact_card), Icons.Rounded.CreditCard,
-                if (canton) listOf(phone("020-84096239"), phone("020-84096230")) else listOf(phone("0757-87828325")),
+                listOf(
+                    phone(if (canton) "020-84096230" else "0757-87828256", cardDesk),
+                    if (canton) phone("020-84096239", stringResource(Res.string.contact_card_help))
+                    else phone("0757-87828325", stringResource(Res.string.contact_card_utilities)),
+                    ContactMethod(
+                        ContactType.Location,
+                        stringResource(if (canton) Res.string.contact_card_gz else Res.string.contact_card_fs),
+                        cardDesk,
+                    ),
+                ),
             )
         )
         add(
@@ -147,6 +174,7 @@ internal fun campusDirectory(campus: Campus): List<ContactGroup> {
                     phone("020-84096911", stringResource(Res.string.contact_vpn)),
                     phone("020-84096255", stringResource(Res.string.contact_portal)),
                 ),
+                subtitle = stringResource(Res.string.contact_it_summary),
             )
         )
         // https://hqc.gdufe.edu.cn/
@@ -165,7 +193,7 @@ internal fun campusDirectory(campus: Campus): List<ContactGroup> {
                 CampusContact(
                     "dining", stringResource(Res.string.contact_dining), Icons.Rounded.Restaurant,
                     listOf(
-                        phone("020-84096778"),
+                        phone("020-84096778", stringResource(Res.string.contact_dining_help)),
                         phone("020-84096010", stringResource(Res.string.contact_dining_supervision)),
                     ),
                 )
@@ -189,50 +217,95 @@ internal fun campusDirectory(campus: Campus): List<ContactGroup> {
             )
         )
     }
-    val academics = listOf(
+    val academics = buildList {
         // https://lib.gdufe.edu.cn/xmtfw/list.htm
-        CampusContact(
-            "library", stringResource(Res.string.library), Icons.Rounded.LocalLibrary,
-            listOf(
-                phone("020-84096918", stringResource(Res.string.contact_loans)),
-                phone("020-84096780", stringResource(Res.string.contact_resources)),
-                phone("020-84096916", stringResource(Res.string.contact_tech)),
-                phone("020-84096193", stringResource(Res.string.contact_faculty)),
-                ContactMethod(ContactType.WeChat, "广东财经大学图书馆服务号", weChat),
-            ),
-        ),
+        // https://lib.gdufe.edu.cn/gzzyly/list.htm
+        add(
+            CampusContact(
+                "library", stringResource(Res.string.library), Icons.Rounded.LocalLibrary,
+                listOf(
+                    phone("020-84096918", stringResource(Res.string.contact_loans)),
+                    phone("020-84096780", stringResource(Res.string.contact_resources)),
+                    phone("020-84096916", stringResource(Res.string.contact_tech)),
+                    phone("020-84096193", stringResource(Res.string.contact_faculty)),
+                    ContactMethod(ContactType.WeChat, "广东财经大学图书馆服务号", weChat),
+                    ContactMethod(
+                        ContactType.Location,
+                        stringResource(Res.string.contact_library_desk),
+                        stringResource(Res.string.contact_library_loans),
+                    ),
+                ),
+            )
+        )
+        // 广州校区考试与选课共用电话，按业务区分负责老师。
+        if (canton) {
+            add(
+                CampusContact(
+                    "exams", stringResource(Res.string.contact_exams), Icons.AutoMirrored.Rounded.Assignment,
+                    listOf(phone("020-84096839", office = stringResource(Res.string.contact_exams_office))),
+                )
+            )
+        }
         // https://jwc.gdufe.edu.cn/4141/list.htm
         // https://jwc.gdufe.edu.cn/2026/1216/c4133a246900/page.htm
-        CampusContact(
-            "courses", stringResource(Res.string.contact_courses), Icons.Rounded.School,
-            listOf(
-                phone(if (canton) "020-84096839" else "0757-87828203", stringResource(Res.string.contact_course_duty)),
-            ),
-        ),
+        val duty = stringResource(Res.string.contact_course_duty)
+        add(
+            CampusContact(
+                "courses", stringResource(Res.string.contact_courses), Icons.Rounded.School,
+                listOf(
+                    if (canton) phone("020-84096839", duty, stringResource(Res.string.contact_courses_office))
+                    else phone("0757-87828203", duty),
+                ),
+            )
+        )
         // https://jwc.gdufe.edu.cn/4142/list.htm
-        CampusContact(
-            "records", stringResource(Res.string.contact_records), Icons.Rounded.Badge,
-            listOf(phone("020-84096837")),
-        ),
-    )
+        val records = stringResource(Res.string.contact_records)
+        add(
+            CampusContact(
+                "records", if (canton) stringResource(Res.string.contact_grades) else records, Icons.Rounded.Badge,
+                listOf(
+                    if (canton) phone("020-84096837", records, stringResource(Res.string.contact_records_office))
+                    else phone("020-84096837"),
+                ),
+            )
+        )
+        if (canton) {
+            add(
+                CampusContact(
+                    "curriculum", stringResource(Res.string.contact_curriculum), Icons.AutoMirrored.Rounded.MenuBook,
+                    listOf(phone("020-84096709", office = stringResource(Res.string.contact_curriculum_office))),
+                )
+            )
+        }
+    }
     val students = buildList {
         // https://cw.gdufe.edu.cn/2026/1204/c568a246326/page.htm
+        // https://jwc.gdufe.edu.cn/2026/0903/c4133a242350/page.htm
         // https://jwc.gdufe.edu.cn/2026/1216/c4133a246900/page.htm
         val qq = stringResource(Res.string.contact_qq_group)
         add(
             CampusContact(
                 "fees", stringResource(Res.string.contact_fees), Icons.Rounded.Payments,
-                listOf(
-                    phone("020-84096865"),
-                    ContactMethod(ContactType.QQ, "603131828", qq),
-                    ContactMethod(ContactType.QQ, "460380551", qq),
-                    ContactMethod(
-                        ContactType.WeChat, "广东财经大学财务部", stringResource(Res.string.contact_payment_mobile),
-                    ),
-                    ContactMethod(
-                        ContactType.Website, "https://cwsfxt.gdufe.edu.cn", stringResource(Res.string.contact_payment_site),
-                    ),
-                ),
+                buildList {
+                    if (canton) {
+                        add(phone("020-84096865", office = stringResource(Res.string.contact_fees_office)))
+                    } else {
+                        add(phone("0757-87828232", office = stringResource(Res.string.contact_fees_office_fs)))
+                        add(phone("020-84096865", stringResource(Res.string.contact_fees_general)))
+                    }
+                    add(ContactMethod(ContactType.QQ, "603131828", qq))
+                    add(ContactMethod(ContactType.QQ, "460380551", qq))
+                    add(
+                        ContactMethod(
+                            ContactType.WeChat, "广东财经大学财务部", stringResource(Res.string.contact_payment_mobile),
+                        )
+                    )
+                    add(
+                        ContactMethod(
+                            ContactType.Website, "https://cwsfxt.gdufe.edu.cn", stringResource(Res.string.contact_payment_site),
+                        )
+                    )
+                },
             )
         )
         // https://xgb.gdufe.edu.cn/2026/0304/c8331a233629/page.htm
@@ -240,7 +313,10 @@ internal fun campusDirectory(campus: Campus): List<ContactGroup> {
             CampusContact(
                 "aid", stringResource(Res.string.contact_aid), Icons.Rounded.VolunteerActivism,
                 listOf(
-                    phone("020-84096418", stringResource(Res.string.contact_aid_review)),
+                    phone(
+                        "020-84096418", stringResource(Res.string.contact_aid_review),
+                        office = if (canton) stringResource(Res.string.contact_aid_office) else null,
+                    ),
                     ContactMethod(ContactType.Email, "gczx@gdufe.edu.cn"),
                 ),
             )
@@ -253,10 +329,16 @@ internal fun campusDirectory(campus: Campus): List<ContactGroup> {
             )
         )
         // https://bw.gdufe.edu.cn/12022/list.htm
+        // https://bw.gdufe.edu.cn/12025/listm.htm
         add(
             CampusContact(
                 "registration", stringResource(Res.string.contact_registration), Icons.Rounded.Home,
-                listOf(phone("020-84096869")),
+                listOf(
+                    phone(
+                        "020-84096869",
+                        office = if (canton) stringResource(Res.string.contact_registration_office) else null,
+                    ),
+                ),
             )
         )
     }
@@ -286,6 +368,7 @@ internal fun campusDirectory(campus: Campus): List<ContactGroup> {
                     ContactMethod(ContactType.Email, "xgbbz@gdufe.edu.cn", stringResource(Res.string.contact_affairs)),
                     ContactMethod(ContactType.Email, "mzb@gdufe.edu.cn", stringResource(Res.string.contact_clinic_feedback)),
                 ),
+                subtitle = stringResource(Res.string.contact_mailboxes_summary),
             )
         )
         // https://hqc.gdufe.edu.cn/

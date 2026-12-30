@@ -59,6 +59,10 @@ class CampusDirectoryTest {
                         assertEquals(if (canton) "08:30–17:30" else null, police.singleOrNull()?.hours)
                         assertEquals(if (canton) 1 else 0, groups.contactsForPage(0, "84092782").size)
                         val contacts = groups.flatMap { it.contacts }
+                        contacts.filter { it.emergency == null }.forEach { contact ->
+                            assertTrue(contact.subtitle.isNotBlank() && contact.subtitle != contact.name, contact.id)
+                            assertTrue(contact in groups.contactsForPage(0, contact.subtitle), contact.id)
+                        }
                         assertEquals(contacts.size, contacts.map { it.id }.distinct().size)
                         assertEquals(contacts, groups.contactsForPage(0, ""))
                         groups.forEachIndexed { index, group ->
@@ -107,7 +111,10 @@ class CampusDirectoryTest {
                             contacts.getValue(id).methods.filter { it.type == type }.map { it.value }
 
                         assertEquals(listOf("603131828", "460380551"), values("fees", ContactType.QQ))
-                        assertEquals(listOf("020-84096865"), values("fees", ContactType.Phone))
+                        assertEquals(
+                            if (canton) listOf("020-84096865") else listOf("0757-87828232", "020-84096865"),
+                            values("fees", ContactType.Phone),
+                        )
                         assertEquals(listOf("广东财经大学财务部"), values("fees", ContactType.WeChat))
                         assertEquals(listOf("https://cwsfxt.gdufe.edu.cn"), values("fees", ContactType.Website))
                         assertEquals(
@@ -115,7 +122,8 @@ class CampusDirectoryTest {
                             values("courses", ContactType.Phone),
                         )
                         assertEquals(
-                            if (canton) listOf("020-84096239", "020-84096230") else listOf("0757-87828325"),
+                            if (canton) listOf("020-84096230", "020-84096239")
+                            else listOf("0757-87828256", "0757-87828325"),
                             values("card", ContactType.Phone),
                         )
                         assertEquals(
@@ -129,6 +137,83 @@ class CampusDirectoryTest {
                 }
             }.use { it.render().close() }
         }
+    }
+
+    @Test
+    fun mingdeOfficesAreSearchableOnlyInGuangzhou() {
+        ImageComposeScene(360, 420) {
+            ProvideAppLanguage(AppLanguage.SimplifiedChinese) {
+                val groups = campusDirectory(Campus.Canton)
+                fun ids(query: String) = groups.contactsForPage(0, query).map { it.id }
+
+                assertEquals(
+                    listOf("exams", "courses", "records", "curriculum", "fees", "registration"),
+                    ids("明德楼"),
+                )
+                assertEquals(listOf("exams", "courses"), ids("明德楼307"))
+                assertEquals(ids("明德楼307"), ids("020 8409 6839"))
+                assertEquals(listOf("exams"), ids("缓考"))
+                assertEquals(listOf("records"), ids("学籍管理科"))
+                assertEquals(listOf("records", "curriculum"), ids("周老师"))
+                assertEquals(listOf("fees"), ids("财务部"))
+                val offices = mapOf(
+                    "廖老师 · 明德楼 307" to "tel:02084096839",
+                    "王老师 · 明德楼 307" to "tel:02084096839",
+                    "杨老师、周老师 · 明德楼 305" to "tel:02084096837",
+                    "周老师 · 明德楼 310" to "tel:02084096709",
+                    "吴老师 · 明德楼 401" to "tel:02084096865",
+                    "郑老师 · 明德楼 207" to "tel:02084096869",
+                    "李老师、罗老师 · 同德楼 207" to "tel:02084096418",
+                )
+                offices.forEach { (office, uri) ->
+                    val contact = groups.contactsForPage(0, office).single()
+                    assertEquals(office, contact.subtitle)
+                    assertEquals(uri, contact.matchingMethod(office)?.uri)
+                }
+                val foshan = campusDirectory(Campus.Foshan)
+                val fees = foshan.contactsForPage(0, "财务部").single()
+                assertEquals("财务部 · 学费缴纳", fees.name)
+                assertEquals(null, fees.matchingMethod("财务部"))
+                assertEquals(ContactType.WeChat, fees.matchingMethod("广东财经大学财务部")?.type)
+                assertEquals("林老师 · 厚德楼 312", fees.subtitle)
+                assertEquals("tel:075787828232", fees.matchingMethod("林老师")?.uri)
+                assertEquals("tel:02084096865", fees.matchingMethod("通用学费咨询")?.uri)
+                assertTrue(groups.searchContacts("厚德楼").isEmpty())
+                assertTrue(groups.searchContacts("075787828232").isEmpty())
+                assertTrue(foshan.searchContacts("明德楼").isEmpty())
+                assertTrue(foshan.searchContacts("同德楼").isEmpty())
+                assertTrue(foshan.searchContacts("02084096839").isEmpty())
+                assertTrue(foshan.searchContacts("02084096709").isEmpty())
+            }
+        }.use { it.render().close() }
+    }
+
+    @Test
+    fun serviceSubtitlesUseLocalDesksAndKeepSearchOnTheMatchedChannel() {
+        ImageComposeScene(360, 420) {
+            ProvideAppLanguage(AppLanguage.SimplifiedChinese) {
+                for (campus in Campus.entries) {
+                    val canton = campus == Campus.Canton
+                    val directory = campusDirectory(campus)
+                    val card = directory.contactsForPage(0, "校园卡").single()
+                    val desk = if (canton) "实验楼 608" else "拓新楼 114"
+                    assertEquals("人工服务 · $desk", card.subtitle)
+                    assertEquals(
+                        if (canton) "tel:02084096230" else "tel:075787828256",
+                        card.matchingMethod("人工服务")?.uri,
+                    )
+                    assertEquals(if (canton) null else "tel:075787828325", card.matchingMethod("水电缴费")?.uri)
+                    assertEquals(ContactType.Location, card.matchingMethod(desk)?.type)
+                    assertEquals(null, card.matchingMethod(if (canton) "拓新楼" else "实验楼"))
+                    val library = directory.contactsForPage(0, "二楼服务台").single()
+                    assertEquals("人工借还 · 二楼服务台", library.subtitle)
+                    assertEquals(ContactType.Location, library.matchingMethod("人工借还")?.type)
+                    assertEquals("020-84096918", library.matchingMethod("借阅咨询")?.value)
+                    assertEquals(ContactType.WeChat, library.matchingMethod("服务号")?.type)
+                    assertEquals("020-84096114", directory.contactsForPage(0, "学校总机").single().subtitle)
+                }
+            }
+        }.use { it.render().close() }
     }
 
     @Test
@@ -371,7 +456,7 @@ class CampusDirectoryTest {
     fun narrowDetailsRenderForEveryChannel() {
         val actions = ContactActions(open = { error("Unexpected launch") }, copy = { error("Unexpected copy") })
         for (language in AppLanguage.entries) {
-            for (id in listOf("network", "fees", "mailboxes")) {
+            for (id in listOf("network", "card", "library", "fees", "mailboxes", "exams", "courses", "records", "curriculum")) {
                 ImageComposeScene(320, 460, density = Density(1f, 2f)) {
                     ProvideAppLanguage(language) {
                         val contacts = campusDirectory(Campus.Canton).flatMap { it.contacts }
