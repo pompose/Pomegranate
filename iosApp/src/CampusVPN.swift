@@ -1,11 +1,20 @@
 import Foundation
+#if os(macOS)
+protocol CampusTunnelHost: AnyObject {}
+#else
 import KotlinModules
+#endif
 import NetworkExtension
 
 // The app owns only its own profile. Passwords never enter providerConfiguration or preferences.
 final class CampusVPN: NSObject, CampusTunnelHost {
+    #if os(macOS)
+    private let identifier = macTunnelIdentifier
+    private let shared = macTunnelGroup.flatMap { UserDefaults(suiteName: $0) }
+    #else
     private let identifier = "com.chow.pomegranate.CampusTunnel"
     private let shared = UserDefaults(suiteName: "group.com.chow.pomegranate")
+    #endif
     private var manager: NETunnelProviderManager?
     private var attempt: UUID?
     private var preparing = false
@@ -31,11 +40,23 @@ final class CampusVPN: NSObject, CampusTunnelHost {
         }
     }
 
+    private var recording: Int32 = 0
+
+    func setRecording(generation: Int32) {
+        recording = generation
+        guard let session = manager?.connection as? NETunnelProviderSession, session.status == .connected else { return }
+        let message = withUnsafeBytes(of: generation) { Data($0) }
+        try? session.sendProviderMessage(message) { _ in }
+    }
+
     func requestRecords() {
+        let generation = recording
+        guard generation > 0 else { return }
         guard let session = manager?.connection as? NETunnelProviderSession, session.status == .connected else { return }
         let id = attempt
-        try? session.sendProviderMessage(Data("records".utf8)) { [weak self] response in
-            guard let data = response, data.count <= 96 * 32, data.count % 32 == 0 else { return }
+        let message = withUnsafeBytes(of: -generation) { Data($0) }
+        try? session.sendProviderMessage(message) { [weak self] response in
+            guard let data = response, !data.isEmpty, data.count <= 96 * 32, data.count % 32 == 0 else { return }
             let snapshot = data.withUnsafeBytes { bytes in
                 stride(from: 0, to: bytes.count, by: 8).map {
                     String(bytes.loadUnaligned(fromByteOffset: $0, as: Int64.self))
@@ -44,7 +65,7 @@ final class CampusVPN: NSObject, CampusTunnelHost {
             DispatchQueue.main.async {
                 guard let self, self.attempt == id, session === self.manager?.connection,
                       session.status == .connected else { return }
-                AppleCampusVpn.shared.records(snapshot: snapshot)
+                AppleCampusVpn.shared.records(generation: generation, snapshot: snapshot)
             }
         }
     }
@@ -148,7 +169,7 @@ final class CampusVPN: NSObject, CampusTunnelHost {
                         try session.startTunnel(options: [
                             "id": id.uuidString as NSString, "account": account as NSString,
                             "password": password as NSString, "host": host as NSString, "port": NSNumber(value: port),
-                            "routes": routes as NSString
+                            "routes": routes as NSString, "recording": NSNumber(value: recording)
                         ])
                         preparing = false
                         if session.status == .connected { refresh() }

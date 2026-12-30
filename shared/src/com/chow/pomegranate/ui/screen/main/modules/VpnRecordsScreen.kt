@@ -24,6 +24,7 @@ import com.chow.pomegranate.ui.component.withoutBottom
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.ui.navigation.popDestination
 import com.chow.pomegranate.vpn.*
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.toLocalDateTime
@@ -34,14 +35,22 @@ import kotlin.time.Instant
 internal fun VpnRecordsScreen(connection: VpnConnectionState) {
     val stack = LocalBackStack.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val records by connection.records.collectAsStateWithLifecycle()
+    val log = connection.records
+    val history by log.history.collectAsStateWithLifecycle()
+    val records = history.entries
     val status by connection.status.collectAsStateWithLifecycle()
-    LaunchedEffect(lifecycle, connection, status) {
-        val refresh = connection.refreshRecords ?: return@LaunchedEffect
-        if (status == VpnStatus.Online) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                refresh()
-                delay(1000)
+    LaunchedEffect(lifecycle, log, status, history.enabled) {
+        if (!history.enabled || status != VpnStatus.Online) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            log.watch(true)
+            try {
+                val refresh = log.refresh ?: awaitCancellation()
+                while (true) {
+                    refresh()
+                    delay(1000)
+                }
+            } finally {
+                log.watch(false)
             }
         }
     }

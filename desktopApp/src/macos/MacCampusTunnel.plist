@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+    <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+    <key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
+    <key>CFBundleDisplayName</key><string>Campus VPN</string>
+    <key>CFBundlePackageType</key><string>SYSX</string>
+    <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
+    <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
+    <key>NSSystemExtensionUsageDescription</key>
+    <string>为校园 VPN 创建系统隧道，仅转发分流规则指定的网络流量。</string>
+    <key>CampusVPNGroup</key><string>$(TeamIdentifierPrefix)com.chow.pomegranate.vpn</string>
+    <key>NetworkExtension</key>
+    <dict>
+        <key>NEProviderClasses</key>
+        <dict>
+            <key>com.apple.networkextension.packet-tunnel</key><string>CampusPacketTunnel</string>
+        </dict>
+        <key>NEMachServiceName</key><string>$(TeamIdentifierPrefix)com.chow.pomegranate.vpn.service</string>
+    </dict>
+</dict>
+</plist>

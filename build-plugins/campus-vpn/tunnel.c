@@ -14,9 +14,8 @@
 struct session {
     JNIEnv *env;
     jobject owner;
-    jmethodID command, protect, configure, establish, connected, traffic, records;
-    struct pom_flows flows;
-    int changed;
+    jmethodID command, protect, configure, establish, connected, traffic, record_mode, records;
+    struct pom_flows *flows;
     char account[257], password[1025];
     struct openconnect_info *vpn;
     char ca[48];
@@ -32,20 +31,23 @@ void pom_array_failure(void *context, enum result reason) {
 void pom_tun_packet(void *context, const unsigned char *data, int len, int outbound) {
     if (len <= 0) return;
     struct session *s = context;
-    pom_packet(&s->flows, data, (size_t)len, outbound);
-    s->changed = 1;
+    pom_packet(s->flows, data, (size_t)len, outbound);
 }
 
 static void publish_records(struct session *s) {
     JNIEnv *env = s->env;
-    if (!s->changed || !s->flows.count || (*env)->ExceptionCheck(env)) return;
-    s->changed = 0;
+    if ((*env)->ExceptionCheck(env)) return;
+    jint mode = (*env)->CallIntMethod(env, s->owner, s->record_mode);
+    if ((*env)->ExceptionCheck(env)) return;
+    pom_recording(&s->flows, mode < 0 ? -mode : mode);
+    if (mode >= 0 || !s->flows || !s->flows->changed) return;
+    s->flows->changed = 0;
     _Static_assert(sizeof(struct pom_flow) == 4 * sizeof(jlong), "record layout");
-    jsize n = (jsize)s->flows.count * 4;
+    jsize n = (jsize)s->flows->count * 4;
     jlongArray rows = (*env)->NewLongArray(env, n);
     if (!rows) return;
-    (*env)->SetLongArrayRegion(env, rows, 0, n, (const jlong *)s->flows.rows);
-    if (!(*env)->ExceptionCheck(env)) (*env)->CallVoidMethod(env, s->owner, s->records, rows);
+    (*env)->SetLongArrayRegion(env, rows, 0, n, (const jlong *)s->flows->rows);
+    if (!(*env)->ExceptionCheck(env)) (*env)->CallVoidMethod(env, s->owner, s->records, -mode, rows);
     (*env)->DeleteLocalRef(env, rows);
 }
 
@@ -174,7 +176,8 @@ Java_com_chow_pomegranate_vpn_ArrayTunnel_runTunnel(JNIEnv *env, jobject owner,
     METHOD(establish, "establish", "(I)I");
     METHOD(connected, "connected", "()V");
     METHOD(traffic, "traffic", "(JJ)V");
-    METHOD(records, "records", "([J)V");
+    METHOD(record_mode, "recordMode", "()I");
+    METHOD(records, "records", "(I[J)V");
 #undef METHOD
     // Host and port come from the validated ASCII VpnSite, never from an Intent.
     char url[280] = {0};
@@ -244,12 +247,14 @@ Java_com_chow_pomegranate_vpn_ArrayTunnel_runTunnel(JNIEnv *env, jobject owner,
     if ((*env)->ExceptionCheck(env) || fd < 0 || openconnect_setup_tun_fd(vpn, fd)) goto done;
     (*env)->CallVoidMethod(env, owner, s.connected);
     if ((*env)->ExceptionCheck(env)) goto done;
-    openconnect_mainloop(vpn, 0, 1);
     publish_records(&s);
+    if ((*env)->ExceptionCheck(env)) goto done;
+    openconnect_mainloop(vpn, 0, 1);
     result = POM_LOST;
 done:
     if (vpn) openconnect_vpninfo_free(vpn);
     if (s.cert_error) result = POM_CERTIFICATE;
+    pom_recording(&s.flows, 0);
     erase(&s, sizeof(s));
     (*env)->DeleteLocalRef(env, cls);
     return result;

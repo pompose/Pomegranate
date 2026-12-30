@@ -16,13 +16,13 @@
 
 ### 教务直连失败时
 
-登录页默认选中「自动」，按直连、校园 VPN、WebVPN 的顺序尝试可用方式。「校园 VPN 连接策略」默认为「仅手动连接」，此时跳过按需连接。选择「需要时询问」后，前台教务会话的只读请求遇到网络错误时通过全局 Snackbar 询问。关闭或忽略后，同一账号和网络下不会反复询问。Android 还支持「自动连接」。认证失败、证书错误、选退课提交都不会触发系统 VPN 自动重试。
+登录页默认选中「自动」，按直连、校园 VPN、WebVPN 的顺序尝试可用方式。「校园 VPN 连接策略」默认为「仅手动连接」，此时跳过按需连接。选择「需要时询问」后，前台教务会话的只读请求遇到网络错误时通过全局 Snackbar 询问。关闭或忽略后，同一账号和网络下不会反复询问。Android 和桌面端还支持「自动连接」。认证失败、证书错误、选退课提交都不会触发系统 VPN 自动重试。
 
-按需连接只使用当前教务账号和学校默认服务器。Android 仅在网络已验证、未发现其他 VPN 且已获得系统 VPN 授权时自动连接。发现其他 VPN 或无法确定 VPN 状态时需要用户操作并确认。iOS 和桌面端无法可靠判断其他 VPN 的状态，连接前会要求确认。连接成功后最多重试一次原查询。
+按需连接只使用当前教务账号和学校默认服务器。Android 仅在网络已验证、未发现其他 VPN 且已获得系统 VPN 授权时自动连接。发现其他 VPN 或无法确定 VPN 状态时需要用户操作并确认。桌面端检查活动网卡、隧道特征和本地客户端及脚本，在发现其他隧道或无法判断时不会自动连接。iOS 连接前会要求确认。连接成功后最多重试一次原查询。
 
 ### 连接记录
 
-Android 和 iOS 在隧道读写处按远端 IPv4、协议和端口汇总最近 96 个目标，统计上下行字节和最后活动时间。只统计有出站流量的目标。只给实际产生流量的地址加标签，标签来自本次分流规则的域名解析结果。多个名称共用地址时显示匹配数量，不据此断定访问了其中某个网站。不记录报文内容或将记录写入磁盘。重新连接时清空。iOS 仅在查看记录时向扩展请求内存快照。桌面版使用独立 OpenConnect 进程，当前无法获取逐个目标的流量数据。
+「设置 → 高级 → VPN 连接记录（调试）」默认关闭，同时隐藏校园 VPN 页的记录入口。开启后，Android、iOS 和桌面内置客户端在隧道读写处按远端 IPv4、协议和端口汇总最近 96 个目标，统计上下行字节和最后活动时间。只统计有出站流量的目标。只给实际产生流量的地址加标签，标签来自本次分流规则的域名解析结果。多个名称共用地址时显示匹配数量，不据此断定访问了其中某个网站。不记录报文内容或将记录写入磁盘。查看记录时才向界面传递快照。关闭调试或断开连接时清空，不影响网速统计。桌面版回退到系统安装的 OpenConnect 时不提供连接记录。
 
 ### 分流规则
 
@@ -76,13 +76,14 @@ macOS 或 Linux 需要 Android NDK 28.2.13676358、Bash、Perl、Make、curl、s
 
 ## 桌面端
 
-macOS、Linux 和 Windows 正式包优先使用应用目录下的 `campus-vpn/openconnect` 或 `openconnect.exe`。只有未随附客户端时才查找系统安装。需预先配置平台适用的 vpnc-script、隧道驱动和权限。小石榴不自动提权。内置客户端按秒向应用报告上下行累计字节数，不发送测速请求。
+Windows、Linux 和未嵌入系统扩展的 macOS 构建优先使用应用目录下的 `campus-vpn/openconnect` 或 `openconnect.exe`。只有未随附客户端时才查找系统安装。正式包随附固定版本的 vpnc-script。使用系统客户端时仍需安装对应脚本。各平台需要具备创建隧道和配置路由的权限。小石榴不自动提权。内置客户端按秒向应用报告上下行累计字节数，不发送测速请求。
 
+- macOS 本机开发签名可在 `:desktopApp:createReleaseDistributable` 后运行 `build-plugins/campus-vpn/build-macos-development.sh`。Xcode 使用 iOS 工程里的开发团队，为主应用和 `com.chow.pomegranate.MacCampusTunnel` 分别申请 Mac 开发描述文件，产物写入 `build/campusvpn/macos-development/products/Debug/`。需要在 Xcode 登录并注册测试 Mac。将开发包放在“应用程序”目录，首次手动连接时批准网络扩展和 VPN 配置。此包通过系统扩展复用 iOS 的 Packet Tunnel。对外分发仍需单独使用 Developer ID 签名、分发描述文件和公证。
 - macOS 和 Linux 打包时由 `:desktopApp:buildDesktopVpn` 调用 `build-desktop.sh`。Linux 需安装 pkg-config、libxml2、OpenSSL、zlib 的开发包，macOS 使用 Xcode SDK 和校验过的 OpenSSL 源码。
-- Windows x64 与 OCR 一样在 MinGW 构建机上执行 `bash build-plugins/campus-vpn/build-desktop.sh Windows`，将整个 `build/campusvpn/client-Windows/` 复制到 Windows 打包机相同目录，包含 OpenConnect、Wintun 和许可证。应用仍从 OpenConnect 或 OpenConnect-GUI 安装目录读取系统路由脚本。
+- Windows x64 与 OCR 一样在 MinGW 构建机上执行 `bash build-plugins/campus-vpn/build-desktop.sh Windows`，将整个 `build/campusvpn/client-Windows/` 复制到 Windows 打包机相同目录，包含 OpenConnect、Wintun、vpnc-script-win.js 和许可证。
 - 打包后执行 `.github/scripts/verify_desktop_runtime.py` 检查客户端路径、版本和 Array 支持。
 
-密码通过标准输入传递。仅在学校默认地址使用额外的中间证书，使用前先通过 JVM 信任库验证它的签发路径。客户端退出时清理临时证书。界面退出进程时会请求客户端断开。
+命令行客户端通过标准输入接收密码。macOS 系统扩展与 iOS 共用隧道实现，通过本次启动参数接收密码。仅在学校默认地址使用额外的中间证书，使用前先通过 JVM 信任库验证它的签发路径。客户端退出时清理临时证书。界面退出进程时会请求客户端断开。
 
 ## 真机验收
 

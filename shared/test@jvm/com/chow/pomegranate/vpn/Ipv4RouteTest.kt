@@ -63,11 +63,15 @@ class Ipv4RouteTest {
                     environment().clear()
                     environment()["CISCO_SPLIT_INC"] = "0"
                     environment()["INTERNAL_IP4_DNS"] = "192.0.2.53"
+                    environment()["INTERNAL_IP4_NETADDR"] = "192.0.2.0"
+                    environment()["INTERNAL_IP4_NETMASK"] = "255.255.255.0"
+                    environment()["INTERNAL_IP4_NETMASKLEN"] = "24"
                 }.start()
                 val output = process.inputStream.bufferedReader().use { it.readText() }
                 assertEquals(0, process.waitFor())
                 assertContains(output, "CISCO_SPLIT_INC_0_ADDR=192.0.2.1")
                 assertFalse("INTERNAL_IP4_DNS" in output)
+                assertFalse("INTERNAL_IP4_NET" in output)
             } finally {
                 wrapper.delete()
             }

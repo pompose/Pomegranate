@@ -1533,11 +1533,14 @@
     <string name="vpn_records">連線記錄</string>
     <string name="vpn_records_empty">尚無經過校園 VPN 的連線</string>
     <string name="vpn_records_help">連線記錄說明</string>
-    <string name="vpn_records_note">名稱來自本次分流規則比對。最近 96 筆僅存於記憶體，重新連線時清除。</string>
+    <string name="vpn_records_debug">VPN 連線記錄（偵錯）</string>
+    <string name="vpn_records_note">僅在開啟偵錯後統計。依目標彙整最近 96 筆，名稱來自分流規則。中斷連線或關閉偵錯時清除。</string>
     <string name="vpn_auth_service">統一認證</string>
     <string name="vpn_shared_destination">%1$d 個網域共用此 IP</string>
     <string name="vpn_remember">記住密碼</string>
     <string name="vpn_help">連線說明</string>
+    <string name="tray_open">開啟小石榴</string>
+    <string name="tray_quit">結束小石榴</string>
     <string name="vpn_notifications">VPN 通知</string>
     <string name="vpn_trust_site">僅連線至你信任的伺服器。</string>
     <string name="vpn_idle">未連線</string>
@@ -1570,6 +1573,9 @@
     <string name="vpn_lost">VPN 連線已中斷，請重新連線。</string>
     <string name="vpn_timeout">連線逾時，請檢查網路後重試。</string>
     <string name="vpn_desktop_missing">請檢查 OpenConnect 和 vpnc-script 是否可用。</string>
+    <string name="vpn_mac_location">請將小石榴移到「應用程式」資料夾，重新開啟後再連線。</string>
+    <string name="vpn_mac_approval">請在系統設定中允許小石榴的網路延伸功能。</string>
+    <string name="vpn_mac_restart">系統延伸功能需要重新啟動 Mac 才能生效。</string>
     <string name="vpn_desktop_permission">無法建立系統通道，請檢查 OpenConnect 的網路權限和驅動程式。</string>
     <string name="vpn_invalid">帳號或密碼格式無效，請重新輸入。</string>
     <string name="vpn_network_changed">網路或 VPN 狀態已變更，請重新連線。</string>

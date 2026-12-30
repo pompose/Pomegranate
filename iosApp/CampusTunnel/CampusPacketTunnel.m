@@ -14,7 +14,7 @@ typedef void (^StartCompletion)(NSError *);
 // OpenConnect owns the protocol state on one worker. packetFlow owns the system
 // interface. A datagram socketpair preserves packet boundaries between them.
 @interface CampusPacketTunnel : NEPacketTunnelProvider {
-    struct pom_flows _flows;
+    struct pom_flows *_flows;
     int64_t _sent, _received;
 }
 @property(nonatomic, strong) dispatch_queue_t packets;
@@ -190,7 +190,7 @@ static NEPacketTunnelNetworkSettings *settingsFor(const struct oc_ip_info *info,
                 // Drop on backpressure instead of stalling extension teardown.
                 if (writev(provider.peer, parts, 2) == (ssize_t)(packet.length + 4)) {
                     provider->_sent += packet.length;
-                    pom_packet(&provider->_flows, packet.bytes, packet.length, 1);
+                    pom_packet(provider->_flows, packet.bytes, packet.length, 1);
                 }
             }
             [provider readPacketsFor:source];
@@ -198,10 +198,10 @@ static NEPacketTunnelNetworkSettings *settingsFor(const struct oc_ip_info *info,
     }];
 }
 
-- (void)startPackets:(int)fd {
+- (void)startPackets:(int)fd recording:(unsigned)generation {
     dispatch_sync(self.packets, ^{
         self->_sent = self->_received = 0;
-        memset(&self->_flows, 0, sizeof(self->_flows));
+        pom_recording(&self->_flows, generation);
         self.peer = fd;
         dispatch_source_t source = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, fd, 0, self.packets);
         self.source = source;
@@ -226,7 +226,7 @@ static NEPacketTunnelNetworkSettings *settingsFor(const struct oc_ip_info *info,
                 if (packets.count && [provider.packetFlow writePackets:packets withProtocols:families]) {
                     for (NSData *packet in packets) {
                         provider->_received += packet.length;
-                        pom_packet(&provider->_flows, packet.bytes, packet.length, 0);
+                        pom_packet(provider->_flows, packet.bytes, packet.length, 0);
                     }
                 }
             }
@@ -247,12 +247,25 @@ static NEPacketTunnelNetworkSettings *settingsFor(const struct oc_ip_info *info,
         });
         return;
     }
-    if (![message isEqualToData:[@"records" dataUsingEncoding:NSUTF8StringEncoding]]) {
+    if (message.length != sizeof(int32_t)) {
         completion(nil);
         return;
     }
     dispatch_async(self.packets, ^{
-        completion([NSData dataWithBytes:self->_flows.rows length:self->_flows.count * sizeof(struct pom_flow)]);
+        int32_t mode;
+        [message getBytes:&mode length:sizeof(mode)];
+        if (mode >= 0) {
+            if (self.source) pom_recording(&self->_flows, (unsigned)mode);
+            completion(nil);
+            return;
+        }
+        struct pom_flows *table = self->_flows;
+        if (!table || table->generation != -(int64_t)mode || !table->changed) {
+            completion(nil);
+            return;
+        }
+        table->changed = 0;
+        completion([NSData dataWithBytes:table->rows length:table->count * sizeof(struct pom_flow)]);
     });
 }
 
@@ -277,6 +290,8 @@ static NEPacketTunnelNetworkSettings *settingsFor(const struct oc_ip_info *info,
     NSString *password = (NSString *)options[@"password"];
     NSString *identifier = (NSString *)options[@"id"];
     NSString *networks = (NSString *)options[@"routes"];
+    NSNumber *recording = (NSNumber *)options[@"recording"];
+    unsigned generation = [recording isKindOfClass:NSNumber.class] ? MAX(0, recording.intValue) : 0;
     // A Settings-initiated start has no ephemeral credentials. Require an in-app connection.
     if (![user isKindOfClass:NSString.class] || ![password isKindOfClass:NSString.class] ||
         ![networks isKindOfClass:NSString.class] || !networks.length || networks.length > 8192 ||
@@ -297,7 +312,7 @@ static NEPacketTunnelNetworkSettings *settingsFor(const struct oc_ip_info *info,
     [username increaseLengthBy:1];
     [secret increaseLengthBy:1];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        [self runWithHost:host port:port user:username password:secret identifier:identifier networks:networks completion:completion];
+        [self runWithHost:host port:port user:username password:secret identifier:identifier networks:networks recording:generation completion:completion];
     });
 }
 
@@ -312,7 +327,8 @@ static NEPacketTunnelNetworkSettings *settingsFor(const struct oc_ip_info *info,
 }
 
 - (void)runWithHost:(NSString *)host port:(NSNumber *)port user:(NSMutableData *)user
-           password:(NSMutableData *)password identifier:(NSString *)identifier networks:(NSString *)networks completion:(StartCompletion)completion {
+           password:(NSMutableData *)password identifier:(NSString *)identifier networks:(NSString *)networks
+          recording:(unsigned)generation completion:(StartCompletion)completion {
     Login login = { .host = host.UTF8String, .user = user.bytes, .password = password.bytes };
     NSString *url = [NSString stringWithFormat:@"https://%@:%@/", host, port];
     NSString *reason = @"InitError";
@@ -324,8 +340,13 @@ static NEPacketTunnelNetworkSettings *settingsFor(const struct oc_ip_info *info,
     login.vpn = openconnect_vpninfo_new("Pomegranate", validate, NULL, authenticate, discardProgress, &login);
     if (!login.vpn) goto done;
     openconnect_set_system_trust(login.vpn, 0);
+#if TARGET_OS_OSX
+    const char *localName = "macOS";
+#else
+    const char *localName = "iOS";
+#endif
     if (openconnect_set_protocol(login.vpn, "array") || openconnect_parse_url(login.vpn, url.UTF8String) ||
-        openconnect_set_localname(login.vpn, "iOS")) goto done;
+        openconnect_set_localname(login.vpn, localName)) goto done;
     openconnect_disable_dtls(login.vpn);
     @synchronized (self) {
         _command = openconnect_setup_cmd_pipe(login.vpn);
@@ -353,7 +374,7 @@ static NEPacketTunnelNetworkSettings *settingsFor(const struct oc_ip_info *info,
         fcntl(pair[1], F_SETFL, O_NONBLOCK) == -1 || openconnect_setup_tun_fd(login.vpn, pair[0])) goto done;
     if (![self applySettings:settings]) goto done;
     @synchronized (self) { if (_stopping) goto done; }
-    [self startPackets:pair[1]];
+    [self startPackets:pair[1] recording:generation];
     pair[1] = -1;
     online = YES;
     completion(nil);
@@ -366,6 +387,7 @@ done:
     dispatch_sync(self.packets, ^{
         if (self.source) dispatch_source_cancel(self.source);
         self.source = nil;
+        pom_recording(&self->_flows, 0);
         self.peer = -1;
     });
     if (login.vpn) openconnect_vpninfo_free(login.vpn);
@@ -379,7 +401,12 @@ done:
         _running = NO;
     }
     if (!stop) {
-        NSUserDefaults *shared = [[NSUserDefaults alloc] initWithSuiteName:@"group.com.chow.pomegranate"];
+#if TARGET_OS_OSX
+        NSString *suite = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CampusVPNGroup"];
+#else
+        NSString *suite = @"group.com.chow.pomegranate";
+#endif
+        NSUserDefaults *shared = [[NSUserDefaults alloc] initWithSuiteName:suite];
         [shared setObject:@{@"id":identifier, @"error":reason} forKey:@"vpn.failure"];
     }
     NSError *failure = [NSError errorWithDomain:@"CampusVPN" code:3 userInfo:nil];

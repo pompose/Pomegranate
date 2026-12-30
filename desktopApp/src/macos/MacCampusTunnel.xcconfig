@@ -1,0 +1,8 @@
+PRODUCT_NAME = com.chow.pomegranate.MacCampusTunnel
+PRODUCT_BUNDLE_IDENTIFIER = com.chow.pomegranate.MacCampusTunnel
+CODE_SIGN_ENTITLEMENTS = MacCampusTunnel.entitlements
+INFOPLIST_FILE = MacCampusTunnel.plist
+ENABLE_APP_SANDBOX = YES
+ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES
+HEADER_SEARCH_PATHS = $(DERIVED_FILE_DIR)/CampusOpenConnect/Headers
+OTHER_LDFLAGS = "$(DERIVED_FILE_DIR)/CampusOpenConnect/libopenconnect-all.a" "-framework" Foundation "-framework" NetworkExtension "-framework" Security "-lxml2" "-lz" "-liconv"

@@ -136,6 +136,7 @@ webview = { module = "io.github.kevinnzou:compose-webview-multiplatform", versio
 swingWebview = { module = "ca.weblite:webview", version.ref = "swingWebview" }
 html-text = { module = "de.charlex.compose:html-text-material3", version.ref = "htmlText" }
 tess4j = { module = "net.sourceforge.tess4j:tess4j", version.ref = "tess4j" }
+jna = { module = "net.java.dev.jna:jna", version = "5.19.1" }
 java-keyring = { module = "com.github.javakeyring:java-keyring", version = "1.0.4" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version = "1.13.0" }
 tess4Android = { module = "cz.adaptech.tesseract4android:tesseract4android", version = "4.9.0" }

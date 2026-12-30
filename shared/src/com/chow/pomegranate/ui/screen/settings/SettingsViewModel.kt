@@ -11,6 +11,7 @@ import com.chow.pomegranate.repository.currentLocalDate
 import com.chow.pomegranate.ui.screen.main.modules.ModuleStyle
 import com.chow.pomegranate.ui.theme.ThemeMode
 import kotlinx.coroutines.CancellationException
+import com.chow.pomegranate.vpn.vpnRecordPreferenceKey
 import com.chow.pomegranate.vpn.VPN_PREFERENCE
 import com.chow.pomegranate.vpn.VpnPreference
 import kotlinx.coroutines.flow.map
@@ -67,6 +68,12 @@ class SettingsViewModel(
 
     internal fun setVpnPreference(demo: Boolean, value: VpnPreference) =
         savePreference(preferenceKey(demo), value.name)
+
+    internal fun vpnRecording(demo: Boolean) =
+        repository.observe(vpnRecordPreferenceKey(demo)).map { it == "true" }
+
+    internal fun setVpnRecording(demo: Boolean, enabled: Boolean) =
+        savePreference(vpnRecordPreferenceKey(demo), enabled.toString())
 
     internal fun setModuleStyle(style: ModuleStyle) = savePreference(PreferenceKeys.MODULE_STYLE, style.id)
 

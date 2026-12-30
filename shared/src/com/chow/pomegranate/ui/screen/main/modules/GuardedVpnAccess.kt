@@ -18,6 +18,7 @@ internal class VpnAccess(
     val inspect: () -> VpnNetwork = { VpnNetwork("unknown", true, VpnConflict.Unknown) },
     val authorize: suspend (automatic: Boolean, switchConfirmed: Boolean) -> Boolean = { automatic, _ -> !automatic },
     val enableNotifications: (() -> Unit)? = null,
+    val notifyStatus: (suspend (VpnStatus) -> Unit)? = null,
     val launch: (VpnSite, String, String, Set<Ipv4Route>) -> Unit,
 )
 
@@ -33,6 +34,7 @@ internal class GuardedAccess(
     private val access get() = platform.value
     val inspect get() = access.inspect
     val enableNotifications get() = access.enableNotifications
+    val notifyStatus get() = access.notifyStatus
     var disposed = false
 
     suspend fun connect(

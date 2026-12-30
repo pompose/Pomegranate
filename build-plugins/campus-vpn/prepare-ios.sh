@@ -2,9 +2,15 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 source "$here/common.sh"
+arch=arm64
 case "$PLATFORM_NAME" in
     iphoneos) target=arm64-apple-ios16.0; ssl_target=ios64-xcrun ;;
     iphonesimulator) target=arm64-apple-ios16.0-simulator; ssl_target=iossimulator-arm64-xcrun ;;
+    macosx)
+        arch=$(uname -m)
+        target=$arch-apple-macos12.0
+        ssl_target=darwin64-$arch-cc
+        ;;
     *) echo "Unsupported platform $PLATFORM_NAME" >&2; exit 1 ;;
 esac
 output="$DERIVED_FILE_DIR/CampusOpenConnect"
@@ -37,7 +43,7 @@ prepare_openconnect
 EOF
  export CC="clang -target $target -isysroot $sdk"
  export CFLAGS="-Os" LIBXML2_CFLAGS="-I$sdk/usr/include/libxml2" LIBXML2_LIBS="-lxml2"
- ac_cv_func_posix_spawn=no ac_cv_func_strchrnul=no ./configure "${oc_options[@]}" --host=aarch64-apple-darwin --with-openssl="$work/$ssl"
+ ac_cv_func_posix_spawn=no ac_cv_func_strchrnul=no ./configure "${oc_options[@]}" --host="${arch/arm64/aarch64}-apple-darwin" --with-openssl="$work/$ssl"
  make -j6 CPPFLAGS="-include $PWD/ios-extension.h" libopenconnect.la)
 cp "$oc/openconnect.h" "$output/Headers/"
 # Do not nest libtool's static dependency archives inside the Xcode library.

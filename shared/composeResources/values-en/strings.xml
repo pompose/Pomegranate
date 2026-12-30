@@ -1533,11 +1533,14 @@
     <string name="vpn_records">Connections</string>
     <string name="vpn_records_empty">No traffic through campus VPN yet</string>
     <string name="vpn_records_help">About connections</string>
-    <string name="vpn_records_note">Names reflect matching routing rules. Up to 96 destinations are kept in memory until reconnection.</string>
+    <string name="vpn_records_debug">VPN connection log (debug)</string>
+    <string name="vpn_records_note">While debugging, the last 96 destinations are kept in memory. Names come from routing rules. Disconnecting or turning off debugging clears the log.</string>
     <string name="vpn_auth_service">Single sign-on</string>
     <string name="vpn_shared_destination">%1$d domains share this IP</string>
     <string name="vpn_remember">Remember password</string>
     <string name="vpn_help">Connection help</string>
+    <string name="tray_open">Open Pomegranate</string>
+    <string name="tray_quit">Quit Pomegranate</string>
     <string name="vpn_notifications">VPN notifications</string>
     <string name="vpn_trust_site">Only connect to a server you trust.</string>
     <string name="vpn_idle">Disconnected</string>
@@ -1570,6 +1573,9 @@
     <string name="vpn_lost">The VPN connection was lost. Please reconnect.</string>
     <string name="vpn_timeout">Connection timed out. Check your network and retry.</string>
     <string name="vpn_desktop_missing">Check that OpenConnect and vpnc-script are available.</string>
+    <string name="vpn_mac_location">Move Pomegranate to Applications and reopen it to connect.</string>
+    <string name="vpn_mac_approval">Allow the Pomegranate network extension in System Settings.</string>
+    <string name="vpn_mac_restart">Restart your Mac to activate the network extension.</string>
     <string name="vpn_desktop_permission">Cannot create the tunnel. Check OpenConnect network permissions and drivers.</string>
     <string name="vpn_invalid">Invalid account or password format. Please try again.</string>
     <string name="vpn_network_changed">Network or VPN changed. Try connecting again.</string>

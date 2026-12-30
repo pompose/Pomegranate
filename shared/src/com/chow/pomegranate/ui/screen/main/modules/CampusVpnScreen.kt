@@ -121,6 +121,7 @@ private fun vpnForm(
 private fun CampusVpnScreen(form: VpnForm) {
     val stack = LocalBackStack.current
     val status by form.connection.status.collectAsStateWithLifecycle()
+    val history by form.connection.records.history.collectAsStateWithLifecycle()
     val uri = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val snackbar = LocalSnackbarHostState.current
@@ -183,7 +184,7 @@ private fun CampusVpnScreen(form: VpnForm) {
                 },
                 navigationIcon = { BackIconButton({ stack.popDestination() }) },
                 actions = {
-                    if (supportsVpnRecords || form.demo != null) {
+                    if (history.enabled && (supportsVpnRecords || form.demo != null)) {
                         IconButton(onClick = { if (stack.lastOrNull() == CampusVpnRoute) stack.add(CampusVpnRecordsRoute) }) {
                             Icon(Icons.Rounded.History, stringResource(Res.string.vpn_records))
                         }

@@ -1,5 +1,6 @@
 package com.chow.pomegranate.vpn
 
+import java.io.DataOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.security.KeyStore
@@ -24,11 +25,12 @@ internal fun bundledClient(launcher: File, os: String): File {
     }
 }
 
+internal fun packagedVpnClient(): File? = System.getProperty("jpackage.app-path")?.let { path ->
+    bundledClient(File(path), System.getProperty("os.name")).takeIf { it.isFile && it.canExecute() }
+}
+
 internal fun desktopClient(): File? {
-    System.getProperty("jpackage.app-path")?.let { path ->
-        val bundled = bundledClient(File(path), System.getProperty("os.name"))
-        if (bundled.isFile && bundled.canExecute()) return bundled
-    }
+    packagedVpnClient()?.let { return it }
     val candidates = if (File.separatorChar == '\\') {
         listOfNotNull(System.getenv("ProgramFiles"), System.getenv("ProgramFiles(x86)")).flatMap {
             listOf(File(it, "OpenConnect/openconnect.exe"), File(it, "OpenConnect-GUI/openconnect.exe"))
@@ -49,9 +51,10 @@ internal fun desktopArguments(site: VpnSite, user: String, ca: File?) = buildLis
     add(site.url)
 }
 
-internal fun desktopStatus(line: String): VpnStatus? = when {
+internal fun desktopStatus(line: String, bundled: Boolean = true): VpnStatus? = when {
     line.startsWith("POM_ARRAY_ERROR ") -> line.substringAfter(' ').toIntOrNull()?.let(::arrayFailure)
-    line.startsWith("Configured as ") -> VpnStatus.Online
+    // OpenConnect prints this before opening utun. Only legacy system clients lack the TUN counters.
+    !bundled && line.startsWith("Configured as ") -> VpnStatus.Online
     "Server certificate verify failed" in line || "certificate verification failed" in line -> VpnStatus.CertificateError
     "No ANsession cookie" in line || "obtain return -1" == line || "Invalid credentials" in line -> VpnStatus.LoginError
     "Permission denied" in line || "Operation not permitted" in line || "Failed to open tun" in line ||
@@ -115,7 +118,7 @@ internal fun desktopSpeed(line: String, meter: VpnMeter, millis: Long): VpnSpeed
     return meter.sample(millis, tx, rx)
 }
 
-internal actual fun stopNativeVpn() = DesktopTunnel.stop()
+internal actual fun stopNativeVpn() = if (MacVpn.embedded) MacVpn.stop() else DesktopTunnel.stop()
 
 internal object DesktopTunnel {
     private class Attempt {
@@ -135,6 +138,7 @@ internal object DesktopTunnel {
 
     @Synchronized
     fun connect(site: VpnSite, user: String, password: String, routes: Set<Ipv4Route>) {
+        if (MacVpn.embedded) return MacVpn.connect(site, user, password, routes)
         if (active != null) return
         if ('\n' in password || '\r' in password) return VpnState.report(VpnStatus.Invalid)
         val client = desktopClient() ?: return VpnState.report(VpnStatus.DesktopMissing)
@@ -194,26 +198,60 @@ internal object DesktopTunnel {
                 .redirectErrorStream(true).directory(client.parentFile)
             builder.environment()["LC_ALL"] = "C"
             builder.environment()["SSL_CERT_FILE"] = ca.absolutePath
+            val bundled = client == packagedVpnClient()
+            var recording = VpnState.records.history.value.epoch
+            if (bundled) builder.environment()["POM_RECORD_EPOCH"] = recording.toString()
             val meter = VpnMeter()
             val process = synchronized(this) {
                 if (attempt.end != null) return
                 builder.start().also { attempt.process = it }
             }
             try {
-                process.outputStream.use { it.write(bytes); it.write(10) }
+                process.outputStream.apply {
+                    write(bytes)
+                    write(10)
+                    flush()
+                    if (!bundled) close()
+                }
             } finally {
                 bytes.fill(0)
             }
+            // Only a bundled client reads controls after consuming the password.
+            val controls = if (bundled) DataOutputStream(process.outputStream) else null
             // Never forward client output to logs. Only expose known state changes.
             process.inputStream.bufferedReader().useLines { lines ->
                 lines.forEach { line ->
-                    if (line.startsWith("POM_ARRAY_BYTES ")) {
-                        if (VpnState.status.value == VpnStatus.Online) {
-                            desktopSpeed(line, meter, System.nanoTime() / 1_000_000)?.let { VpnState.traffic.value = it }
+                    if (line.startsWith("POM_ARRAY_RECORDS ")) {
+                        if (bundled) {
+                            val fields = line.split(' ', limit = 3)
+                            val epoch = fields.getOrNull(1)?.toIntOrNull()
+                            if (epoch != null && fields.size == 3) {
+                                VpnState.records.publish(epoch, fields[2], VpnState.routeDomains)
+                            }
                         }
                         return@forEach
                     }
-                    val status = desktopStatus(line) ?: return@forEach
+                    val status = if (line.startsWith("POM_ARRAY_BYTES ")) {
+                        val speed = desktopSpeed(line, meter, System.nanoTime() / 1_000_000) ?: return@forEach
+                        val history = VpnState.records.history.value
+                        if (controls != null && (recording != history.epoch || history.watching)) {
+                            // A closing process can stop reading before its final status is delivered.
+                            try {
+                                controls.writeInt(if (history.watching) history.epoch or Int.MIN_VALUE else history.epoch)
+                                controls.flush()
+                                recording = history.epoch
+                            } catch (_: java.io.IOException) {
+                                // Keep draining exit diagnostics.
+                            }
+                        }
+                        if (VpnState.status.value == VpnStatus.Online) {
+                            VpnState.traffic.value = speed
+                            return@forEach
+                        }
+                        // The packaged mainloop publishes its first sample only after tun_is_up().
+                        if (!bundled || VpnState.status.value != VpnStatus.Connecting) return@forEach
+                        VpnStatus.Online
+                    } else desktopStatus(line, bundled) ?: return@forEach
                     if (status == VpnStatus.DesktopMissing || status == VpnStatus.DesktopPermission ||
                         status == VpnStatus.RouteError
                     ) {

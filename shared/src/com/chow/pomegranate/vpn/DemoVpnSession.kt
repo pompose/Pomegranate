@@ -40,16 +40,19 @@ internal class DemoVpnSession : ViewModel() {
         connection.begin(automatic = false)
         connection.activeUser = user
         connection.activeSite = site
-        connection.records.value = emptyList()
         connection.transition(VpnStatus.Connecting)
         transition = viewModelScope.launch {
             delay(1500)
             connection.traffic.value = VpnSpeed(12_800, 1_572_864)
-            val now = Clock.System.now().epochSeconds
-            connection.records.value = listOf(
-                VpnRecord("192.0.2.10", 443, 6, 12_800, 1_572_864, now, listOf("jwxt.gdufe.edu.cn")),
-                VpnRecord("192.0.2.11", 80, 6, 960, 12_600, now - 1, listOf("lib.gdufe.edu.cn")),
-            )
+            connection.records.refresh = refresh@{
+                val history = connection.records.history.value
+                if (!history.watching || history.entries.isNotEmpty()) return@refresh
+                val now = Clock.System.now().epochSeconds
+                connection.records.publish(history.epoch, listOf(
+                    VpnRecord("192.0.2.10", 443, 6, 12_800, 1_572_864, now, listOf("jwxt.gdufe.edu.cn")),
+                    VpnRecord("192.0.2.11", 80, 6, 960, 12_600, now - 1, listOf("lib.gdufe.edu.cn")),
+                ))
+            }
             connection.transition(VpnStatus.Online)
             val samples = listOf(
                 VpnSpeed(8_192, 836_608), VpnSpeed(18_432, 2_621_440),

@@ -5,6 +5,9 @@
 -keep class !com.sun.jna.platform.**,com.sun.jna.** { *; }
 -keepnames class com.sun.jna.platform.**
 -keepclassmembers class com.sun.jna.platform.** { *; }
+-keep interface com.chow.pomegranate.vpn.MacVpnLibrary { *; }
+-keep interface com.chow.pomegranate.vpn.MacVpnEvent { *; }
+-keepclassmembers class * implements com.chow.pomegranate.vpn.MacVpnEvent { public *; }
 -keep class net.sourceforge.tess4j.** { *; }
 # JNA reads Leptonica structure fields and constructors through reflection.
 -keep class net.sourceforge.lept4j.** extends com.sun.jna.Structure {

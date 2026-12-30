@@ -5,7 +5,6 @@ import com.chow.pomegranate.vpn.VpnMeter
 import com.chow.pomegranate.vpn.VpnSite
 import com.chow.pomegranate.vpn.VpnState
 import com.chow.pomegranate.vpn.VpnStatus
-import com.chow.pomegranate.vpn.vpnRecords
 
 internal actual val campusVpnAvailable = true
 internal actual val supportsAutomaticVpn = false
@@ -15,6 +14,7 @@ internal actual val vpnNotificationControl = false
 interface CampusTunnelHost {
     fun connect(name: String, host: String, port: Int, account: String, password: String, routes: String)
     fun disconnect()
+    fun setRecording(generation: Int)
     fun requestRecords()
     fun requestTraffic()
 }
@@ -25,7 +25,9 @@ object AppleCampusVpn {
 
     fun install(delegate: CampusTunnelHost) {
         host = delegate
-        VpnState.refreshRecords = delegate::requestRecords
+        VpnState.records.configure = delegate::setRecording
+        VpnState.records.refresh = delegate::requestRecords
+        VpnState.records.sync()
         VpnState.refreshTraffic = delegate::requestTraffic
     }
 
@@ -37,16 +39,15 @@ object AppleCampusVpn {
         }
     }
 
-    fun records(snapshot: String) {
-        if (VpnState.status.value != VpnStatus.Online) return
-        val rows = snapshot.split(',').map { it.toLongOrNull() ?: return }
-        VpnState.records.value = vpnRecords(rows.toLongArray(), VpnState.routeDomains)
+    fun records(generation: Int, snapshot: String) {
+        if (VpnState.status.value == VpnStatus.Online) {
+            VpnState.records.publish(generation, snapshot, VpnState.routeDomains)
+        }
     }
 
     // Called by the main queue for the app's own NETunnelProviderManager.
     fun update(state: String, name: String?, server: String?, port: Int) {
         val status = VpnStatus.entries.find { it.name == state } ?: VpnStatus.InitError
-        if (status.canStop && !VpnState.status.value.canStop) VpnState.records.value = emptyList()
         VpnState.activeSite = if (status.busy) {
             VpnSite.parse(name.orEmpty(), server.orEmpty(), port.toString()) ?: VpnState.activeSite
         } else null
@@ -64,7 +65,6 @@ internal actual fun rememberVpnAccess(settingsFailed: () -> Unit) = VpnAccess { 
     if (host == null) VpnState.report(VpnStatus.InitError)
     else {
         VpnState.activeSite = site
-        VpnState.records.value = emptyList()
         VpnState.transition(VpnStatus.Connecting)
         val networks = routes.joinToString("\n") { "${it.host}/${it.netmask}" }
         host.connect(site.name, site.host, site.port, user, secret, networks)

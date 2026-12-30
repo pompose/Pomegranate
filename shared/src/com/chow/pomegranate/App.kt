@@ -24,6 +24,7 @@ import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneSt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -214,6 +215,7 @@ import com.chow.pomegranate.ui.screen.main.modules.CampusVpnRecordsRoute
 import com.chow.pomegranate.ui.screen.main.modules.CampusRecoveryHost
 import com.chow.pomegranate.ui.screen.main.modules.VpnFeedbackEffect
 import com.chow.pomegranate.vpn.VpnState
+import com.chow.pomegranate.vpn.VpnConnectionState
 import com.chow.pomegranate.ui.screen.main.modules.CampusVpnAccountRoute
 import com.chow.pomegranate.ui.screen.main.modules.campusVpnEntry
 import com.chow.pomegranate.vpn.DemoVpnSession
@@ -389,6 +391,8 @@ private fun createSavedStateConfiguration() = SavedStateConfiguration {
     }
 }
 
+internal val LocalVpnTray = staticCompositionLocalOf<@Composable (VpnConnectionState) -> Unit> { {} }
+
 @OptIn(InternalSerializationApi::class, ExperimentalMaterial3AdaptiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 @Preview
@@ -460,6 +464,7 @@ fun App(
                 val owner = rememberViewModelStoreOwner("demo-vpn", modeViewModels, savedStateRegistryOwner = null)
                 viewModel(viewModelStoreOwner = owner) { DemoVpnSession() }
             } else null
+            LocalVpnTray.current(demoVpn?.connection ?: VpnState)
             val viewModelEntryDecorator =
                 rememberViewModelStoreNavEntryDecorator<NavKey>(modeViewModels)
             // 弹窗场景必须排在非覆盖场景之前

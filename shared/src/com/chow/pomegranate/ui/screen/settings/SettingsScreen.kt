@@ -32,9 +32,11 @@ import androidx.compose.material.icons.rounded.VpnKey
 import com.chow.pomegranate.repository.DemoModeRepository
 import com.chow.pomegranate.ui.screen.main.modules.campusVpnAvailable
 import com.chow.pomegranate.ui.screen.main.modules.supportsAutomaticVpn
+import com.chow.pomegranate.ui.screen.main.modules.supportsVpnRecords
 import com.chow.pomegranate.vpn.VpnPreference
 import com.chow.pomegranate.vpn_ask
 import com.chow.pomegranate.vpn_manual
+import com.chow.pomegranate.vpn_records_debug
 import com.chow.pomegranate.vpn_connection_policy
 import androidx.compose.material.icons.twotone.SpaceDashboard
 import androidx.compose.material3.Button
@@ -333,6 +335,19 @@ private fun SettingsContent(
                         }
                     },
                     onSelect = { viewModel.setVpnPreference(demoMode, it) },
+                )
+            }
+
+            if (campusVpnAvailable && (supportsVpnRecords || demoMode) && viewModel != null) item(key = "vpnRecording") {
+                val enabled by remember(viewModel, demoMode) { viewModel.vpnRecording(demoMode) }.collectAsState(false)
+                PomSettingRow(
+                    stringResource(Res.string.vpn_records_debug), Icons.Outlined.History, 1,
+                    modifier = Modifier.semantics {
+                        role = Role.Switch
+                        toggleableState = ToggleableState(enabled)
+                    },
+                    trailing = { Switch(checked = enabled, onCheckedChange = null) },
+                    onClick = { viewModel.setVpnRecording(demoMode, !enabled) },
                 )
             }
 

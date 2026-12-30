@@ -128,8 +128,10 @@ internal class ArrayTunnel(
 
     private fun traffic(upload: Long, download: Long) = onTraffic(upload, download)
 
-    private fun records(rows: LongArray) {
-        VpnState.records.value = vpnRecords(rows, VpnState.routeDomains)
+    private fun recordMode(): Int = VpnState.records.history.value.mode
+
+    private fun records(generation: Int, rows: LongArray) {
+        VpnState.records.publish(generation, vpnRecords(rows, VpnState.routeDomains))
     }
 
     private fun connected() = onConnected()

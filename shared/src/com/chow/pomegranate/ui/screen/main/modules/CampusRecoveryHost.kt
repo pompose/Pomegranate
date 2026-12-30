@@ -29,6 +29,12 @@ import kotlin.time.TimeSource
 internal fun VpnFeedbackEffect(connection: VpnConnectionState, snackbar: SnackbarHostState) {
     val language = LocalAppLanguage.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val preferences = koinInject<AppPreferenceRepository>()
+    LaunchedEffect(connection, preferences) {
+        preferences.observe(vpnRecordPreferenceKey(connection !== VpnState)).collect {
+            connection.records.enable(it == "true")
+        }
+    }
     LaunchedEffect(connection, snackbar, language, lifecycle) {
         connection.messages.collectLatest { resource ->
             if (resource == null) return@collectLatest
@@ -62,12 +68,19 @@ internal fun CampusRecoveryHost(session: SessionManager, snackbar: SnackbarHostS
     var prompt by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
     var stoppedUntil by remember { mutableStateOf(TimeSource.Monotonic.markNow()) }
     val status = VpnState.status
-    LaunchedEffect(status) {
+    LaunchedEffect(status, access) {
         var previous = status.value
+        var announced = false
         status.collect { next ->
+            if (previous != next && next == VpnStatus.Online && !VpnState.automaticSession) {
+                announced = true
+                access.notifyStatus?.let { post -> launch { post(next) } }
+            }
             if (previous.busy && !next.busy) {
                 stoppedUntil = TimeSource.Monotonic.markNow() + 1.minutes
                 recovery.muted = null
+                if (announced) access.notifyStatus?.let { post -> launch { post(next) } }
+                announced = false
             }
             previous = next
         }

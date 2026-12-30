@@ -70,7 +70,10 @@ class CampusVpnAccessTest {
 
     @Test fun desktopDoesNotClaimConnectedBeforeConfiguration() {
         assertNull(desktopStatus("Connected to HTTPS on vpn.gdufe.edu.cn"))
-        assertEquals(VpnStatus.Online, desktopStatus("Configured as 192.0.2.10, with SSL connected"))
+        val configured = "Configured as 192.0.2.10, with SSL connected"
+        assertNull(desktopStatus(configured, bundled = true))
+        assertEquals(VpnStatus.DesktopPermission, desktopStatus("Failed to connect utun unit: Operation not permitted"))
+        assertEquals(VpnStatus.Online, desktopStatus(configured, bundled = false))
         assertEquals(VpnStatus.LoginError, desktopStatus("No ANsession cookie found"))
         assertEquals(VpnStatus.CertificateError, desktopStatus("Server certificate verify failed"))
         assertEquals(VpnStatus.DesktopPermission, desktopStatus("Failed to open tun: Operation not permitted"))

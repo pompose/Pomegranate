@@ -176,6 +176,7 @@ kotlin {
                 implementation(libs.ktor.client.okhttp)
                 implementation(libs.tess4j)
                 implementation(libs.java.keyring)
+                implementation(libs.jna)
                 implementation(libs.zxing.core)
             }
         }
@@ -201,6 +202,11 @@ dependencies {
     listOf("kspAndroid", "kspJvm", "kspIosArm64", "kspIosSimulatorArm64").forEach {
         add(it, libs.room.compiler)
     }
+}
+
+// Rendering off-screen tray icons in tests must not start the macOS AppKit event loop.
+tasks.named<Test>("jvmTest") {
+    systemProperty("java.awt.headless", "true")
 }
 
 room3 { schemaDirectory("$projectDir/schemas") }

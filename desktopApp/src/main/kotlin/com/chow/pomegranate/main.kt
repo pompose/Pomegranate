@@ -20,18 +20,23 @@ fun main() {
 private fun launchDesktop() = application {
     var appTitle by remember { mutableStateOf("") }
     var mainVisible by remember { mutableStateOf(true) }
+    var trayAvailable by remember { mutableStateOf(false) }
     val today = remember { DesktopToday() }
     Window(
         visible = mainVisible,
-        onCloseRequest = { if (today.visible) mainVisible = false else exitApplication() },
+        onCloseRequest = { if (today.visible || trayAvailable) mainVisible = false else exitApplication() },
         title = appTitle,
     ) {
+        val openMain = {
+            mainVisible = true
+            window.extendedState = window.extendedState and java.awt.Frame.ICONIFIED.inv()
+            window.toFront()
+            window.requestFocus()
+        }
         CompositionLocalProvider(LocalExitForUpdate provides ::exitApplication) {
-            today.Host(onTitle = { appTitle = it }, onOpenMain = {
-                mainVisible = true
-                window.extendedState = java.awt.Frame.NORMAL
-                window.toFront()
-            })
+            DesktopTrayHost(openMain, ::exitApplication, onAvailable = { trayAvailable = it }) {
+                today.Host(onTitle = { appTitle = it }, onOpenMain = openMain)
+            }
         }
     }
 }

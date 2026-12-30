@@ -15,6 +15,7 @@ function com.chow.pomegranate.service.electricity.MeterMailConnection.writeLine
 function com.chow.pomegranate.service.electricity.MeterMailConnection.close
 
 callable com.chow.pomegranate.ui.screen.main.modules.AppleCampusVpn.*
+function com.chow.pomegranate.ui.screen.main.modules.CampusTunnelHost.setRecording
 function com.chow.pomegranate.ui.screen.main.modules.CampusTunnelHost.requestRecords
 function com.chow.pomegranate.ui.screen.main.modules.CampusTunnelHost.requestTraffic
 function com.chow.pomegranate.ui.screen.main.modules.CampusTunnelHost.connect

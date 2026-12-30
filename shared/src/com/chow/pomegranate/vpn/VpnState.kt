@@ -26,6 +26,8 @@ internal enum class VpnStatus(val label: StringResource) {
     PasswordRequired(Res.string.password_required),
     DesktopMissing(Res.string.vpn_desktop_missing),
     DesktopPermission(Res.string.vpn_desktop_permission),
+    MacLocation(Res.string.vpn_mac_location),
+    MacRestart(Res.string.vpn_mac_restart),
     Invalid(Res.string.vpn_invalid),
     InitError(Res.string.vpn_init_error),
     NetworkError(Res.string.vpn_network_error),
@@ -81,12 +83,13 @@ internal open class VpnConnectionState(val stop: () -> Unit) {
         extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
     val messages = feedback.asSharedFlow()
+    var automaticSession = false
+        private set
     private var silentStart = false
     val traffic = MutableStateFlow<VpnSpeed?>(null)
     var routeDomains: Map<String, List<String>> = emptyMap()
-    val records = MutableStateFlow<List<VpnRecord>>(emptyList())
+    val records = VpnRecordLog()
     var refreshTraffic: (() -> Unit)? = null
-    var refreshRecords: (() -> Unit)? = null
     var activeSite: VpnSite? = null
     var activeUser: String? = null
 
@@ -95,12 +98,18 @@ internal open class VpnConnectionState(val stop: () -> Unit) {
     }
 
     fun begin(automatic: Boolean) {
+        automaticSession = automatic
         silentStart = automatic
         if (!automatic) message(null)
     }
 
     fun transition(next: VpnStatus) {
-        if (!next.busy) activeUser = null
+        if (!next.busy) {
+            activeUser = null
+            routeDomains = emptyMap()
+            if (current.value.busy) records.reset()
+        }
+        if (next == VpnStatus.Online && current.value != next) records.sync()
         current.value = next
         if (next.failure && !silentStart) message(next.label)
         if (!next.busy || next == VpnStatus.Online) silentStart = false

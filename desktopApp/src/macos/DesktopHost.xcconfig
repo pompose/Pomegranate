@@ -1,0 +1,6 @@
+PRODUCT_NAME = com.chow.pomegranate
+PRODUCT_BUNDLE_IDENTIFIER = com.chow.pomegranate
+CODE_SIGN_ENTITLEMENTS = DesktopHost.entitlements
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_FILE = $(POM_APP)/Contents/Info.plist
+INFOPLIST_KEY_NSSystemExtensionUsageDescription = 允许小石榴通过校园 VPN 访问校内服务。

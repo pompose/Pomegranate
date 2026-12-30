@@ -56,7 +56,7 @@ private class Attempt(
     }
 
     @Synchronized fun sample() {
-        if (!sampling && stopped == null) {
+        if (command != null && !sampling && stopped == null) {
             sampling = true
             send('s') // OC_CMD_STATS reads the TUN counters on the OpenConnect worker.
         }
@@ -116,7 +116,7 @@ internal class CampusVpnService : VpnService() {
                 return report(VpnStatus.Invalid)
             }
             VpnState.activeSite = site
-            VpnState.records.value = emptyList()
+            VpnState.records.configure = { active?.sample() }
             active = request
             VpnState.transition(VpnStatus.Connecting)
             try {

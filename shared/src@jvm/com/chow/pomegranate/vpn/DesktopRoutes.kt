@@ -3,9 +3,13 @@ package com.chow.pomegranate.vpn
 import java.io.File
 import java.nio.file.Files
 
-// Only delegate to the installed vpnc-script. Never load scripts from the profile or working directory.
+// Only use a sibling script for the app's own client, never from the working directory.
 internal fun desktopScript(client: File): File? {
     val windows = File.separatorChar == '\\'
+    if (client == packagedVpnClient()) {
+        return File(client.parentFile, if (windows) "vpnc-script-win.js" else "vpnc-script")
+            .takeIf { it.isFile && (windows || it.canExecute()) }
+    }
     val candidates = if (windows) {
         val installed = listOfNotNull(System.getenv("ProgramFiles"), System.getenv("ProgramFiles(x86)"))
             .flatMap { listOf(File(it, "OpenConnect"), File(it, "OpenConnect-GUI")) }
@@ -33,15 +37,16 @@ internal fun routeVariables(routes: Set<Ipv4Route>): Map<String, String> = build
         put(prefix + "MASK", route.netmask)
         put(prefix + "MASKLEN", route.prefix.toString())
     }
-    put("INTERNAL_IP4_NETMASK", "255.255.255.255")
-    put("INTERNAL_IP4_NETMASKLEN", "32")
 }
 
 internal fun createRouteWrapper(script: File, routes: Set<Ipv4Route>): File {
     val fields = routeVariables(routes)
     val clear = listOf(
         "CISCO_DEF_DOMAIN", "CISCO_PROXY_PAC", "CISCO_SPLIT_DNS", "INTERNAL_IP4_DNS", "INTERNAL_IP4_NBNS",
-        "INTERNAL_IP4_NETADDR", "INTERNAL_IP6_ADDRESS", "INTERNAL_IP6_NETMASK", "INTERNAL_IP6_DNS",
+        // A mask without a net address causes vpnc-script to install an invalid "/32" route.
+        // The interface itself already uses a host mask. Only install the explicit split routes.
+        "INTERNAL_IP4_NETADDR", "INTERNAL_IP4_NETMASK", "INTERNAL_IP4_NETMASKLEN",
+        "INTERNAL_IP6_ADDRESS", "INTERNAL_IP6_NETMASK", "INTERNAL_IP6_DNS",
         "CISCO_IPV6_SPLIT_INC", "CISCO_IPV6_SPLIT_EXC",
     )
     val windows = File.separatorChar == '\\'
@@ -50,6 +55,7 @@ internal fun createRouteWrapper(script: File, routes: Set<Ipv4Route>): File {
             appendLine("""var shell = new ActiveXObject("WScript.Shell");""")
             appendLine("""var env = shell.Environment("Process");""")
             clear.forEach { appendLine("""env.Remove("$it");""") }
+            appendLine("""env("INTERNAL_IP4_NETMASK") = "255.255.255.255";""")
             fields.forEach { (key, value) -> appendLine("""env("$key") = "$value";""") }
             val target = script.absolutePath.replace("\\", "\\\\").replace("'", "\\'")
             appendLine("""WScript.Quit(shell.Run('cscript.exe //NoLogo "$target"', 0, true));""")

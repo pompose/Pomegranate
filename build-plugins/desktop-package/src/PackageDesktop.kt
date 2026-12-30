@@ -110,8 +110,9 @@ fun main(args: Array<String>) {
         val compiler = ProcessBuilder(
             "xcrun", "clang", "-dynamiclib", "-fobjc-arc", "-mmacosx-version-min=11.0",
             "-I${jdk.resolve("include")}", "-I${jdk.resolve("include/darwin")}",
-            "-framework", "Foundation", "-framework", "UserNotifications",
+            "-framework", "Foundation", "-framework", "UserNotifications", "-framework", "AppKit",
             moduleRoot.resolve("src/macos/MeterNotifications.m").toString(),
+            moduleRoot.resolve("src/macos/DesktopTray.m").toString(),
             "-o", input.resolve("libMeterNotifications.dylib").toString(),
         ).inheritIO().start()
         check(compiler.waitFor() == 0) { "Could not build the macOS notification bridge" }

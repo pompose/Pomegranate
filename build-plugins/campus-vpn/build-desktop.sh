@@ -8,6 +8,16 @@ work="$archives/desktop-$platform-$(uname -m)"
 out="$archives/client-$platform"
 mkdir -p "$work" "$out/licenses"
 cd "$work"
+# OpenConnect delegates interface and split-route configuration to this separate project.
+revision=ce9e961bd0f6b867e1c7c35f78f6fb973f6ff101
+scripts=vpnc-scripts-$revision
+fetch "https://gitlab.com/openconnect/vpnc-scripts/-/archive/$revision/$scripts.tar.gz" \
+    4c50aedfcabf5d8ef3219a06fc8797790d370cd317e6f6da0064be75a0ce77c0
+script=vpnc-script
+if [[ $platform == Windows ]]; then script=vpnc-script-win.js; fi
+tar -xOf "$archives/$scripts.tar.gz" "$scripts/$script" > "$out/$script"
+tar -xOf "$archives/$scripts.tar.gz" "$scripts/COPYING" > "$out/licenses/vpnc-scripts.txt"
+if [[ $platform != Windows ]]; then chmod 755 "$out/$script"; fi
 client=openconnect
 ssl=openssl-3.5.10
 case "$platform" in
@@ -62,6 +72,8 @@ esac
 prepare_openconnect
 (cd "$oc"
  tar -xOf "$archives/$oc.tar.gz" "$oc/mainloop.c" > mainloop.c
+ tar -xOf "$archives/$oc.tar.gz" "$oc/main.c" > main.c
+ cp "$here/flows.h" "$here/desktop-records.h" .
  patch -s -f -F 0 -p1 < "$here/desktop-stats.patch"
  CFLAGS="-Os -DPOM_DESKTOP" ./configure "${oc_options[@]}" --with-openssl
  make -j6 "$client")

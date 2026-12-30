@@ -1,23 +1,34 @@
 --- a/mainloop.c
 +++ b/mainloop.c
-@@ -173,6 +173,7 @@
+@@ -32,0 +33 @@
++#include "desktop-records.h"
+@@ -73,0 +75 @@
++			pom_packet(pom_desktop_flows, out_pkt->data, out_pkt->len, 1);
+@@ -99,0 +102 @@
++		pom_packet(pom_desktop_flows, this->data, this->len, 0);
+@@ -173,6 +176,10 @@
  	int vhost_r = 0;
  #endif
  
 +	time_t last_sample = 0;
++	const char *record_epoch = getenv("POM_RECORD_EPOCH");
++	if (record_epoch)
++		pom_recording(&pom_desktop_flows, (unsigned)strtoul(record_epoch, NULL, 10));
  	vpninfo->reconnect_timeout = reconnect_timeout;
  	vpninfo->reconnect_interval = reconnect_interval;
  
-@@ -199,6 +200,19 @@
+@@ -199,6 +206,21 @@
  		else
  			timeout = 1000;
  
-+		/* Report cumulative tunnel counters only. Sample on the worker,
++		/* Report cumulative tunnel counters. Sample on the worker,
 +		 * including idle seconds, without a signal or a second reader. */
 +		if (tun_is_up(vpninfo)) {
 +			time_t sample = time(NULL);
 +			if (sample != last_sample) {
 +				last_sample = sample;
++				if (record_epoch)
++					pom_desktop_sample();
 +				fprintf(stderr, "POM_ARRAY_BYTES %llu %llu\n",
 +					(unsigned long long)vpninfo->stats.tx_bytes,
 +					(unsigned long long)vpninfo->stats.rx_bytes);
@@ -28,3 +39,10 @@
  		if (!tun_is_up(vpninfo)) {
  			if (vpninfo->delay_tunnel_reason) {
  				vpn_progress(vpninfo, PRG_TRACE, _("Delaying tunnel with reason: %s\n"),
+@@ -420,0 +443 @@
++	pom_recording(&pom_desktop_flows, 0);
+--- a/main.c
++++ b/main.c
+@@ -2025 +2025 @@
+-			allow_stdin_read = 1;
++			allow_stdin_read = !getenv("POM_RECORD_EPOCH");

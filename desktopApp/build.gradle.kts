@@ -51,7 +51,7 @@ val vpnClient = rootProject.layout.buildDirectory.dir("campusvpn/client-$vpnPlat
 val buildDesktopVpn = tasks.register<Exec>("buildDesktopVpn") {
     val sources = rootProject.file("build-plugins/campus-vpn")
     inputs.files(fileTree(sources).matching {
-        include("build-desktop.sh", "common.sh", "tunnel-result.h", "*.patch")
+        include("build-desktop.sh", "common.sh", "*.h", "*.patch")
     })
     outputs.dir(vpnClient)
     onlyIf { !windowsHost }
@@ -64,7 +64,7 @@ val prepareDesktop = tasks.register<JavaExec>("prepareDesktop") {
     mainClass.set("com.chow.pomegranate.build.PackageDesktopKt")
     maxHeapSize = "3g"
     inputs.files(releaseClasspath, tasks.jar, configurations.runtimeClasspath)
-    inputs.files("proguard-rules.pro", "compose-desktop-rules.pro", "src/macos/MeterNotifications.m")
+    inputs.files("proguard-rules.pro", "compose-desktop-rules.pro", "src/macos/MeterNotifications.m", "src/macos/DesktopTray.m")
     inputs.property("jdk", jdk)
     inputs.file("$jdk/release")
     providers.environmentVariable("POMEGRANATE_WINDOWS_OCR_DLL").orNull?.let { inputs.file(it) }
@@ -118,6 +118,10 @@ afterEvaluate {
         doLast {
             val destination = vpnTarget.get().asFile
             vpnClient.get().asFile.copyRecursively(destination, overwrite = true)
+            val script = destination.resolve(if (windowsHost) "vpnc-script-win.js" else "vpnc-script")
+            check(script.isFile && script.length() > 0 && (windowsHost || script.setExecutable(true, false))) {
+                "Missing vpnc-script. Rebuild the desktop VPN client with build-desktop.sh."
+            }
             val executable = destination.resolve(vpnName)
             check(executable.isFile && (vpnName.endsWith(".exe") || executable.setExecutable(true, false))) {
                 "Missing OpenConnect 9.21. For Windows, run build-desktop.sh Windows on a MinGW host first."

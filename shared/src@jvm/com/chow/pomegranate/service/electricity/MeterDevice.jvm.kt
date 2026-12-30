@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.skiko.SystemTheme
 import org.jetbrains.skiko.currentSystemTheme
 
-private val notifications by lazy { desktopNotifications(System.getProperty("os.name")) }
+internal val notifications by lazy { desktopNotifications(System.getProperty("os.name")) }
 
 internal actual fun meterDevice(): MeterDevice = DesktopMeter
 
