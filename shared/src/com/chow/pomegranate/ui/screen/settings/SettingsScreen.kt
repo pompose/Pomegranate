@@ -1,6 +1,9 @@
 package com.chow.pomegranate.ui.screen.settings
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +43,8 @@ import com.chow.pomegranate.vpn_records_debug
 import com.chow.pomegranate.vpn_connection_policy
 import androidx.compose.material.icons.twotone.SpaceDashboard
 import androidx.compose.material3.Button
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
@@ -58,17 +63,20 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -97,6 +105,7 @@ import com.chow.pomegranate.downloading
 import com.chow.pomegranate.i18n.AppLanguage
 import com.chow.pomegranate.i18n.AppLanguageSettings
 import com.chow.pomegranate.i18n.LocalAppLanguage
+import com.chow.pomegranate.i18n.text
 import com.chow.pomegranate.ic_logo
 import com.chow.pomegranate.language_save_failed
 import com.chow.pomegranate.module_style
@@ -124,6 +133,7 @@ import com.chow.pomegranate.ui.component.BackIconButton
 import com.chow.pomegranate.ui.component.DropdownArrow
 import com.chow.pomegranate.ui.component.ExpressiveIconBadge
 import com.chow.pomegranate.ui.component.LocalSnackbarHostState
+import com.chow.pomegranate.ui.component.PomLoadingIndicator
 import com.chow.pomegranate.ui.component.PomSettingRow
 import com.chow.pomegranate.ui.component.PomSettingValueRow
 import com.chow.pomegranate.ui.component.PomTopAppBar
@@ -179,16 +189,25 @@ internal data class McpDialogRoute(val requestId: String? = null) : NavKey
 /**
  * 设置页导航入口。
  */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 internal fun EntryProviderScope<NavKey>.settingsEntry(updateInstaller: UpdateInstaller?) {
-    entry<SettingsRoute> { SettingsContent(viewModel = koinViewModel<SettingsViewModel>()) }
+    entry<SettingsRoute> { SettingsContent(viewModel = koinViewModel<SettingsViewModel>(), updateInstaller = updateInstaller) }
     entry<AppUpdateRoute>(metadata = BottomSheetSceneStrategy.bottomSheet()) {
         AppUpdateSheet(
             it,
             updateInstaller
         )
     }
-    entry<VersionHistoryRoute> { VersionHistoryScreen(updateInstaller?.target) }
-    entry<VersionDetailsRoute> { VersionDetailsScreen(it.tag, updateInstaller?.target) }
+    entry<VersionHistoryRoute>(
+        metadata = ListDetailSceneStrategy.listPane(
+            sceneKey = "versions",
+            detailPlaceholder = { VersionDetailsScreen(null) },
+        ),
+    ) { VersionHistoryScreen() }
+    entry<VersionDetailsRoute>(
+        metadata = ListDetailSceneStrategy.detailPane(sceneKey = "versions") +
+            BottomSheetSceneStrategy.adaptiveDetail(scrollBottomInset = true),
+    ) { VersionDetailsScreen(it.tag) }
     entry<WeekSettingRoute>(metadata = BottomSheetSceneStrategy.bottomSheet()) { WeekSettingSheet(it) }
     entry<McpPermissionsRoute>(metadata = BottomSheetSceneStrategy.bottomSheet(maxWidth = 620.dp)) {
         LocalDesktopSettings.current?.permissions?.invoke()
@@ -262,6 +281,7 @@ private fun SettingsContentPreview() {
 private fun SettingsContent(
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel? = null,
+    updateInstaller: UpdateInstaller? = null,
 ) {
     val backStack = LocalBackStack.current
     if (viewModel != null) {
@@ -277,6 +297,26 @@ private fun SettingsContent(
 
     val updates = LocalAppUpdateViewModel.current
     val desktopSettings = LocalDesktopSettings.current
+    val scope = rememberCoroutineScope()
+    val language = LocalAppLanguage.current
+    val snackbar = if (updates != null) LocalSnackbarHostState.current else null
+    var checking by remember { mutableStateOf(false) }
+
+    fun checkForUpdates() {
+        if (updates == null || snackbar == null || checking || backStack.lastOrNull() != SettingsRoute) return
+        checking = true
+        snackbar.currentSnackbarData?.dismiss()
+        scope.launch {
+            val message = try {
+                updates.checkFromSettings(updateInstaller)
+            } finally {
+                checking = false
+            }
+            if (backStack.lastOrNull() != SettingsRoute) return@launch
+            if (message == null) backStack.add(AppUpdateRoute())
+            else snackbar.showSnackbar(language.text(message))
+        }
+    }
 
     // 主题模式
     val themeMode = viewModel?.themeMode?.collectAsState()?.value ?: ThemeMode.Auto
@@ -411,14 +451,11 @@ private fun SettingsContent(
 
             item(key = "app") {
                 SectionHeading(Res.string.settings_about, Modifier.padding(top = 12.dp))
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) {
-                    AppInfo(canUpdate = updates != null) {
-                        if (backStack.lastOrNull() == SettingsRoute) backStack.add(AppUpdateRoute())
-                    }
-                }
+                AppInfo(
+                    updateLabel = pendingUpdateLabel(),
+                    checking = checking,
+                    onUpdate = if (updates == null) null else ::checkForUpdates,
+                )
             }
 
             if (updates != null) item(key = "startup") {
@@ -529,6 +566,25 @@ private fun <T> DropdownSetting(
 }
 
 @Composable
+internal fun MenuCheckmark(checked: Boolean, modifier: Modifier = Modifier, onShown: () -> Unit) {
+    val progress = remember { Animatable(0f) }
+    val motion = MaterialTheme.motionScheme
+    val shown by rememberUpdatedState(onShown)
+    LaunchedEffect(checked) {
+        progress.animateTo(if (checked) 1f else 0f, if (checked) tween(160) else motion.fastEffectsSpec())
+        if (checked) shown()
+    }
+    Icon(
+        Icons.Rounded.Check, contentDescription = null,
+        modifier = modifier.size(20.dp).graphicsLayer {
+            alpha = progress.value.coerceIn(0f, 1f)
+            scaleX = .45f + .55f * progress.value
+            scaleY = scaleX
+        },
+    )
+}
+
+@Composable
 internal fun <T> SettingDropdownValue(
     expanded: Boolean,
     dismiss: () -> Unit,
@@ -551,19 +607,26 @@ internal fun <T> SettingDropdownValue(
             )
             DropdownArrow(expanded, tint = MaterialTheme.colorScheme.primary)
         }
+        var pending by remember(expanded) { mutableStateOf<T?>(null) }
         DropdownMenu(expanded = expanded, onDismissRequest = dismiss) {
             choices.forEach { choice ->
+                val checked = (pending ?: selected) == choice
                 DropdownMenuItem(
+                    modifier = Modifier.semantics { this.selected = checked },
                     text = { Text(stringResource(label(choice))) },
-                    trailingIcon = if (choice == selected) ({
-                        Icon(
-                            Icons.Rounded.Check,
-                            contentDescription = null
-                        )
-                    }) else null,
+                    trailingIcon = {
+                        MenuCheckmark(checked) {
+                            if (pending == choice && expanded) dismiss()
+                        }
+                    },
                     onClick = {
-                        dismiss()
-                        if (choice != selected) onSelect(choice)
+                        if (pending == null) {
+                            if (choice == selected) dismiss() else {
+                                // 立即提交选择，等新勾选标记出现后再关闭菜单。
+                                pending = choice
+                                onSelect(choice)
+                            }
+                        }
                     },
                 )
             }
@@ -625,42 +688,42 @@ private fun ProjectRow() {
 }
 
 @Composable
-private fun AppInfo(canUpdate: Boolean, onUpdate: () -> Unit) {
-    FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
+internal fun AppInfo(updateLabel: String?, checking: Boolean = false, onUpdate: (() -> Unit)?) {
+    val colors = MaterialTheme.colorScheme
+    val action = if (onUpdate == null) Modifier else Modifier.clickable(
+        role = Role.Button,
+        enabled = !checking,
+        onClickLabel = stringResource(Res.string.check_for_updates),
+        onClick = onUpdate,
+    )
+    Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLow) {
         Row(
-            Modifier.padding(end = 8.dp),
+            Modifier.fillMaxWidth().then(action).padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Image(painterResource(Res.drawable.ic_logo), null, Modifier.size(36.dp))
-            Column {
-                Text(stringResource(Res.string.app_name), style = MaterialTheme.typography.titleMedium)
+            Column(Modifier.weight(1f)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(Res.string.app_name), style = MaterialTheme.typography.titleMedium)
+                    if (updateLabel != null) Surface(shape = CircleShape, color = colors.primaryContainer) {
+                        Text(
+                            updateLabel, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            color = colors.onPrimaryContainer, style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
                 Text(
-                    BuildConfig.versionName, style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    BuildConfig.versionName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
                 )
             }
-        }
-        if (canUpdate) {
-            Surface(
-                onClick = onUpdate,
-                modifier = Modifier.semantics { role = Role.Button },
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) {
-                Text(
-                    pendingUpdateLabel() ?: stringResource(Res.string.check_for_updates),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            if (checking) PomLoadingIndicator(size = 24.dp)
         }
     }
 }

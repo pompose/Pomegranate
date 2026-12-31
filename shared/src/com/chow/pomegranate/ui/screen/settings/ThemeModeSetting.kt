@@ -1,5 +1,12 @@
 package com.chow.pomegranate.ui.screen.settings
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.auto
@@ -90,14 +98,31 @@ internal fun ThemeModeSetting(
                     Row(
                         Modifier.padding(vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        if (selected) Icon(Icons.Rounded.CheckCircle, null, Modifier.size(16.dp))
-                        Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
+                        ThemeCheckmark(selected)
+                        Text(
+                            stringResource(label),
+                            style = MaterialTheme.typography.labelLarge,
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun ThemeCheckmark(selected: Boolean) {
+    val motion = MaterialTheme.motionScheme
+    AnimatedVisibility(
+        visible = selected,
+        enter = expandHorizontally(motion.fastSpatialSpec(), expandFrom = Alignment.CenterHorizontally, clip = false) +
+            scaleIn(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+        exit = shrinkHorizontally(motion.fastSpatialSpec(), shrinkTowards = Alignment.CenterHorizontally, clip = false) +
+            scaleOut(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+    ) {
+        Icon(Icons.Rounded.CheckCircle, null, Modifier.padding(end = 4.dp).size(16.dp))
     }
 }
 

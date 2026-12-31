@@ -1,67 +1,26 @@
 package com.chow.pomegranate.ui.screen.settings
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material3.Badge
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
-import com.chow.pomegranate.BuildConfig
-import com.chow.pomegranate.Res
-import com.chow.pomegranate.can_update
-import com.chow.pomegranate.currently_installed
-import com.chow.pomegranate.download_installer_in_browser
-import com.chow.pomegranate.download_update
-import com.chow.pomegranate.install_update
-import com.chow.pomegranate.installed_version_value
-import com.chow.pomegranate.no_public_releases
-import com.chow.pomegranate.prerelease
-import com.chow.pomegranate.published_date
-import com.chow.pomegranate.release_notes_unavailable
-import com.chow.pomegranate.resume_download
-import com.chow.pomegranate.retry
+import com.chow.pomegranate.*
 import com.chow.pomegranate.service.update.AppRelease
 import com.chow.pomegranate.service.update.RELEASES_URL
-import com.chow.pomegranate.service.update.UpdateTarget
-import com.chow.pomegranate.ui.component.AnimatedLazyColumn
-import com.chow.pomegranate.ui.component.BackIconButton
-import com.chow.pomegranate.ui.component.EmptyMessage
-import com.chow.pomegranate.ui.component.PomTopAppBar
-import com.chow.pomegranate.ui.component.rememberExternalLinkOpener
+import com.chow.pomegranate.ui.component.*
 import com.chow.pomegranate.ui.navigation.LocalBackStack
-import com.chow.pomegranate.version_details
-import com.chow.pomegranate.version_history
-import com.chow.pomegranate.view_download
-import com.chow.pomegranate.view_github_releases
-import com.chow.pomegranate.view_release_page
-import com.chow.pomegranate.view_update
+import com.chow.pomegranate.ui.navigation.popDestination
 import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.stringResource
 
@@ -74,149 +33,125 @@ internal data object VersionHistoryRoute : NavKey
 internal data class VersionDetailsRoute(val tag: String) : NavKey
 
 @Composable
-internal fun VersionHistoryScreen(target: UpdateTarget?) {
+internal fun VersionHistoryScreen() {
     val viewModel = LocalAppUpdateViewModel.current ?: return
     val state by viewModel.history.collectAsState()
-    val updateAction = versionUpdateAction(viewModel)
-    val backStack = LocalBackStack.current
-    LaunchedEffect(viewModel, target) { viewModel.loadHistory(target) }
+    val updateTag = versionUpdateAction(viewModel)?.tag
+    val stack = LocalBackStack.current
+    val selected = stack.lastOrNull { it is VersionDetailsRoute || it == VersionHistoryRoute } as? VersionDetailsRoute
+    val twoPane = isStudyTwoPane()
+    val listState = rememberLazyListState()
+    LaunchedEffect(viewModel) { viewModel.loadHistory() }
 
-    VersionPage(stringResource(Res.string.version_history)) {
-        when (val history = state) {
-            ReleaseHistoryState.Loading -> HistoryLoading()
-            is ReleaseHistoryState.Failed -> HistoryError(stringResource(history.message)) {
-                viewModel.loadHistory(
-                    target
-                )
-            }
-
-            is ReleaseHistoryState.Loaded -> AnimatedLazyColumn(
-                modifier = Modifier.widthIn(max = 720.dp).fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item {
-                    Text(
-                        stringResource(Res.string.installed_version_value, BuildConfig.versionName),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
-                    )
-                }
-                if (history.releases.isEmpty()) {
-                    item { EmptyMessage(stringResource(Res.string.no_public_releases)) }
-                }
-                items(history.releases, key = AppRelease::tag) { release ->
-                    VersionRow(release, canUpdate = updateAction?.tag == release.tag) {
-                        backStack.add(VersionDetailsRoute(release.tag))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun VersionRow(release: AppRelease, canUpdate: Boolean, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    VersionPage(
+        title = stringResource(Res.string.version_history),
+        onBack = {
+            if (twoPane && stack.lastOrNull() is VersionDetailsRoute) stack.popDestination()
+            if (stack.lastOrNull() == VersionHistoryRoute) stack.popDestination()
+        },
+        floatingActionButton = { Box(Modifier.navigationBarsPadding()) { BackToTopButton(listState) } },
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(release.tag, style = MaterialTheme.typography.titleMedium)
-                    val label = when {
-                        release.version == BuildConfig.versionName.removePrefix("v") -> stringResource(
-                            Res.string.currently_installed
-                        )
-
-                        canUpdate -> stringResource(Res.string.can_update)
-                        release.prerelease -> stringResource(Res.string.prerelease)
-                        else -> null
-                    }
-                    label?.let {
-                        Badge(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        ) { Text(it, modifier = Modifier.padding(horizontal = 4.dp)) }
-                    }
-                }
-                release.publishedDate()?.let { date ->
-                    Text(date, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Icon(Icons.Rounded.ChevronRight, contentDescription = null)
-        }
-    }
-}
-
-@Composable
-internal fun VersionDetailsScreen(tag: String, target: UpdateTarget?) {
-    val viewModel = LocalAppUpdateViewModel.current ?: return
-    val state by viewModel.history.collectAsState()
-    val updateLabel = versionUpdateAction(viewModel)?.takeIf { it.tag == tag }?.label
-    val backStack = LocalBackStack.current
-    LaunchedEffect(viewModel, target) { viewModel.loadHistory(target) }
-
-    VersionPage(stringResource(Res.string.version_details)) {
         when (val history = state) {
-            ReleaseHistoryState.Loading -> HistoryLoading()
-            is ReleaseHistoryState.Failed -> HistoryError(stringResource(history.message)) {
-                viewModel.loadHistory(
-                    target
-                )
-            }
-
+            ReleaseHistoryState.Loading -> LoadingContent()
+            is ReleaseHistoryState.Failed -> HistoryError(stringResource(history.message)) { viewModel.loadHistory() }
             is ReleaseHistoryState.Loaded -> {
-                val release = history.releases.firstOrNull { it.tag == tag }
-                if (release != null) VersionDetails(release, updateLabel) {
-                    if (backStack.lastOrNull() !is AppUpdateRoute) backStack.add(AppUpdateRoute())
+                if (history.releases.isEmpty()) {
+                    EmptyContent(message = stringResource(Res.string.no_public_releases))
+                } else {
+                    val selectedTag = if (twoPane) selected?.tag ?: history.releases.first().tag else null
+                    VersionTimeline(history.releases, listState, selectedTag, updateTag) { tag ->
+                        if (tag != selectedTag) {
+                            val route = VersionDetailsRoute(tag)
+                            when (stack.lastOrNull()) {
+                                VersionHistoryRoute -> stack.add(route)
+                                is VersionDetailsRoute -> stack[stack.lastIndex] = route
+                            }
+                        }
+                    }
                 }
-                else Text(
-                    stringResource(Res.string.release_notes_unavailable),
-                    Modifier.padding(16.dp)
-                )
             }
         }
     }
 }
 
+/** 双栏尚未选择时直接阅读最近的发布说明，不为默认预览增加返回记录。 */
 @Composable
-private fun VersionDetails(release: AppRelease, updateLabel: String?, onUpdate: () -> Unit) {
+internal fun VersionDetailsScreen(tag: String?) {
+    val viewModel = LocalAppUpdateViewModel.current ?: return
+    val state by viewModel.history.collectAsState()
+    val action = versionUpdateAction(viewModel)
+    val stack = LocalBackStack.current
+    if (tag != null) LaunchedEffect(viewModel) { viewModel.loadHistory() }
+    val releases = (state as? ReleaseHistoryState.Loaded)?.releases
+    val release = if (tag == null) {
+        releases?.firstOrNull() ?: return
+    } else releases?.firstOrNull { it.tag == tag }
+    val sheet = tag != null && !isStudyTwoPane()
+    val height = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val compact = height < 500.dp * LocalDensity.current.fontScale
     val openRelease = rememberExternalLinkOpener()
-    Column(
-        modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()
-            .verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(release.tag, style = MaterialTheme.typography.headlineMedium)
-        release.publishedDate()?.let { date ->
-            Text(
-                stringResource(Res.string.published_date, date),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+    val releaseLink: @Composable () -> Unit = {
+        if (release != null) IconButton(onClick = { openRelease(release.page) }) {
+            Icon(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(Res.string.view_release_page))
         }
-        if (updateLabel != null) Button(onClick = onUpdate) { Text(updateLabel) }
-        else release.downloadUrl?.let { url ->
-            Button(onClick = { openRelease(url) }) {
-                Text(
-                    stringResource(Res.string.download_installer_in_browser)
-                )
+    }
+    val content: @Composable () -> Unit = {
+        when (val history = state) {
+            ReleaseHistoryState.Loading -> LoadingContent()
+            is ReleaseHistoryState.Failed -> HistoryError(stringResource(history.message)) { viewModel.loadHistory() }
+            is ReleaseHistoryState.Loaded -> if (release == null) {
+                EmptyContent(message = stringResource(Res.string.release_notes_unavailable))
+            } else key(release.tag) {
+                val date = release.publishedDate()?.let { stringResource(Res.string.published_date, it) }
+                Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 20.dp)) {
+                    Row(
+                        Modifier.padding(top = if (sheet) 0.dp else if (compact) 8.dp else 20.dp,
+                            bottom = if (compact) 6.dp else 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            VersionTitle(
+                                release, featured = !compact, canUpdate = action?.tag == release.tag,
+                                date = date.takeIf { compact }, inDetails = true,
+                            )
+                            if (!compact && date != null) {
+                                Text(
+                                    date,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                        if (sheet) releaseLink()
+                    }
+                    Column(
+                        Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                            .padding(top = 4.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (action?.tag == release.tag) {
+                            Button(onClick = {
+                                if (stack.lastOrNull() !is AppUpdateRoute) stack.add(AppUpdateRoute())
+                            }) { Text(action.label) }
+                        }
+                        ReleaseNotes(release.notes, openRelease)
+                    }
+                }
             }
         }
-        ReleaseNotes(release.notes, openRelease)
-        TextButton(onClick = { openRelease(release.page) }) { Text(stringResource(Res.string.view_release_page)) }
+    }
+    if (sheet) {
+        Box(Modifier.fillMaxWidth().heightIn(max = height * .82f)) {
+            content()
+        }
+    } else {
+        VersionPage(
+            title = stringResource(Res.string.version_details),
+            onBack = null,
+            actions = { releaseLink() },
+            content = content,
+        )
     }
 }
 
@@ -232,52 +167,47 @@ private fun versionUpdateAction(viewModel: AppUpdateViewModel): VersionUpdateAct
         is AppUpdateState.Downloading -> stringResource(Res.string.view_download)
         is AppUpdateState.Paused -> stringResource(Res.string.resume_download)
         is AppUpdateState.Ready -> stringResource(Res.string.install_update)
-        is AppUpdateState.Available -> if (current.update.packages.isEmpty()) stringResource(Res.string.view_update) else stringResource(
-            Res.string.download_update
-        )
-
-        null -> if (latest?.packages.orEmpty()
-                .isEmpty()
-        ) stringResource(Res.string.view_update) else stringResource(Res.string.download_update)
+        is AppUpdateState.Available, null -> {
+            val update = current?.update ?: latest
+            stringResource(if (update?.packages.isNullOrEmpty()) Res.string.view_update else Res.string.download_update)
+        }
     }
     return VersionUpdateAction(tag, label)
 }
 
 @Composable
-private fun VersionPage(title: String, content: @Composable () -> Unit) {
-    val backStack = LocalBackStack.current
-    Scaffold(topBar = {
-        PomTopAppBar(
-            title = { Text(title) },
-            navigationIcon = { BackIconButton(onClick = { backStack.removeLastOrNull() }) },
-        )
-    }) { innerPadding ->
+private fun VersionPage(
+    title: String,
+    onBack: (() -> Unit)?,
+    actions: @Composable RowScope.() -> Unit = {},
+    floatingActionButton: @Composable () -> Unit = {},
+    content: @Composable () -> Unit,
+) {
+    Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
+        topBar = {
+            PomTopAppBar(
+                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { if (onBack != null) BackIconButton(onClick = onBack) },
+                actions = actions,
+            )
+        },
+        floatingActionButton = floatingActionButton,
+    ) { padding ->
         Box(
-            modifier = Modifier.padding(innerPadding).fillMaxSize(),
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize(),
             contentAlignment = Alignment.TopCenter,
         ) { content() }
     }
 }
 
 @Composable
-private fun HistoryLoading() {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator()
-    }
-}
-
-@Composable
 private fun HistoryError(message: String, retry: () -> Unit) {
     val openRelease = rememberExternalLinkOpener()
-    Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(message)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = retry) { Text(stringResource(Res.string.retry)) }
-            TextButton(onClick = { openRelease(RELEASES_URL) }) {
-                Text(
-                    stringResource(Res.string.view_github_releases)
-                )
-            }
+    ErrorContent(message) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+            FilledTonalButton(onClick = retry) { Text(stringResource(Res.string.retry)) }
+            TextButton(onClick = { openRelease(RELEASES_URL) }) { Text(stringResource(Res.string.view_github_releases)) }
         }
     }
 }

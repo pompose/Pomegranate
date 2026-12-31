@@ -2,10 +2,12 @@ package com.chow.pomegranate.ui.screen.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -24,42 +26,44 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
-import com.chow.pomegranate.BuildConfig
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.already_up_to_date
 import com.chow.pomegranate.background_download
-import com.chow.pomegranate.browser_download
 import com.chow.pomegranate.browser_open_failed
+import com.chow.pomegranate.cancel
 import com.chow.pomegranate.cancel_download
+import com.chow.pomegranate.close
 import com.chow.pomegranate.check_for_updates
 import com.chow.pomegranate.connecting_to_download
-import com.chow.pomegranate.current_version_short
-import com.chow.pomegranate.download_in_browser
 import com.chow.pomegranate.download_paused
-import com.chow.pomegranate.download_update
-import com.chow.pomegranate.download_windows_portable
 import com.chow.pomegranate.downloading_update
 import com.chow.pomegranate.later
 import com.chow.pomegranate.measuring_download_speed
-import com.chow.pomegranate.new_version_title
 import com.chow.pomegranate.no_release_notes
 import com.chow.pomegranate.open_paused_update
 import com.chow.pomegranate.open_portable_package
 import com.chow.pomegranate.open_update_progress
 import com.chow.pomegranate.pause_download
+import com.chow.pomegranate.release_commits
 import com.chow.pomegranate.restart_and_update
 import com.chow.pomegranate.resume_download
 import com.chow.pomegranate.retry
@@ -69,7 +73,10 @@ import com.chow.pomegranate.service.update.PROJECT_URL
 import com.chow.pomegranate.service.update.UpdateDownloadPhase
 import com.chow.pomegranate.service.update.UpdateInstaller
 import com.chow.pomegranate.skip_version
+import com.chow.pomegranate.ui.component.ExpandableContent
+import com.chow.pomegranate.ui.component.ExpansionArrow
 import com.chow.pomegranate.ui.component.LocalSnackbarHostState
+import com.chow.pomegranate.ui.component.PomLoadingIndicator
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.update_download_interrupted
 import com.chow.pomegranate.update_downloaded
@@ -121,7 +128,8 @@ internal fun AppUpdateSheet(route: AppUpdateRoute, installer: UpdateInstaller?) 
 
     val current = state
     val error = when (current) {
-        null -> checkError
+        // 检查结果是弹窗的正文，应保留到用户重试或关闭。
+        null -> null
         is AppUpdateState.Available -> current.error
         is AppUpdateState.Downloading -> null
         is AppUpdateState.Paused -> current.error
@@ -137,8 +145,21 @@ internal fun AppUpdateSheet(route: AppUpdateRoute, installer: UpdateInstaller?) 
         }
     }
     val title = when (current) {
+        is AppUpdateState.Available -> {
+            Column(Modifier.fillMaxWidth()) {
+                UpdateOffer(
+                    update = current.update,
+                    automatic = route.automatic,
+                    onPostpone = { skip -> viewModel.postponeStartupPrompt(skip, dismiss) },
+                    onOpenRelease = openRelease,
+                    onDownload = installer?.let { target -> { asset -> viewModel.download(asset, target) } },
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                SnackbarHost(snackbar, modifier = Modifier.fillMaxWidth())
+            }
+            return
+        }
         null -> stringResource(Res.string.check_for_updates)
-        is AppUpdateState.Available -> stringResource(Res.string.new_version_title)
         is AppUpdateState.Downloading -> stringResource(Res.string.downloading_update)
         is AppUpdateState.Paused -> if (current.error == null) stringResource(Res.string.download_paused) else stringResource(
             Res.string.update_download_interrupted
@@ -163,35 +184,22 @@ internal fun AppUpdateSheet(route: AppUpdateRoute, installer: UpdateInstaller?) 
                 .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            when (current) {
-                null -> {
-                    if (!latestResolved) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    else if (checkError == null) Text(stringResource(Res.string.already_up_to_date))
+            if (current == null) Box(
+                Modifier.fillMaxWidth().heightIn(min = 24.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (!latestResolved) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                } else {
+                    Text(
+                        stringResource(checkError ?: Res.string.already_up_to_date),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-
-                is AppUpdateState.Available -> {
-                    if (installer != null) current.update.packages.drop(1)
-                        .firstOrNull { it.portable }?.let { portable ->
-                            TextButton(onClick = { viewModel.download(portable, installer) }) {
-                                Text(
-                                    stringResource(Res.string.download_windows_portable)
-                                )
-                            }
-                        }
-                }
-
-                is AppUpdateState.Downloading -> Unit
-                is AppUpdateState.Paused -> {
-                    TextButton(onClick = { openRelease(current.download.asset.url) }) {
-                        Text(
-                            stringResource(Res.string.download_in_browser)
-                        )
-                    }
-                }
-
-                is AppUpdateState.Ready -> Unit
+            } else {
+                ReleaseNotes(current.release.notes, openRelease)
             }
-            current?.let { ReleaseNotes(it.release.notes, openRelease) }
         }
         if (current is AppUpdateState.Ready) {
             if (current.opening) LinearProgressIndicator(
@@ -212,7 +220,7 @@ internal fun AppUpdateSheet(route: AppUpdateRoute, installer: UpdateInstaller?) 
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             val ready = current is AppUpdateState.Ready && !current.opening
-            val startupOffer = route.automatic && (current is AppUpdateState.Available || ready)
+            val startupOffer = route.automatic && ready
             if (startupOffer) {
                 TextButton(onClick = { viewModel.postponeStartupPrompt(true, dismiss) }) {
                     Text(stringResource(Res.string.skip_version))
@@ -224,28 +232,17 @@ internal fun AppUpdateSheet(route: AppUpdateRoute, installer: UpdateInstaller?) 
                 }
             }
             when (current) {
-                null -> if (latestResolved && checkError != null) {
-                    Button(onClick = { viewModel.openUpdate(installer) }) { Text(stringResource(Res.string.retry)) }
-                }
-
-                is AppUpdateState.Available -> {
-                    val asset = current.update.packages.firstOrNull()
-                    if (asset != null && installer != null) {
-                        TextButton(onClick = { openRelease(asset.url) }) { Text(stringResource(Res.string.browser_download)) }
-                        Button(onClick = { viewModel.download(asset, installer) }) {
-                            Text(
-                                stringResource(Res.string.download_update)
-                            )
-                        }
-                    } else {
-                        Button(onClick = { openRelease(current.update.release.page) }) {
-                            Text(
-                                stringResource(Res.string.view_release_page)
-                            )
-                        }
+                null -> {
+                    val upToDate = latestResolved && checkError == null
+                    TextButton(onClick = dismiss) {
+                        Text(stringResource(if (upToDate) Res.string.close else Res.string.cancel))
+                    }
+                    if (latestResolved && checkError != null) {
+                        Button(onClick = { viewModel.openUpdate(installer) }) { Text(stringResource(Res.string.retry)) }
                     }
                 }
 
+                is AppUpdateState.Available -> Unit // 由 UpdateOffer 提供操作。
                 is AppUpdateState.Downloading -> {
                     if (installer != null) {
                         TextButton(
@@ -300,38 +297,14 @@ internal fun AppUpdateSheet(route: AppUpdateRoute, installer: UpdateInstaller?) 
                 }
             }
         }
-        SnackbarHost(snackbar, modifier = Modifier.fillMaxWidth())
+        if (current != null) SnackbarHost(snackbar, modifier = Modifier.fillMaxWidth())
     }
 }
 
 @Composable
 private fun UpdateSummary(state: AppUpdateState, modifier: Modifier = Modifier) {
     when (state) {
-        is AppUpdateState.Available -> {
-            val asset = state.update.packages.firstOrNull()
-            Surface(
-                modifier,
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        state.update.release.version,
-                        style = MaterialTheme.typography.headlineSmall
-                    )
-                    Text(
-                        listOfNotNull(
-                            stringResource(
-                                Res.string.current_version_short,
-                                BuildConfig.versionName
-                            ), asset?.let { updateSize(it.bytes) }).joinToString(" · "),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-            }
-        }
-
+        is AppUpdateState.Available -> Unit
         is AppUpdateState.Downloading -> {
             val progress = state.progress
             val status = when {
@@ -421,7 +394,7 @@ private fun UpdateProgress(
 private fun updateProgress(received: Long, total: Long) =
     (received.toFloat() / total).coerceIn(0f, 1f)
 
-private fun updateSize(bytes: Long): String {
+internal fun updateSize(bytes: Long): String {
     val mib = 1024L * 1024
     val unit = if (bytes >= mib) mib else 1024L
     val tenths = (bytes * 10 + unit / 2) / unit
@@ -487,11 +460,7 @@ internal fun ReleaseNotes(notes: String, openRelease: (String) -> Unit) {
         return
     }
 
-    val content = remember(notes) {
-        notes.replace("\r\n", "\n")
-            .replace(RELEASE_DETAILS, "")
-            .replace(RELEASE_SUMMARY) { "### ${it.groupValues[1]}" }
-    }
+    val sections = remember(notes) { releaseSections(notes) }
     val onOpenRelease by rememberUpdatedState(openRelease)
     val releaseLinks = remember {
         object : UriHandler {
@@ -500,40 +469,87 @@ internal fun ReleaseNotes(notes: String, openRelease: (String) -> Unit) {
             }
         }
     }
-    val type = MaterialTheme.typography
     CompositionLocalProvider(LocalUriHandler provides releaseLinks) {
-        Markdown(
-            content = content,
-            modifier = Modifier.fillMaxWidth(),
-            padding = markdownPadding(
-                block = 4.dp,
-                list = 2.dp,
-                listItemTop = 2.dp,
-                listItemBottom = 2.dp
-            ),
-            typography = markdownTypography(
-                h1 = type.titleLarge,
-                h2 = type.titleMedium,
-                h3 = type.titleSmall,
-                h4 = type.titleSmall,
-                h5 = type.titleSmall,
-                h6 = type.titleSmall,
-                text = type.bodyMedium,
-                paragraph = type.bodyMedium,
-                ordered = type.bodyMedium,
-                bullet = type.bodyMedium,
-                list = type.bodyMedium,
-                textLink = TextLinkStyles(
-                    style = SpanStyle(
-                        color = MaterialTheme.colorScheme.primary,
-                        textDecoration = TextDecoration.Underline
-                    )
-                ),
-            ),
-            error = { Text(content, modifier = it) },
-        )
+        Column(Modifier.fillMaxWidth()) {
+            for ((index, section) in sections.withIndex()) {
+                if (section.title == null) {
+                    ReleaseMarkdown(section.body, showLoading = index == 0)
+                } else {
+                    var expanded by rememberSaveable(notes) { mutableStateOf(false) }
+                    Row(
+                        Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = !expanded }
+                            .heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val title = if (section.title == "原始提交记录") stringResource(Res.string.release_commits) else section.title
+                        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        ExpansionArrow(expanded)
+                    }
+                    ExpandableContent(expanded) { ReleaseMarkdown(section.body) }
+                }
+            }
+        }
     }
 }
 
-private val RELEASE_DETAILS = Regex("""(?m)^[ \t]*</?details(?:[ \t]+[^>\r\n]*)?>[ \t]*$""")
-private val RELEASE_SUMMARY = Regex("""(?m)^[ \t]*<summary>(.+)</summary>[ \t]*$""")
+@Composable
+private fun ReleaseMarkdown(content: String, showLoading: Boolean = true) {
+    val type = MaterialTheme.typography
+    Markdown(
+        content = content,
+        modifier = Modifier.fillMaxWidth(),
+        padding = markdownPadding(
+            block = 4.dp,
+            list = 2.dp,
+            listItemTop = 2.dp,
+            listItemBottom = 2.dp
+        ),
+        typography = markdownTypography(
+            h1 = type.titleLarge,
+            h2 = type.titleMedium,
+            h3 = type.titleSmall,
+            h4 = type.titleSmall,
+            h5 = type.titleSmall,
+            h6 = type.titleSmall,
+            text = type.bodyMedium,
+            paragraph = type.bodyMedium,
+            ordered = type.bodyMedium,
+            bullet = type.bodyMedium,
+            list = type.bodyMedium,
+            textLink = TextLinkStyles(
+                style = SpanStyle(
+                    color = MaterialTheme.colorScheme.primary,
+                    textDecoration = TextDecoration.Underline
+                )
+            ),
+        ),
+        loading = { modifier ->
+            if (showLoading) Box(modifier.heightIn(min = 144.dp), contentAlignment = Alignment.Center) {
+                PomLoadingIndicator()
+            }
+        },
+        error = { Text(content, modifier = it) },
+    )
+}
+
+internal data class ReleaseSection(val title: String?, val body: String)
+
+// 发布脚本将原始提交放在 details 中。保留折叠语义，避免进场时排版全部提交链接。
+internal fun releaseSections(notes: String): List<ReleaseSection> = buildList {
+    val text = notes.replace("\r\n", "\n")
+    fun addBody(body: String) {
+        val content = body.trim()
+        if (content.isNotEmpty()) add(ReleaseSection(null, content))
+    }
+    var start = 0
+    for (match in RELEASE_DETAILS.findAll(text)) {
+        addBody(text.substring(start, match.range.first))
+        add(ReleaseSection(match.groupValues[1].trim(), match.groupValues[2].trim()))
+        start = match.range.last + 1
+    }
+    addBody(text.substring(start))
+}
+
+private val RELEASE_DETAILS = Regex(
+    """(?ms)^[ \t]*<details>\s*<summary>([^\n]+)</summary>\s*(.*?)^[ \t]*</details>[ \t]*$"""
+)

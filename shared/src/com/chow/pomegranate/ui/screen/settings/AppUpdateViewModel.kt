@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chow.pomegranate.BuildConfig
 import com.chow.pomegranate.Res
+import com.chow.pomegranate.already_up_to_date
 import com.chow.pomegranate.cannot_read_update_package
 import com.chow.pomegranate.check_updates_failed
 import com.chow.pomegranate.data.local.PreferenceKeys
@@ -17,7 +18,6 @@ import com.chow.pomegranate.service.update.UpdateFailure
 import com.chow.pomegranate.service.update.UpdateFeedback
 import com.chow.pomegranate.service.update.UpdateInstaller
 import com.chow.pomegranate.service.update.UpdatePackage
-import com.chow.pomegranate.service.update.UpdateTarget
 import com.chow.pomegranate.system_installer_open_failed
 import com.chow.pomegranate.update_action_failed
 import com.chow.pomegranate.update_download_failed
@@ -118,6 +118,15 @@ internal class AppUpdateViewModel(
             installer,
             startup = false
         )
+    }
+
+    /** 设置页先等待检查结果。仅有可操作的更新时返回 null 并进入详情，其他结果直接提示。 */
+    suspend fun checkFromSettings(installer: UpdateInstaller?): StringResource? {
+        if (mutableState.value != null) return null
+        openUpdate(installer)
+        latestRequest?.join()
+        if (mutableState.value != null) return null
+        return mutableCheckError.value ?: Res.string.already_up_to_date
     }
 
     private fun checkLatest(installer: UpdateInstaller?, startup: Boolean) {
@@ -247,12 +256,12 @@ internal class AppUpdateViewModel(
         }
     }
 
-    fun loadHistory(target: UpdateTarget?) {
+    fun loadHistory() {
         if (historyRequest?.isActive == true || mutableHistory.value is ReleaseHistoryState.Loaded) return
         mutableHistory.value = ReleaseHistoryState.Loading
         historyRequest = viewModelScope.launch {
             mutableHistory.value = try {
-                ReleaseHistoryState.Loaded(updates.releases(target))
+                ReleaseHistoryState.Loaded(updates.releases())
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

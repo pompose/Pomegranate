@@ -4,6 +4,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.chow.pomegranate.Res
+import com.chow.pomegranate.already_up_to_date
+import com.chow.pomegranate.update_release_info_failed
 import com.chow.pomegranate.data.local.AppDatabase
 import com.chow.pomegranate.data.local.PreferenceKeys
 import com.chow.pomegranate.open_installer_file
@@ -20,12 +22,14 @@ import com.chow.pomegranate.update_install_failed
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
 import java.nio.file.Files
 import java.security.MessageDigest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +47,24 @@ import kotlinx.io.files.Path
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DesktopUpdateTest {
+    @Test
+    fun checkingInSettingsOnlyOpensDetailsForAnAvailableUpdate() = runTest {
+        withUpdater(UpdateTarget.MacArm64) {
+            releaseStatus = HttpStatusCode.Forbidden
+            val model = start()
+            assertEquals(Res.string.update_release_info_failed, model.checkFromSettings(this))
+            assertNull(model.state.value)
+            releaseStatus = HttpStatusCode.NotFound
+            assertEquals(Res.string.already_up_to_date, model.checkFromSettings(this))
+            assertNull(model.state.value)
+            releaseStatus = HttpStatusCode.OK
+            assertNull(model.checkFromSettings(this))
+            assertIs<AppUpdateState.Available>(model.state.value)
+            assertFalse(model.takeStartupPrompt())
+            assertTrue(requests.isEmpty())
+        }
+    }
+
     @Test
     fun startupOnlyPromptsAndDownloadAndReplacementRequireSeparateActions() = runTest {
         for (distribution in DesktopDistribution.entries) {
@@ -163,6 +185,7 @@ class DesktopUpdateTest {
         override val packageSuffix = target.packageSuffixes.first()
         override val selfUpdate get() = this
         override val openLabel = Res.string.open_installer_file
+        var releaseStatus = HttpStatusCode.OK
         var holdDownload = false
         val requestStarted = CompletableDeferred<Unit>()
         val restartSignal = CompletableDeferred<Unit>()
@@ -181,7 +204,7 @@ class DesktopUpdateTest {
                 addHandler {
                     val url = it.url.toString()
                     if (url == UPDATE_API) {
-                        respond("""{"tag_name":"v$VERSION","assets":[$assets]}""")
+                        respond("""{"tag_name":"v$VERSION","assets":[$assets]}""", status = releaseStatus)
                     } else {
                         requests += url
                         requestStarted.complete(Unit)

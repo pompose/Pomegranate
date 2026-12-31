@@ -371,30 +371,26 @@ class AppUpdatesTest {
     }
 
     @Test
-    fun historyOffersTheMatchingOfficialAssetEvenWithoutAnUpdateChecksum() = runTest {
+    fun historyKeepsReleaseNotesButUnverifiedPackagesAreNotOffered() = runTest {
+        val body = release(asset("android-release.apk", digest = ""))
         val service = AppUpdates(HttpClient(MockEngine) {
             engine {
-                addHandler {
-                    respond(
-                        listOf(
-                            release(
-                                asset("android-release.apk", digest = ""),
-                                asset("macos-arm64.dmg", root = "https://example.org")
-                            ),
-                            release(asset("windows-x64.msi"), tag = "v1.9.0"),
-                        ).joinToString(",", "[", "]")
-                    )
+                addHandler { request ->
+                    when (request.url.toString().substringBefore('?')) {
+                        RELEASES_API -> respond("[$body]")
+                        UPDATE_API -> respond(body)
+                        else -> error("Unexpected request ${request.url}")
+                    }
                 }
             }
         })
         try {
-            val releases = service.releases(UpdateTarget.AndroidArm64)
-            assertEquals(
-                "$PROJECT_URL/releases/download/v1.10.0/Pomegranate-1.10.0-android-release.apk",
-                releases[0].downloadUrl
-            )
-            assertNull(releases[1].downloadUrl)
-            assertNull(service.releases(UpdateTarget.MacArm64).first().downloadUrl)
+            val release = service.releases().single()
+            assertEquals("测试发布", release.notes)
+            assertEquals("$RELEASES_URL/tag/v1.10.0", release.page)
+            val update = assertNotNull(service.latestUpdate("1.9.0", UpdateTarget.AndroidArm64))
+            assertEquals(release, update.release)
+            assertTrue(update.packages.isEmpty())
         } finally {
             service.close()
         }

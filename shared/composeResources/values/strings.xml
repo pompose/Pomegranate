@@ -674,7 +674,6 @@
     <string name="biography">个人简介</string>
     <string name="bonus_points">奖励分数</string>
     <string name="brighter">更明亮</string>
-    <string name="browser_download">浏览器下载</string>
     <string name="browser_open_failed">无法打开浏览器。</string>
     <string name="built_in_rules">内置规则</string>
     <string name="can_update">可更新</string>
@@ -827,8 +826,6 @@
     <string name="display_week_hint">只切换查看的周次，当前周次保持不变。</string>
     <string name="displayed_as">显示为：%1$s</string>
     <string name="done">完成</string>
-    <string name="download_in_browser">用浏览器下载</string>
-    <string name="download_installer_in_browser">用浏览器下载安装包</string>
     <string name="download_paused">下载已暂停</string>
     <string name="download_update">下载更新</string>
     <string name="download_windows_portable">下载 Windows 免安装版</string>
@@ -1120,6 +1117,7 @@
     <string name="registration_open_time">开放时间</string>
     <string name="registration_round">批次</string>
     <string name="registration_status">选课状态</string>
+    <string name="release_commits">原始提交记录</string>
     <string name="release_notes_unavailable">此版本的发布说明暂不可用。</string>
     <string name="reload_original_notice">重新加载原文</string>
     <string name="remove_named_item">移出 %1$s</string>
@@ -1650,8 +1648,8 @@
     <string name="vpn_records">连接记录</string>
     <string name="vpn_records_empty">还没有经过校园 VPN 的连接</string>
     <string name="vpn_records_help">连接记录说明</string>
-    <string name="vpn_records_debug">VPN 连接记录（调试）</string>
-    <string name="vpn_records_note">仅在开启调试后统计。按目标汇总最近 96 条，名称来自分流规则。断开或关闭调试时清空。</string>
+    <string name="vpn_records_debug">VPN 连接记录</string>
+    <string name="vpn_records_note">开启后，按目标汇总最近 96 条记录，名称来自分流规则。断开 VPN 或关闭记录时自动清空。</string>
     <string name="vpn_auth_service">统一认证</string>
     <string name="vpn_shared_destination">%1$d 个域名共用此 IP</string>
     <string name="vpn_remember">记住密码</string>

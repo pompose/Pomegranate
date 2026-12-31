@@ -83,7 +83,6 @@ internal data class AppRelease(
     val notes: String,
     val publishedAt: String?,
     val prerelease: Boolean,
-    val downloadUrl: String? = null,
 ) {
     val version: String get() = tag.removePrefix("v")
     val page: String get() = "$RELEASES_URL/tag/${tag.encodeURLPathPart()}"
@@ -144,7 +143,7 @@ internal class AppUpdates(
         return AppUpdate(release.toAppRelease(), compatible)
     }
 
-    suspend fun releases(target: UpdateTarget? = null): List<AppRelease> {
+    suspend fun releases(): List<AppRelease> {
         val releases = mutableListOf<AppRelease>()
         var page = 1
         do {
@@ -158,11 +157,7 @@ internal class AppUpdates(
             }
             json.decodeFromString<List<GitHubRelease>>(response.bodyAsText())
                 .filterNot { it.draft || it.tag.isBlank() }
-                .mapTo(releases) {
-                    it.toAppRelease(
-                        downloadUrl = it.compatibleAssets(target).firstOrNull()?.url
-                    )
-                }
+                .mapTo(releases) { it.toAppRelease() }
         } while (response.headers[HttpHeaders.Link]?.contains("rel=\"next\"") == true)
         return releases.distinctBy(AppRelease::tag).sortedByDescending(AppRelease::publishedAt)
     }
@@ -507,12 +502,11 @@ private data class GitHubRelease(
     val draft: Boolean = false,
     val assets: List<GitHubAsset> = emptyList(),
 ) {
-    fun toAppRelease(downloadUrl: String? = null) = AppRelease(
+    fun toAppRelease() = AppRelease(
         tag,
         notes.orEmpty().trim(),
         publishedAt,
         prerelease || AppVersion.parse(tag)?.prerelease == true,
-        downloadUrl,
     )
 
     fun compatibleAssets(target: UpdateTarget?): List<GitHubAsset> {
