@@ -102,6 +102,7 @@ class SchoolTimetableRepository(
         refresh: Boolean,
         account: LocalAccount,
         fallbackToSaved: Boolean = true,
+        protectImported: Boolean = false,
     ): CourseTimetable =
         requests.withLock {
             if (session.localAccount.first() != account) throw SessionExpiredException()
@@ -109,6 +110,7 @@ class SchoolTimetableRepository(
             val key = owner to semester
             if (!refresh) fresh[key]?.let { return@withLock it.timetable }
             val savedValues = mutex.withLock { storage.read(owner).also { publish(owner, it) } }
+            if (protectImported) check(savedValues[semester.toString()]?.imported != true)
             if (!refresh) savedValues[semester.toString()]?.takeIf { it.imported }?.let {
                 fresh[key] = it
                 return@withLock it.timetable

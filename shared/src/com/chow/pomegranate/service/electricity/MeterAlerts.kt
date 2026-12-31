@@ -289,12 +289,13 @@ internal class MeterAlerts(
         }
     }
 
-    suspend fun save(settings: MeterOptions) = withContext(Dispatchers.IO) {
+    suspend fun save(settings: MeterOptions, expected: MeterOptions? = null) = withContext(Dispatchers.IO) {
         alertLock.withLock {
             check(preferences.get(PreferenceKeys.DEMO_MODE) != "true")
             val config = readConfig()
             val room = settings.room
             val previous = config.subscriptions[room]
+            if (expected != null) check((previous ?: MeterOptions(room = room)) == expected)
             val updated = config.withSubscription(settings)
             if (updated == config) return@withLock false
             val clean = updated.subscriptions[room] ?: MeterOptions(room = room)

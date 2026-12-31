@@ -338,7 +338,7 @@ class CourseSelectionWorkspace(
     }
 
     suspend fun toggleFavorite(
-        course: SelectableCourse, category: String, ownerKey: String = state.value.key,
+        course: SelectableCourse, category: String, ownerKey: String = state.value.key, enabled: Boolean? = null,
     ) = storage.withLock {
         val current = state.value
         checkAcademicState(
@@ -347,7 +347,9 @@ class CourseSelectionWorkspace(
         )
         val favorite = FavoriteCourse(course, category)
         val remaining = current.favorites.filterNot { it.key == favorite.key }
-        val next = if (remaining.size == current.favorites.size) remaining + favorite else remaining
+        val alreadySaved = remaining.size != current.favorites.size
+        if (enabled == alreadySaved) return@withLock
+        val next = if (!alreadySaved) remaining + favorite else remaining
         saveFavorites(current, next)
     }
 
@@ -578,12 +580,14 @@ class CourseSelectionWorkspace(
     suspend fun submit(
         items: List<CourseCartItem>,
         drop: Boolean,
-        expectedOwner: String = state.value.key
+        expectedOwner: String = state.value.key,
+        usePreferences: Boolean? = null,
+        beforeSubmit: suspend () -> Unit = {},
     ): CourseBatchReport? {
         if (items.isEmpty() || !operation.tryLock()) return null
         val snapshot = state.value
         val owner = activeIdentity
-        val preference = snapshot.preferenceMode && !drop
+        val preference = (usePreferences ?: snapshot.preferenceMode) && !drop
         val unique = items.distinctBy { it.id }
         try {
             checkAcademicState(
@@ -614,6 +618,7 @@ class CourseSelectionWorkspace(
                     else -> null
                 }
                 val result = if (skip == null) {
+                    beforeSubmit()
                     submitItem(item, drop, preference, grouped = group.isNotEmpty())
                 } else {
                     CourseItemResult(item, false, fallback = skip.message, skipReason = skip)

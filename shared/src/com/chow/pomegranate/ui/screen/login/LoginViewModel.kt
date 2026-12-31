@@ -41,6 +41,13 @@ data class LoginError(
 
 internal data class SecondClassroomRetry(val userId: String, val error: LoginError)
 
+/** Only held in memory until the verification page closes. Never a navigation argument. */
+internal class LoginVerification(
+    val request: LoginRequest,
+    val gatewayRevision: Long? = null,
+    val gatewayOnly: Boolean = false,
+)
+
 /** 登录页 ViewModel。 */
 @KoinViewModel
 class LoginViewModel(
@@ -88,6 +95,27 @@ class LoginViewModel(
     private var captchaJob: Job? = null
     private var captchaVersion = 0
     private var pendingLogin: PendingWebVpnLogin? = null
+    private var resumedVerification: LoginVerification? = null
+
+    internal fun resumeVerification(verification: LoginVerification): Boolean {
+        // Returning from the OTP picker must not restart an already adopted challenge.
+        if (resumedVerification === verification) return true
+        val revision = verification.gatewayRevision ?: return true
+        val state = webVpn.state.value
+        if (state.revision != revision || state.account != verification.request.userId ||
+            (state.stage != WebVpnStage.Verification && state.stage != WebVpnStage.Captcha)) return false
+        resumedVerification = verification
+        gatewayOnly = verification.gatewayOnly
+        target = verification.request.target
+        pendingLogin = PendingWebVpnLogin(verification.request, revision)
+        isVerifyingWebVpn.value = true
+        return true
+    }
+
+    internal fun submitCaptcha(verification: LoginVerification, code: String, onSuccess: (Boolean) -> Unit) {
+        if (code.isBlank() || pendingLogin != null) return
+        runLogin(onSuccess) { signIn(verification.request.copy(captcha = code)) }
+    }
 
     fun connectionChanged(target: LoginTarget = this.target, gatewayOnly: Boolean = false, waitingForCampus: Boolean = false) {
         this.waitingForCampus = waitingForCampus

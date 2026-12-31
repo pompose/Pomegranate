@@ -237,6 +237,10 @@ import com.chow.pomegranate.ui.screen.settings.ClassroomRuleDeleteRoute
 import com.chow.pomegranate.ui.screen.settings.ClassroomRuleEditorRoute
 import com.chow.pomegranate.ui.screen.settings.ClassroomRulesRoute
 import com.chow.pomegranate.ui.screen.settings.LocalAppUpdateViewModel
+import com.chow.pomegranate.ui.screen.settings.LocalDesktopSettings
+import com.chow.pomegranate.ui.screen.settings.McpVerificationRoute
+import com.chow.pomegranate.ui.screen.settings.McpDialogRoute
+import com.chow.pomegranate.ui.screen.settings.McpPermissionsRoute
 import com.chow.pomegranate.ui.screen.settings.SettingsRoute
 import com.chow.pomegranate.ui.screen.settings.UpdateDownloadIndicator
 import com.chow.pomegranate.ui.screen.settings.VersionDetailsRoute
@@ -279,6 +283,9 @@ private fun createSavedStateConfiguration() = SavedStateConfiguration {
             subclass(AvatarActionsRoute::class)
             subclass(MainRoute::class)
             subclass(SettingsRoute::class)
+            subclass(McpDialogRoute::class)
+            subclass(McpVerificationRoute::class)
+            subclass(McpPermissionsRoute::class)
             subclass(ClassReminderRoute::class)
             subclass(AppUpdateRoute::class)
             subclass(VersionHistoryRoute::class)
@@ -528,7 +535,7 @@ fun App(
                     else -> false
                 }
                 if (demoEnabled != true && sessionState is SessionState.Expired && !handlesLoginLocally &&
-                    SettingsRoute !in backStack && backStack.none { it is LoginRoute || it is SecondClassLoginRoute || it is WebVpnLoginRoute }
+                    SettingsRoute !in backStack && backStack.none { it is McpVerificationRoute || it is LoginRoute || it is SecondClassLoginRoute || it is WebVpnLoginRoute }
                 ) {
                     backStack.add(LoginRoute)
 
@@ -568,6 +575,7 @@ fun App(
                 LocalAppUpdateViewModel provides updateViewModel,
                 LocalTimetableViewModel provides koinViewModel<TimetableViewModel>(viewModelStoreOwner = timetableOwner),
             ) {
+                LocalDesktopSettings.current?.host?.invoke()
                 // 根布局自己铺主题背景色：NavDisplay 转场时两侧场景可能都还没画上，
                 // 不铺的话会直接露出窗口背景（深色模式下就是那一闪的白）
                 Box(

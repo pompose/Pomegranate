@@ -86,7 +86,13 @@ class MeViewModel(
         viewModelScope.launch {
             gender.value = Gender.entries.getOrNull(readOrdinal(PreferenceKeys.GENDER) ?: -1)
                 ?: Gender.Default
-            campus.value = CampusOption.fromOrdinal(readOrdinal(PreferenceKeys.CAMPUS))
+        }
+        viewModelScope.launch {
+            preferenceRepository.observe(PreferenceKeys.CAMPUS).collect {
+                campus.value = CampusOption.fromOrdinal(it?.toIntOrNull())
+            }
+        }
+        viewModelScope.launch {
 
             // 主题色按 RGB 十六进制保存，按通道还原
             themeColor.value = preferenceRepository.get(PreferenceKeys.PRIMARY_COLOR)?.toColor()

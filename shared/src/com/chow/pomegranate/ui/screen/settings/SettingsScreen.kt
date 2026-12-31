@@ -60,6 +60,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -86,6 +87,7 @@ import com.chow.pomegranate.apply
 import com.chow.pomegranate.auto
 import com.chow.pomegranate.check_for_updates
 import com.chow.pomegranate.class_reminder
+import com.chow.pomegranate.class_reminder_custom
 import com.chow.pomegranate.reminder.ClassReminderRoute
 import com.chow.pomegranate.reminder.ClassReminderScreen
 import com.chow.pomegranate.connection_method
@@ -114,6 +116,7 @@ import com.chow.pomegranate.settings
 import com.chow.pomegranate.settings_about
 import com.chow.pomegranate.settings_advanced
 import com.chow.pomegranate.settings_appearance
+import com.chow.pomegranate.settings_mcp
 import com.chow.pomegranate.settings_preferences
 import com.chow.pomegranate.settings_project
 import com.chow.pomegranate.ui.component.AnimatedLazyColumn
@@ -153,6 +156,26 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
+internal class DesktopSettings(
+    val host: @Composable () -> Unit,
+    val item: @Composable () -> Unit,
+    val dialog: @Composable (McpDialogRoute) -> Unit,
+    val verification: @Composable (McpVerificationRoute) -> Unit,
+    val permissions: @Composable () -> Unit,
+)
+
+internal val LocalDesktopSettings = staticCompositionLocalOf<DesktopSettings?> { null }
+
+@Serializable
+internal data object McpPermissionsRoute : NavKey
+
+// Request details, credentials and pending decisions never enter saved navigation state.
+@Serializable
+internal data class McpVerificationRoute(val id: String) : NavKey
+
+@Serializable
+internal data class McpDialogRoute(val requestId: String? = null) : NavKey
+
 /**
  * 设置页导航入口。
  */
@@ -167,6 +190,13 @@ internal fun EntryProviderScope<NavKey>.settingsEntry(updateInstaller: UpdateIns
     entry<VersionHistoryRoute> { VersionHistoryScreen(updateInstaller?.target) }
     entry<VersionDetailsRoute> { VersionDetailsScreen(it.tag, updateInstaller?.target) }
     entry<WeekSettingRoute>(metadata = BottomSheetSceneStrategy.bottomSheet()) { WeekSettingSheet(it) }
+    entry<McpPermissionsRoute>(metadata = BottomSheetSceneStrategy.bottomSheet(maxWidth = 620.dp)) {
+        LocalDesktopSettings.current?.permissions?.invoke()
+    }
+    entry<McpVerificationRoute> { route -> LocalDesktopSettings.current?.verification?.invoke(route) }
+    entry<McpDialogRoute>(metadata = AlertDialogSceneStrategy.alertDialog()) { route ->
+        LocalDesktopSettings.current?.dialog?.invoke(route)
+    }
     entry<ClassReminderRoute> { ClassReminderScreen() }
     entry<ClassroomRulesRoute> { ClassroomRulesScreen() }
     entry<ClassroomRuleEditorRoute>(metadata = BottomSheetSceneStrategy.bottomSheet()) {
@@ -246,6 +276,7 @@ private fun SettingsContent(
     LaunchedEffect(today) { viewModel?.updateDate(today) }
 
     val updates = LocalAppUpdateViewModel.current
+    val desktopSettings = LocalDesktopSettings.current
 
     // 主题模式
     val themeMode = viewModel?.themeMode?.collectAsState()?.value ?: ThemeMode.Auto
@@ -373,6 +404,11 @@ private fun SettingsContent(
                 demoModeError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
 
+            if (desktopSettings != null) item(key = "mcp") {
+                SectionHeading(Res.string.settings_mcp, Modifier.padding(top = 12.dp))
+                desktopSettings.item()
+            }
+
             item(key = "app") {
                 SectionHeading(Res.string.settings_about, Modifier.padding(top = 12.dp))
                 Surface(
@@ -486,40 +522,53 @@ private fun <T> DropdownSetting(
         icon = icon,
         variant = variant,
         trailing = {
-            Box {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        stringResource(label(selected)),
-                        modifier = Modifier.weight(1f, fill = false),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    DropdownArrow(expanded, tint = MaterialTheme.colorScheme.primary)
-                }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    choices.forEach { choice ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(label(choice))) },
-                            trailingIcon = if (choice == selected) ({
-                                Icon(
-                                    Icons.Rounded.Check,
-                                    contentDescription = null
-                                )
-                            }) else null,
-                            onClick = {
-                                expanded = false
-                                if (choice != selected) onSelect(choice)
-                            },
-                        )
-                    }
-                }
-            }
+            SettingDropdownValue(expanded, { expanded = false }, selected, choices, label, onSelect)
         },
         onClick = { expanded = true },
     )
+}
+
+@Composable
+internal fun <T> SettingDropdownValue(
+    expanded: Boolean,
+    dismiss: () -> Unit,
+    selected: T?,
+    choices: List<T>,
+    label: (T) -> StringResource,
+    onSelect: (T) -> Unit,
+    mixedLabel: StringResource = Res.string.class_reminder_custom,
+) {
+    Box {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                stringResource(selected?.let(label) ?: mixedLabel),
+                modifier = Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            DropdownArrow(expanded, tint = MaterialTheme.colorScheme.primary)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = dismiss) {
+            choices.forEach { choice ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(label(choice))) },
+                    trailingIcon = if (choice == selected) ({
+                        Icon(
+                            Icons.Rounded.Check,
+                            contentDescription = null
+                        )
+                    }) else null,
+                    onClick = {
+                        dismiss()
+                        if (choice != selected) onSelect(choice)
+                    },
+                )
+            }
+        }
+    }
 }
 
 /**

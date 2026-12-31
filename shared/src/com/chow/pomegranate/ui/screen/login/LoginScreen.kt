@@ -40,6 +40,7 @@ import com.chow.pomegranate.captcha_refresh_hint
 import com.chow.pomegranate.enter_student_id
 import com.chow.pomegranate.extracurricular_password
 import com.chow.pomegranate.forget_password
+import com.chow.pomegranate.image_verification_code
 import com.chow.pomegranate.i18n.LocalAppLanguage
 import com.chow.pomegranate.i18n.text
 import com.chow.pomegranate.logging_in
@@ -110,11 +111,12 @@ internal fun EntryProviderScope<NavKey>.loginEntry(demoVpn: DemoVpnSession?) {
 }
 
 @Composable
-private fun LoginScreen(
+internal fun LoginScreen(
     viewModel: LoginViewModel = koinViewModel(),
     initialTarget: LoginTarget = LoginTarget.Both,
     gatewayOnly: Boolean = false,
     demoVpn: DemoVpnSession? = null,
+    verification: LoginVerification? = null,
 ) {
     val language = LocalAppLanguage.current
     val backStack = LocalBackStack.current
@@ -130,20 +132,23 @@ private fun LoginScreen(
             if (it.isFocused) focusedField = index else if (focusedField == index) focusedField = -1
         }
 
-    val username = rememberTextFieldState()
+    val username = if (verification == null) rememberTextFieldState()
+        else remember(verification) { TextFieldState(verification.request.userId) }
     val currentUserId by viewModel.currentUserId.collectAsState()
-    val gatewayOwner = currentUserId.takeIf { gatewayOnly }
+    val gatewayOwner = currentUserId.takeIf { gatewayOnly && verification == null }
     LaunchedEffect(gatewayOwner) {
         if (gatewayOwner != null) username.setTextAndPlaceCursorAtEnd(gatewayOwner)
     }
     // 密码仅存在于当前页面内存，不写入导航参数或 SavedState。
     val password = remember { TextFieldState() }
     val secondPassword = remember { TextFieldState() }
-    val captcha = rememberTextFieldState()
+    val captcha = if (verification == null) rememberTextFieldState() else remember(verification) { TextFieldState() }
     val secondClassroomRetry by viewModel.secondClassroomRetry.collectAsState()
     val retry = secondClassroomRetry
     var targetIndex by rememberSaveable { mutableIntStateOf(initialTarget.ordinal) }
+    val verifying = verification != null && retry == null
     val target = when {
+        verifying -> checkNotNull(verification).request.target
         gatewayOnly -> LoginTarget.Academic
         retry != null || targetIndex == LoginTarget.SecondClassroom.ordinal -> LoginTarget.SecondClassroom
         else -> LoginTarget.Both
@@ -159,7 +164,7 @@ private fun LoginScreen(
             secondPassword.edit { replace(0, length, "") }
         }
     }
-    var saveAccount by rememberSaveable { mutableStateOf(true) }
+    var saveAccount by rememberSaveable { mutableStateOf(verification?.request?.saveAccount ?: true) }
     var passwordVisible by remember { mutableStateOf(false) }
     var secondVisible by remember { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -183,6 +188,9 @@ private fun LoginScreen(
     val needsCampus = campus && (tunnelStatus != VpnStatus.Online || tunnel.activeSite?.address != VpnSite().address)
     val access = if (campus && !demoLogin) rememberGuardedAccess {} else null
     val store = if (campus && !demoLogin) koinInject<SecureStore>() else null
+    LaunchedEffect(viewModel, verification) {
+        if (verification != null && !viewModel.resumeVerification(verification)) backStack.popDestination()
+    }
     LaunchedEffect(target, connectionState.policy, connectionState.stage == WebVpnStage.Connected, needsCampus) {
         viewModel.connectionChanged(target, gatewayOnly, needsCampus)
     }
@@ -219,7 +227,9 @@ private fun LoginScreen(
     }
     val submit = {
         focus.clearFocus()
-        viewModel.login(
+        if (verification != null && retry == null) {
+            viewModel.submitCaptcha(verification, captcha.text.toString(), completeLogin)
+        } else viewModel.login(
             username.text.toString(), password.text.toString(), secondPassword.text.toString(),
             captcha.text.toString(), target, saveAccount,
             connectCampus = if (!campus) null else { id, typed ->
@@ -232,10 +242,12 @@ private fun LoginScreen(
     }
     Scaffold(contentWindowInsets = WindowInsets.safeDrawing, topBar = {
         PomTopAppBar(
-            title = { Text(stringResource(if (gatewayOnly) Res.string.connect_webvpn else Res.string.login)) },
+            title = {
+                Text(stringResource(if (gatewayOnly || verifying && verifyingWebVpn) Res.string.connect_webvpn else Res.string.login))
+            },
             navigationIcon = { BackIconButton(onClick = { backStack.popDestination() }) },
             actions = {
-                if (target.academic && !verifyingWebVpn) TextButton(onClick = {
+                if (!verifying && target.academic && !verifyingWebVpn) TextButton(onClick = {
                     runCatching { uriHandler.openUri("https://imy.gdufe.edu.cn") }
                         .onFailure { scope.launch { snackbar.showSnackbar(language.text(Res.string.password_reset_open_failed)) } }
                 }) {
@@ -260,7 +272,7 @@ private fun LoginScreen(
                 contentPadding = PaddingValues(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (!gatewayOnly && retry == null && !verifyingWebVpn) item(key = "loginTarget") {
+                if (!verifying && !gatewayOnly && retry == null && !verifyingWebVpn) item(key = "loginTarget") {
                     AnimatedLazyRow(
                         state = targetListState,
                         contentPadding = PaddingValues.Zero,
@@ -283,8 +295,14 @@ private fun LoginScreen(
                         }
                     }
                 }
-                if (!gatewayOnly && !verifyingWebVpn) item(key = "connection") { ConnectionModeCard(service, enabled = !formLocked) }
+                if (!verifying && !gatewayOnly && !verifyingWebVpn) item(key = "connection") { ConnectionModeCard(service, enabled = !formLocked) }
                 if (verifyingWebVpn) {
+                    if (verifying) item(key = "verificationAccount") {
+                        Text(
+                            "${stringResource(Res.string.username)}  ${username.text}",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
                     item(key = "webVpnVerification") {
                         if (connectionState.stage == WebVpnStage.Verification || connectionState.stage == WebVpnStage.Captcha) {
                             key(connectionState.revision, connectionState.stage) {
@@ -298,7 +316,10 @@ private fun LoginScreen(
                                     onRefresh = viewModel::refreshWebVpnCaptcha,
                                     onSendCode = viewModel::sendWebVpnVerificationCode,
                                     onVerify = { viewModel.submitWebVpnVerification(it, onSuccess = completeLogin) },
-                                    onCancel = viewModel::cancelWebVpnVerification,
+                                    onCancel = {
+                                        viewModel.cancelWebVpnVerification()
+                                        if (verifying && !loggingIn) backStack.popDestination()
+                                    },
                                     otpPicker = { enabled, select ->
                                         val revision = connectionState.revision
                                         ResultEffect<WebVpnOtpSelection> { selection ->
@@ -324,7 +345,7 @@ private fun LoginScreen(
                         detail = retry.error.detailResource?.let { stringResource(it) } ?: retry.error.detail,
                     )
                 }
-                item(key = "connectionHint") {
+                if (!verifying) item(key = "connectionHint") {
                     if (!demoLogin && !needsWebVpn && connectionState.policy == ConnectionPolicy.Automatic) {
                         AutomaticRoute()
                     } else Text(
@@ -343,7 +364,7 @@ private fun LoginScreen(
                 }
                 item(key = "username") {
                     val input = username.text.toString().trim()
-                    val editable = retry == null && gatewayOwner == null
+                    val editable = !verifying && retry == null && gatewayOwner == null
                     val matches = if (editable) accounts.filter { it.userId.startsWith(input) } else emptyList()
                     AccountSuggestions(
                         input = input,
@@ -381,7 +402,7 @@ private fun LoginScreen(
                     }
                 }
                 if (target.academic || needsWebVpn || needsCampus) {
-                    item(key = "password") {
+                    if (!verifying) item(key = "password") {
                         PomStateTextField(
                             password,
                             fieldModifier(1),
@@ -407,7 +428,9 @@ private fun LoginScreen(
                             captcha,
                             fieldModifier(2),
                             label = stringResource(Res.string.captcha),
-                            placeholder = stringResource(Res.string.captcha_autofill_hint),
+                            placeholder = stringResource(
+                                if (verifying) Res.string.image_verification_code else Res.string.captcha_autofill_hint
+                            ),
                             enabled = !formLocked,
                             inputTransformation = InputTransformation.maxLengthReject(4),
                             keyboardOptions = KeyboardOptions(
@@ -450,7 +473,7 @@ private fun LoginScreen(
                         )
                     }
                 }
-                if (target.secondClassroom) item(key = "classroom") {
+                if (!verifying && target.secondClassroom) item(key = "classroom") {
                     if (target == LoginTarget.Both) TextButton(
                         onClick = { expanded = !expanded },
                         enabled = !formLocked,
@@ -485,7 +508,7 @@ private fun LoginScreen(
                             })
                     }
                 }
-                if (retry == null) item(key = "options") {
+                if (!verifying && retry == null) item(key = "options") {
                     FlowRow(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -510,7 +533,7 @@ private fun LoginScreen(
                 item(key = "submit") {
                     Button(
                         onClick = submit,
-                        enabled = !loggingIn && (!target.academic || !loadingCaptcha),
+                        enabled = !loggingIn && (!target.academic || !loadingCaptcha) && (!verifying || captcha.text.isNotBlank()),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     ) {
                         if (loggingIn) {

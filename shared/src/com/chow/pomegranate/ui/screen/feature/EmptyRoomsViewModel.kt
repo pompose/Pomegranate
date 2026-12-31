@@ -56,6 +56,26 @@ internal data class EmptyRoomsState(
     val campus: Campus = Campus.Canton,
 )
 
+internal fun observeRoomPlan(
+    owner: LocalAccount,
+    term: Semester,
+    personal: TimetableRepository,
+    exams: PersonalExamRepository,
+) = combine(
+    personal.observeSaved(owner, term),
+    personal.observeSelectionCourses(owner, term),
+    personal.observeAuditedCourses(owner, term),
+    exams.observe(owner, term),
+) { official, selected, audited, tests ->
+    if (official != null && (official.semester != term || !owner.isDemo && official.userId != owner.userId)) {
+        return@combine null
+    }
+    val enrolled = official.withSelectionCourses(owner, term, selected)
+    if (enrolled?.courses.isNullOrEmpty()) return@combine null
+    val courses = enrolled.withAuditedCourses(owner, term, audited)?.courses.orEmpty()
+    RoomPersonalSchedule(courses, tests)
+}
+
 @KoinViewModel
 internal class EmptyRoomsViewModel(
     private val timetables: SchoolTimetableRepository,
@@ -119,20 +139,7 @@ internal class EmptyRoomsViewModel(
             }
             if (owner == null) return@launch
             // 只订阅当前账号、本学期的本地数据。全校课表的导入和刷新不改写个人课表。
-            combine(
-                personal.observeSaved(owner, term),
-                personal.observeSelectionCourses(owner, term),
-                personal.observeAuditedCourses(owner, term),
-                exams.observe(owner, term),
-            ) { official, selected, audited, tests ->
-                if (official != null && (official.semester != term || !owner.isDemo && official.userId != owner.userId)) {
-                    return@combine null
-                }
-                val enrolled = official.withSelectionCourses(owner, term, selected)
-                if (enrolled?.courses.isNullOrEmpty()) return@combine null
-                val courses = enrolled.withAuditedCourses(owner, term, audited)?.courses.orEmpty()
-                RoomPersonalSchedule(courses, tests)
-            }.catch { emit(null) }.collect { plan ->
+            observeRoomPlan(owner, term, personal, exams).catch { emit(null) }.collect { plan ->
                 mutableState.value = state.value.copy(personal = plan)
             }
         }

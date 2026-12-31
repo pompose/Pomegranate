@@ -12,6 +12,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -22,6 +23,18 @@ import kotlinx.serialization.builtins.ListSerializer
 import org.koin.core.annotation.Single
 
 internal val manualSerializer = ListSerializer(CourseExam.serializer())
+
+// Serialize the editor and desktop integrations to avoid replacing a newer manual list.
+private val manualWrites = Mutex()
+
+internal suspend fun AcademicSnapshotRepository.editManualExams(
+    owner: LocalAccount, term: Semester, edit: suspend (List<CourseExam>) -> List<CourseExam>,
+) = manualWrites.withLock {
+    val key = "exam_manual:$term"
+    val current = observe(owner, key, manualSerializer).first().orEmpty()
+    val updated = edit(current)
+    if (updated.isEmpty()) delete(owner, key) else save(owner, key, manualSerializer, updated)
+}
 
 internal fun ExamSchedule.personalExams(
     manual: List<CourseExam>, selected: List<CourseExam>, showImportsWithOfficial: Boolean,

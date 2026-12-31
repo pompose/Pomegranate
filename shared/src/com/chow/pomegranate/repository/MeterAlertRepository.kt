@@ -83,9 +83,12 @@ internal class MeterAlertRepository(
         updateDemo { it.withoutAccount(id) }
     }
 
-    suspend fun save(options: MeterOptions, demo: Boolean): Boolean {
-        if (!demo) return alerts.save(options)
-        updateDemo { it.withSubscription(options) }
+    suspend fun save(options: MeterOptions, demo: Boolean, expected: MeterOptions? = null): Boolean {
+        if (!demo) return alerts.save(options, expected)
+        updateDemo {
+            if (expected != null) check((it.subscriptions[options.room] ?: MeterOptions(room = options.room)) == expected)
+            it.withSubscription(options)
+        }
         return false
     }
 

@@ -16,6 +16,7 @@ import com.chow.pomegranate.repository.readExamRows
 import com.chow.pomegranate.repository.syncPolicy
 import com.chow.pomegranate.repository.personalExams
 import com.chow.pomegranate.repository.manualSerializer
+import com.chow.pomegranate.repository.editManualExams
 import com.chow.pomegranate.service.academic.affairs.model.CourseExam
 import kotlin.uuid.Uuid
 import com.chow.pomegranate.service.academic.affairs.model.ExamSchedule
@@ -209,11 +210,10 @@ class ExamViewModel(
     internal suspend fun clearManual(state: ImportState) = saveManual(state, emptyList())
 
     private suspend fun saveManual(state: ImportState, exams: List<CourseExam>) {
-        check(sessionManager.localAccount.first() == state.owner)
-        val owner = state.owner ?: guestImports
-        val key = "exam_manual:${state.term}"
-        if (exams.isEmpty()) snapshots.delete(owner, key)
-        else snapshots.save(owner, key, manualSerializer, exams)
+        snapshots.editManualExams(state.owner ?: guestImports, state.term) { current ->
+            check(sessionManager.localAccount.first() == state.owner && current == state.manual)
+            exams
+        }
         val current = imports.value
         if (current != null && current.owner == state.owner && current.term == state.term) {
             imports.value = current.copy(manual = exams)
@@ -275,10 +275,13 @@ class ExamViewModel(
                     coroutineScope {
                         launch {
                             val saved = snapshots.read(account, "exam_import:$semester", ExamTable.serializer())
-                            val manual = readManual(account, semester)
-                            timetables.observeSaved(account, semester).collect { timetable ->
-                                val courses = timetable?.courses.orEmpty()
-                                imports.value = imports.value?.copy(courses = courses)
+                            combine(
+                                timetables.observeSaved(account, semester),
+                                snapshots.observe(account, "exam_manual:$semester", manualSerializer),
+                            ) { timetable, manual ->
+                                timetable?.courses.orEmpty() to manual.orEmpty()
+                            }.collect { (courses, manual) ->
+                                imports.value = imports.value?.copy(courses = courses, manual = manual)
                                     ?: ImportState(account, semester, saved, courses, manual)
                                 publish()
                             }

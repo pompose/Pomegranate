@@ -179,7 +179,12 @@ private fun collectConsumerRules(jars: List<Path>): String = buildString {
                 .forEach { entry ->
                     if (entry.name.startsWith("META-INF/proguard/") && entry.name.endsWith(".pro")) {
                         appendLine("# ${jar.fileName}: ${entry.name}")
-                        appendLine(zip.getInputStream(entry).bufferedReader().use { it.readText() })
+                        val rules = zip.getInputStream(entry).bufferedReader().use { it.readText() }
+                        // Ktor brings kotlin-reflect, but our embedded server uses explicit routes.
+                        // ProGuard 7.10 cannot rewrite Kotlin 2.5 contract metadata (KmEffectType).
+                        if (entry.name == "META-INF/proguard/kotlin-reflect.pro") {
+                            appendLine(rules.replace("-keep class kotlin.Metadata { *; }", ""))
+                        } else appendLine(rules)
                     } else if (entry.name.startsWith("META-INF/services/")) {
                         val service = entry.name.removePrefix("META-INF/services/")
                         if (className.matches(service)) appendLine("-keepnames class $service")

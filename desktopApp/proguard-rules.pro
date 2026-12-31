@@ -59,3 +59,8 @@
 # Signature-polymorphic MethodHandle calls are resolved by the JVM at runtime.
 -dontwarn com.conamobile.pdfkmp.viewer.TrackpadMagnify_jvmKt
 -dontwarn org.apache.pdfbox.io.IOUtils
+
+# Optional backends of kotlin-logging and Ktor OpenAPI. MCP uses neither Logback nor JWT.
+-dontwarn io.github.oshai.kotlinlogging.logback.**
+-dontwarn com.oracle.svm.core.annotate.**
+-dontwarn io.ktor.server.auth.jwt.JWTAuthenticationProvider

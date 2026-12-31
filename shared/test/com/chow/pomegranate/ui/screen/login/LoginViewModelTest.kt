@@ -163,6 +163,41 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun localVerificationContinuesTheOriginalSignIn() = runTest {
+        val session = FakeLoginSession(vpn)
+        val model = LoginViewModel(session, vpn)
+        val request = LoginRequest("20240000001", "campus-password", target = LoginTarget.Academic)
+        val verification = LoginVerification(request)
+        assertTrue(model.resumeVerification(verification))
+        var completed = false
+        model.submitCaptcha(verification, "aB12") { completed = true }
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(completed)
+        assertEquals(request.copy(captcha = "aB12"), session.request)
+    }
+
+    @Test
+    fun handoffRequiresMatchingGatewayRevisionAndAccount() = runTest {
+        val session = FakeLoginSession(vpn)
+        val model = LoginViewModel(session, vpn)
+        val request = LoginRequest("20240000001", "campus-password", saveAccount = false)
+        vpn.setPolicy(ConnectionPolicy.Proxy)
+        vpn.begin(request.userId, request.password, saveCookies = false)
+        val revision = vpn.state.value.revision
+        assertFalse(model.resumeVerification(LoginVerification(request, revision + 1)))
+        assertFalse(model.resumeVerification(LoginVerification(request.copy(userId = "other"), revision)))
+        assertFalse(model.isVerifyingWebVpn.value)
+        assertTrue(model.resumeVerification(LoginVerification(request, revision)))
+        assertTrue(model.isVerifyingWebVpn.value)
+        var completed = false
+        model.submitWebVpnVerification("123456") { completed = true }
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(completed)
+        assertEquals(request, session.request)
+        assertFalse(model.isVerifyingWebVpn.value)
+    }
+
+    @Test
     fun proxyLoginReusesOnePasswordAndContinuesAfterOtpWithFreshAcademicCaptcha() = runTest {
         vpn.setPolicy(ConnectionPolicy.Proxy)
         val session = FakeLoginSession(vpn)

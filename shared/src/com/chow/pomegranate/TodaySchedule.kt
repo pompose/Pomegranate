@@ -183,7 +183,10 @@ internal class TodayScheduleRepository(
         return combine(schedule, theme) { data, colors -> data.copy(theme = colors) }.flowOn(Dispatchers.Default)
     }
 
-    private fun saved(owner: LocalAccount, today: LocalDate, language: AppLanguage): Flow<TodaySchedule> {
+    internal fun saved(
+        owner: LocalAccount, today: LocalDate, language: AppLanguage,
+        start: LocalDate = today, dayCount: Int = 42,
+    ): Flow<TodaySchedule> {
         val term = Semester.at(today)
         val timetable = combine(
             timetables.observeSavedSnapshot(owner, term),
@@ -218,8 +221,8 @@ internal class TodayScheduleRepository(
             val savedLabel = synced?.let { language.text(Res.string.today_saved, "${it.month.ordinal + 1}/${it.day}") }
             val days = buildList {
                 // Allow the OS to roll over while the app is closed, never repeat the last week.
-                for (offset in 0 until 42) {
-                    val date = today.plus(DatePeriod(days = offset))
+                for (offset in 0 until dayCount) {
+                    val date = start.plus(DatePeriod(days = offset))
                     if (Semester.at(date) != term) break
                     val week = calendar.week(date)?.takeIf { it > 0 }
                     val todayExams = examDays[date].orEmpty()

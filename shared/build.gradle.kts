@@ -171,6 +171,8 @@ kotlin {
             dependsOn(jvmAndroidMain)
             dependencies {
                 implementation(libs.swingWebview)
+                implementation(libs.mcp.server)
+                implementation(libs.ktor.server.cio)
                 implementation(libs.html.text)
                 implementation(libs.cryptography.jdk)
                 implementation(libs.ktor.client.okhttp)
@@ -191,6 +193,7 @@ kotlin {
         }
         jvmTest {
             kotlin.srcDir("test@jvm")
+            dependencies { implementation(libs.mcp.client) }
         }
         iosTest {
             kotlin.srcDir("test@ios")

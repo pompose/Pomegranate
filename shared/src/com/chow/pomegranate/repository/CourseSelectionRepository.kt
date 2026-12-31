@@ -243,6 +243,18 @@ class CourseSelectionRepository(
         return readInRound { searchCourses(params) }
     }
 
+    // Keep the selected round fixed between validating a user-approved target and dispatching it.
+    internal suspend fun <T> inCurrentRound(
+        owner: LocalAccount, round: CourseSystemEntrance, revision: Long, action: suspend () -> T,
+    ): T = entranceLock.withLock {
+        checkAcademicState(
+            session.canSync(owner) && session.academicRevision == revision &&
+                entered.value == Entered(owner, revision, round) && schoolTime() in round.startTime..<round.endTime,
+            Res.string.course_round_changed,
+        )
+        action()
+    }
+
     suspend fun select(
         id: String,
         category: CourseSelectCategory = CourseSelectCategory.General,

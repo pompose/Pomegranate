@@ -28,6 +28,9 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.rememberWindowState
 import com.chow.pomegranate.i18n.AppLanguage
 import com.chow.pomegranate.i18n.ProvideAppLanguage
+import com.chow.pomegranate.mcp.DesktopMcp
+import com.chow.pomegranate.mcp.desktopMcpSettings
+import com.chow.pomegranate.ui.screen.settings.LocalDesktopSettings
 import com.chow.pomegranate.utils.campusZone
 import kotlinx.coroutines.delay
 import kotlinx.datetime.toLocalDateTime
@@ -48,7 +51,11 @@ class DesktopToday {
     fun Host(onTitle: (String) -> Unit, onOpenMain: () -> Unit) {
         val state = rememberWindowState(width = 352.dp, height = 376.dp)
         val open = remember { { visible = true; state.isMinimized = false } }
-        CompositionLocalProvider(LocalOpenToday provides open) {
+        val mcp = remember { DesktopMcp() }
+        CompositionLocalProvider(
+            LocalOpenToday provides open,
+            LocalDesktopSettings provides desktopMcpSettings(mcp, onOpenMain),
+        ) {
             App(onTitleResolved = onTitle, onThemeResolved = { _, mode -> dark = mode },
                 todayNavigation = navigation, onTodayChanged = { schedule = it })
         }

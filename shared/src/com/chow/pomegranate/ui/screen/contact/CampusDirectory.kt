@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.chow.pomegranate.*
 import com.chow.pomegranate.service.foundation.Campus
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 internal enum class ContactType { Phone, Email, Website, WeChat, QQ, Location }
@@ -92,7 +93,9 @@ private fun phone(value: String, label: String? = null, office: String? = null) 
  * 公开来源和冲突记录见 docs/campus-contacts.md。更新时优先核对部门的业务页。
  */
 @Composable
-internal fun campusDirectory(campus: Campus): List<ContactGroup> {
+internal fun campusDirectory(campus: Campus): List<ContactGroup> = campusDirectory(campus) { stringResource(it) }
+
+internal inline fun campusDirectory(campus: Campus, stringResource: (StringResource) -> String): List<ContactGroup> {
     val canton = campus == Campus.Canton
     val weChat = stringResource(Res.string.contact_wechat_account)
     val emergency = buildList {

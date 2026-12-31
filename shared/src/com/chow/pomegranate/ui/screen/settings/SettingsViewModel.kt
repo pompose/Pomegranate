@@ -95,7 +95,9 @@ class SettingsViewModel(
 
     init {
         viewModelScope.launch {
-            themeMode.value = readThemeMode()
+            repository.observe(PreferenceKeys.THEME_MODE).collect {
+                themeMode.value = ThemeMode.entries.getOrNull(it?.toIntOrNull() ?: -1) ?: ThemeMode.Auto
+            }
         }
     }
 
@@ -123,12 +125,5 @@ class SettingsViewModel(
                 mutableSaveErrors.tryEmit(Unit)
             }
         }
-    }
-
-    /** 读取已保存的主题模式。 */
-    private suspend fun readThemeMode(): ThemeMode {
-        val ordinal = repository.get(PreferenceKeys.THEME_MODE)?.toIntOrNull()
-
-        return ThemeMode.entries.getOrNull(ordinal ?: -1) ?: ThemeMode.Auto
     }
 }
