@@ -3,6 +3,9 @@ package com.chow.pomegranate.demo
 import androidx.lifecycle.viewModelScope
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.chow.pomegranate.Res
+import com.chow.pomegranate.login_captcha_invalid
+import com.chow.pomegranate.password_required
 import com.chow.pomegranate.data.local.AppDatabase
 import com.chow.pomegranate.data.local.PreferenceKeys
 import com.chow.pomegranate.data.local.UserEntity
@@ -20,6 +23,7 @@ import com.chow.pomegranate.repository.TimetableRepository
 import com.chow.pomegranate.network.ConnectionPolicy
 import com.chow.pomegranate.network.SavedWebVpnConnection
 import com.chow.pomegranate.network.WebVpnPersistence
+import com.chow.pomegranate.network.WebVpnLoginRequiredException
 import com.chow.pomegranate.network.WebVpnSession
 import com.chow.pomegranate.network.WebVpnStage
 import com.chow.pomegranate.service.campuscard.CampusCardLogin
@@ -195,6 +199,24 @@ class DemoModeIntegrationTest {
             mode.setEnabled(false)
             assertEquals(WebVpnStage.Disconnected, mode.webVpn.value.stage)
             assertEquals("", mode.webVpn.value.account)
+        }
+    }
+
+    @Test
+    fun demoProxyRequiresCampusCredentialsWithoutCallingTheRealGateway() = runTest {
+        withDatabase { db ->
+            val mode = DemoModeRepository(AppPreferenceRepository(db))
+            mode.setEnabled(true)
+            mode.webVpn.value = mode.webVpn.value.copy(policy = ConnectionPolicy.Proxy)
+            val real = RecordingSessionManager()
+            val session = DemoSessionManager(real, MockAcademicAffairs(0, 0), mode, backgroundScope)
+            val request = LoginRequest("123", target = LoginTarget.SecondClassroom)
+            assertFailsWith<WebVpnLoginRequiredException> { session.signIn(request) }
+            assertFalse(session.beginWebVpnForLogin("123", ""))
+            assertTrue(session.beginWebVpnForLogin("123", "demo"))
+            assertEquals(SignInResult.Complete, session.signIn(request))
+            assertEquals(WebVpnStage.Connected, mode.webVpn.value.stage)
+            assertEquals(0, real.calls)
         }
     }
 
@@ -698,12 +720,57 @@ class DemoModeIntegrationTest {
             runCurrent()
             assertTrue(session.accounts.value.isEmpty())
             assertTrue(session.isDemoMode)
-            session.signIn(LoginRequest("001"))
+            session.signIn(LoginRequest("001", "demo"))
             runCurrent()
             assertEquals("001", session.accounts.value.single().userId)
             mode.setEnabled(false)
             assertFalse(session.deleteSavedAccount("001", isDemo = true))
             assertEquals(0, real.calls)
+        }
+    }
+
+    @Test
+    fun demoLoginChecksManualCaptchaAndKeepsServicesSeparateUntilBothSignIn() = runTest {
+        withDatabase { db ->
+            val mode = DemoModeRepository(AppPreferenceRepository(db))
+            mode.setEnabled(true)
+            val real = RecordingSessionManager()
+            val session = DemoSessionManager(real, MockAcademicAffairs(0, 0), mode, backgroundScope)
+            session.logout()
+            val id = "12345"
+            val second = LoginRequest(id, target = LoginTarget.SecondClassroom)
+            session.signIn(second)
+            runCurrent()
+            assertEquals(SessionState.Inactive, session.state.value)
+            assertEquals(SessionState.Active, session.secondClassroomState.value)
+            assertNull(session.awaitLogin())
+            assertEquals(false, session.awaitSecondClassroomLogin())
+
+            val owner = LocalAccount(id, isDemo = true)
+            session.updateSavedPassword(owner, LoginTarget.SecondClassroom, "demo")
+            assertFailsWith<SessionExpiredException> {
+                session.updateSavedPassword(owner, LoginTarget.Academic, "demo")
+            }
+            assertFailsWith<SessionExpiredException> {
+                session.updateSavedPassword(LocalAccount(id), LoginTarget.SecondClassroom, "demo")
+            }
+            val missing = assertFailsWith<LoginInputException> { session.signIn(LoginRequest(id)) }
+            assertEquals(Res.string.password_required, missing.messageResource)
+            val invalid = assertFailsWith<LoginException> {
+                session.signIn(LoginRequest(id, "test", captcha = "0000"))
+            }
+            assertEquals(Res.string.login_captcha_invalid, invalid.messageResource)
+            assertNull(session.awaitLogin())
+            session.signIn(LoginRequest(id, "test", captcha = "1234"))
+            session.logout()
+            session.switchAccount(id)
+            runCurrent()
+            assertEquals(LoginTarget.Both, session.accounts.value.single { it.userId == id }.target)
+            assertEquals(SessionState.Active, session.state.value)
+            assertEquals(SessionState.Active, session.secondClassroomState.value)
+            assertEquals(SignInResult.Complete, session.signIn(LoginRequest(id)))
+            assertEquals(0, real.calls)
+            assertTrue(db.userDao().users().isEmpty())
         }
     }
 
@@ -722,7 +789,7 @@ class DemoModeIntegrationTest {
             assertEquals(12, presets.distinct().size)
             assertTrue(presets.all { it.length == 11 && it.all(Char::isDigit) })
             val saved = "00123456789"
-            session.signIn(LoginRequest(saved))
+            session.signIn(LoginRequest(saved, "demo"))
             session.signIn(LoginRequest(saved))
             runCurrent()
             assertEquals(saved, session.userId.value)
@@ -730,9 +797,10 @@ class DemoModeIntegrationTest {
             assertEquals(saved, academic.enrollment.getTimetable(Semester.now()).userId)
             assertEquals(saved, academic.academic.getAcademicProgram().userId)
             assertEquals(saved, second.achievement.getTranscript().userId)
-            session.signIn(LoginRequest("123", saveAccount = false))
+            session.signIn(LoginRequest("123", "demo", saveAccount = false))
             runCurrent()
             assertEquals("123", session.userId.value)
+            assertTrue(session.accounts.value.none { it.userId == "123" })
             session.switchAccount(saved)
             runCurrent()
             assertTrue(session.accounts.value.none { it.userId == "123" })
@@ -776,7 +844,7 @@ class DemoModeIntegrationTest {
             session.accounts.value.forEach { account ->
                 assertFalse(session.deleteSavedAccount(account.userId, isDemo = false, allowActive = true))
             }
-            val otherDemo = session.accounts.value.last().userId
+            val otherDemo = session.accounts.value.last { it.target == LoginTarget.SecondClassroom }.userId
             session.switchAccount(otherDemo)
             runCurrent()
             assertEquals(otherDemo, session.userId.value)
@@ -805,7 +873,7 @@ class DemoModeIntegrationTest {
             session.switchAccount(otherDemo)
             runCurrent()
             assertEquals(otherDemo, session.userId.value)
-            assertEquals(SessionState.Active, session.state.value)
+            assertEquals(SessionState.Inactive, session.state.value)
             assertEquals(SessionState.Active, session.secondClassroomState.value)
             assertEquals(LocalAccount(otherDemo, isDemo = true), session.localAccount.first())
             session.logout()

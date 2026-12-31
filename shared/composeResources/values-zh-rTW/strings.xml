@@ -151,8 +151,12 @@
     <string name="dev_by_chow">由 Chanwing Chow 開發</string>
     <string name="login">登入</string>
     <string name="login_required">登入後即可檢視</string>
+    <string name="retry_sign_in">重試登入</string>
     <string name="logging_in">登入中</string>
     <string name="username">學號</string>
+    <string name="update_academic_password">更新教務密碼</string>
+    <string name="update_second_classroom_password">更新第二課堂密碼</string>
+    <string name="saved_password_updated">已更新儲存的密碼</string>
     <string name="extracurricular_password">第二課堂密碼</string>
     <string name="forget_password">忘記密碼</string>
     <string name="show_password">顯示密碼</string>
@@ -176,7 +180,7 @@
     <string name="account_select">選擇</string>
     <string name="delete_selected_accounts">刪除所選帳號</string>
     <string name="confirm_delete_saved_accounts">將從此裝置移除以下 %1$d 個帳號、儲存的憑證和本機學業記錄。此操作無法復原。</string>
-    <string name="confirm_delete_demo_accounts">將從本次演示中移除以下 %1$d 個帳號。重新啟動應用程式後，預設演示帳號會恢復。</string>
+    <string name="confirm_delete_demo_accounts">確定刪除以下 %1$d 個帳號嗎？</string>
     <string name="deleted_account_count">已刪除 %1$d 個帳號</string>
     <string name="account_delete_partial">已刪除 %1$d 個帳號，%2$d 個未刪除</string>
     <string name="confirm_delete_account">確定刪除帳號“%1$s”嗎？</string>
@@ -638,8 +642,9 @@
     <string name="can_update">可更新</string>
     <string name="cancel_download">取消下載</string>
     <string name="cannot_read_update_package">無法讀取安裝包，請重新下載。</string>
-    <string name="captcha_autofill_hint">自動識別，可手動填寫</string>
-    <string name="captcha_display_failed">驗證碼無法顯示，點選圖片重試。</string>
+    <string name="login_options">更多登入選項</string>
+    <string name="captcha_entry_hint">留空自動辨識</string>
+    <string name="captcha_display_failed">驗證碼無法顯示，請重新整理後再試。</string>
     <string name="captcha_load_failed">驗證碼載入失敗</string>
     <string name="captcha_refresh_hint">驗證碼圖片，點選重新整理</string>
     <string name="cet4_speaking">四級口語</string>
@@ -689,7 +694,8 @@
     <string name="connection_direct">直連</string>
     <string name="connection_method">連線方式</string>
     <string name="connection_proxy">WebVPN</string>
-    <string name="connection_required_suffix"> · 需連線</string>
+    <string name="webvpn_login_description">登入時使用學號和統一身分認證密碼連線</string>
+    <string name="webvpn_verification">WebVPN 身分驗證</string>
     <string name="connection_setting_failed">連線設定未完成，請重試。</string>
     <string name="contact_info">聯絡方式</string>
     <string name="contact_phone">聯絡電話</string>
@@ -774,7 +780,6 @@
     <string name="delete_offline_timetable_title">刪除本地課表？</string>
     <string name="delete_rule_count">刪除 %1$s 條規則？</string>
     <string name="delete_selected_rules">刪除選中規則</string>
-    <string name="demo_login_hint">輸入 1 至 11 位數字學號即可體驗，無需密碼或驗證碼。儲存的演示帳號僅在本次執行期間有效。</string>
     <string name="department">院系</string>
     <string name="description">說明</string>
     <string name="different_registration_semester">其他學期</string>
@@ -929,8 +934,9 @@
     <string name="next_month">下個月</string>
     <string name="next_week">下一週</string>
     <string name="nickname">暱稱</string>
-    <string name="nickname_default_hint">留空恢復預設名稱 · %1$s/24</string>
+    <string name="nickname_default_hint">留空恢復預設名稱</string>
     <string name="nickname_hint">填寫暱稱</string>
+    <string name="nickname_account_removed">帳號已移除，請返回後重試。</string>
     <string name="nickname_save_failed">暱稱儲存失敗，請重試。</string>
     <string name="no">否</string>
     <string name="no_academic_alerts">暫無學業預警</string>
@@ -1144,10 +1150,8 @@
     <string name="auto_generate_selection_timetable">選課自動產生課表</string>
     <string name="selection_timetable_refresh_hint">請在「%1$s」中點選「%2$s」，同步已選課程。</string>
     <string name="show_audit_badge">顯示旁聽角標</string>
-    <string name="sign_in_all_services">全部登入</string>
     <string name="sign_in_through_webvpn">WebVPN 暫時無法使用。請連上校園網路或學校 VPN，在「連線方式」中選擇「直連」。</string>
     <string name="sign_in_and_save">登入並儲存帳號</string>
-    <string name="sign_in_second_classroom_only">僅第二課堂</string>
     <string name="skip_version">跳過此版本</string>
     <string name="softer">更柔和</string>
     <string name="sso_password">統一身份認證密碼</string>

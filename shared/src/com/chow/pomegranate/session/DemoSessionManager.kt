@@ -1,9 +1,19 @@
 package com.chow.pomegranate.session
 
-import com.chow.pomegranate.repository.DemoModeRepository
+import com.chow.pomegranate.Res
+import com.chow.pomegranate.login_captcha_invalid
+import com.chow.pomegranate.network.NetworkService
+import com.chow.pomegranate.network.WebVpnLoginRequiredException
 import com.chow.pomegranate.network.WebVpnStage
+import com.chow.pomegranate.network.needsSignInFor
+import com.chow.pomegranate.password_required
+import com.chow.pomegranate.repository.DemoModeRepository
 import com.chow.pomegranate.repository.presetDemoIds
 import com.chow.pomegranate.service.academic.affairs.demo.MockAcademicAffairs
+import com.chow.pomegranate.service.academic.affairs.model.LoginParam
+import com.chow.pomegranate.service.academic.affairs.model.LoginResult
+import com.chow.pomegranate.service.extracurricular.demo.MockExtracurricularActivity
+import com.chow.pomegranate.username_required
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,6 +34,7 @@ class DemoSessionManager(
     private val demo: MockAcademicAffairs,
     private val mode: DemoModeRepository,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val second: MockExtracurricularActivity = MockExtracurricularActivity(),
 ) : SessionManager {
     private val demoMutex = Mutex()
     override val isDemoMode: Boolean get() = mode.enabled.value == true
@@ -42,13 +53,16 @@ class DemoSessionManager(
             }
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    override val state = serviceState(real.state)
-    override val secondClassroomState = serviceState(real.secondClassroomState)
+    override val state = serviceState(real.state, secondClassroom = false)
+    override val secondClassroomState = serviceState(real.secondClassroomState, secondClassroom = true)
 
-    private fun serviceState(realState: StateFlow<SessionState>) =
-        combine(mode.enabled, realState, demoUserId) { enabled, state, demoId ->
+    private fun Account?.hasService(secondClassroom: Boolean) =
+        if (secondClassroom) this?.target?.secondClassroom == true else this?.target?.academic == true
+
+    private fun serviceState(realState: StateFlow<SessionState>, secondClassroom: Boolean) =
+        combine(mode.enabled, realState, activeDemo) { enabled, state, active ->
             when (enabled) {
-                true -> if (demoId == null) SessionState.Inactive else SessionState.Active
+                true -> if (active.hasService(secondClassroom)) SessionState.Active else SessionState.Inactive
                 false -> state
                 null -> SessionState.Inactive
             }
@@ -57,7 +71,8 @@ class DemoSessionManager(
     override val accounts =
         combine(mode.enabled, real.accounts, activeDemo, demoAccounts) { enabled, accounts, active, saved ->
             if (enabled != true) accounts else buildList {
-                if (active != null) add(active)
+                // 未勾选保存时，本次登录的服务不能作为可复用的凭据。
+                saved.firstOrNull { it.userId == active?.userId }?.let { add(it.copy(isActive = true)) }
                 saved.filterTo(this) { it.userId != active?.userId }
             }
         }.stateIn(scope, SharingStarted.Eagerly, emptyList())
@@ -70,27 +85,58 @@ class DemoSessionManager(
         }
     }
 
-    private suspend fun signInDemo(userId: String, target: LoginTarget, save: Boolean) = demoMutex.withLock {
-        val id = userId.trim()
+    private suspend fun signInDemo(request: LoginRequest) = demoMutex.withLock {
+        val id = request.userId.trim()
+        if (id.isBlank()) throw LoginInputException(Res.string.username_required)
         require(id.length in 1..11 && id.all(Char::isDigit))
-        val account = Account(id, true, target, isDemo = true)
-        if (save) demoAccounts.update { saved ->
-            if (saved.any { it.userId == id }) saved else saved + account.copy(isActive = false)
+        val service = if (request.target.academic) NetworkService.Academic else NetworkService.SecondClassroom
+        if (mode.webVpn.value.needsSignInFor(id, service)) throw WebVpnLoginRequiredException()
+        val saved = demoAccounts.value.firstOrNull { it.userId == id }
+        // 只模拟已保存凭据的可用性，不保留或转发用户输入的密码。
+        if (request.target.academic) {
+            if (request.password.isBlank() && saved?.target?.academic != true) {
+                throw LoginInputException(Res.string.password_required)
+            }
+            when (val result = demo.auth.login(LoginParam(id, "", request.captcha))) {
+                LoginResult.Success -> Unit
+                LoginResult.Fail.CaptchaError -> throw LoginException(Res.string.login_captcha_invalid)
+                is LoginResult.Fail.Unknow -> throw result.throwable
+            }
         }
-        activeDemo.value = account
+        if (request.target.secondClassroom) second.auth.login(id, "")
+
+        val previous = activeDemo.value?.takeIf { it.userId == id }
+        if (request.saveAccount) {
+            val account = Account(id, false, mergeTargets(saved?.target, request.target), isDemo = true)
+            demoAccounts.update { accounts ->
+                if (saved == null) accounts + account else accounts.map { if (it.userId == id) account else it }
+            }
+        }
+        activeDemo.value = Account(id, true, mergeTargets(previous?.target, request.target), isDemo = true)
     }
 
     override suspend fun signIn(request: LoginRequest): SignInResult {
         if (!mode.isEnabled()) return real.signIn(request)
-        signInDemo(request.userId, request.target, request.saveAccount)
+        signInDemo(request)
         return SignInResult.Complete
+    }
+
+    override suspend fun updateSavedPassword(owner: LocalAccount, target: LoginTarget, password: String) {
+        if (!mode.isEnabled()) return real.updateSavedPassword(owner, target, password)
+        demoMutex.withLock {
+            // 演示账号只模拟保存成功，不记录输入的密码。
+            val current = activeDemo.value?.let { LocalAccount(it.userId, isDemo = true) }
+            val saved = demoAccounts.value.firstOrNull { it.userId == owner.userId }
+            owner.checkPasswordUpdate(current, saved?.target, target, password)
+        }
     }
 
     override suspend fun beginWebVpnForLogin(
         userId: String, password: String, saveAccount: Boolean, gatewayOnly: Boolean,
     ): Boolean {
         if (!mode.isEnabled()) return real.beginWebVpnForLogin(userId, password, saveAccount, gatewayOnly)
-        if (!gatewayOnly || userId.isBlank()) return false
+        if (userId.isBlank()) return false
+        if (password.isBlank() && demoAccounts.value.none { it.userId == userId && it.target.academic }) return false
         mode.webVpn.update { it.copy(stage = WebVpnStage.Connected, account = userId, revision = it.revision + 1) }
         return true
     }
@@ -110,7 +156,7 @@ class DemoSessionManager(
         secondClassroomPassword: String,
         captcha: String
     ) {
-        if (mode.isEnabled()) signInDemo(userId, LoginTarget.Both, save = true)
+        if (mode.isEnabled()) signInDemo(LoginRequest(userId, password, secondClassroomPassword, captcha))
         else real.login(userId, password, secondClassroomPassword, captcha)
     }
 
@@ -156,7 +202,7 @@ class DemoSessionManager(
     }
 
     override suspend fun prepareLogin(secondClassroom: Boolean, manual: Boolean): Boolean? {
-        if (mode.isEnabled()) return if (activeDemo.value == null) null else false
+        if (mode.isEnabled()) return if (activeDemo.value.hasService(secondClassroom)) false else null
         val result = real.prepareLogin(secondClassroom, manual) ?: return null
         // 等待镜像状态发布，避免首次按需登录成功后立即被 canSync 判为未登录。
         val owner = real.userId.value ?: return null

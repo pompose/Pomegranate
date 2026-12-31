@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -97,6 +98,20 @@ internal fun CasVerificationForm(
     }
 }
 
+@Composable
+internal fun rememberCaptchaBitmap(image: ByteArray?): ImageBitmap? {
+    val bitmap = remember(image) { image?.let { runCatching { it.decodeToImageBitmap() }.getOrNull() } }
+    val snackbar = LocalSnackbarHostState.current
+    val failed = stringResource(Res.string.captcha_display_failed)
+    LaunchedEffect(image, snackbar) {
+        if (image != null && bitmap == null) {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(failed, withDismissAction = true)
+        }
+    }
+    return bitmap
+}
+
 private data class FilledOtp(val id: Long, val code: String)
 
 @Composable
@@ -162,9 +177,9 @@ private fun CasCodeInput(
     }
 
     if (image != null) {
-        val bitmap = remember(image) { runCatching { image.decodeToImageBitmap() }.getOrNull() }
+        val bitmap = rememberCaptchaBitmap(image)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (bitmap == null) Text(stringResource(Res.string.captcha_load_failed), Modifier.weight(1f))
+            if (bitmap == null) Spacer(Modifier.weight(1f))
             else Image(bitmap, stringResource(Res.string.image_verification_code), Modifier.height(56.dp).weight(1f))
             IconButton(onClick = onRefresh, enabled = active) {
                 Icon(Icons.Rounded.Refresh, stringResource(Res.string.refresh_captcha))

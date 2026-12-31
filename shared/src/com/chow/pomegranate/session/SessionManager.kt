@@ -37,6 +37,9 @@ enum class LoginTarget(val academic: Boolean, val secondClassroom: Boolean) {
     Both(true, true), Academic(true, false), SecondClassroom(false, true),
 }
 
+internal fun mergeTargets(previous: LoginTarget?, current: LoginTarget): LoginTarget =
+    if (previous == null || previous == current) current else LoginTarget.Both
+
 /** 本机用于读取个人数据的账号，与教务会话是否有效无关。 */
 data class LocalAccount(val userId: String, val isDemo: Boolean = false)
 
@@ -49,6 +52,11 @@ data class LoginRequest(
     val target: LoginTarget = LoginTarget.Both,
     val saveAccount: Boolean = true,
 )
+
+internal fun LocalAccount.checkPasswordUpdate(current: LocalAccount?, saved: LoginTarget?, target: LoginTarget, password: String) {
+    require(target != LoginTarget.Both && password.isNotBlank())
+    if (this != current || (saved != LoginTarget.Both && saved != target)) throw SessionExpiredException()
+}
 
 sealed interface SignInResult {
     data object Complete : SignInResult
@@ -111,6 +119,11 @@ interface SessionManager {
 
     suspend fun signIn(request: LoginRequest): SignInResult
 
+    /** 只替换当前账号已保存的单项凭据，下次登录时使用，保留现有会话。 */
+    suspend fun updateSavedPassword(owner: LocalAccount, target: LoginTarget, password: String) {
+        throw SessionExpiredException()
+    }
+
     /** 使用本次输入或该账号已保存的教务密码连接 WebVPN。无可用凭据时返回 false。 */
     suspend fun beginWebVpnForLogin(
         userId: String, password: String, saveAccount: Boolean = true, gatewayOnly: Boolean = false,
@@ -128,7 +141,7 @@ interface SessionManager {
     /**
      * 切换到 [userId]。
      *
-     * 切换本地身份并清理旧会话，各服务按需恢复。
+     * 只在本机切换身份，优先复用当前进程内属于目标账号的会话，其余服务按需登录。
      */
     suspend fun switchAccount(userId: String)
 

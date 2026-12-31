@@ -89,7 +89,7 @@ class AppModule {
     fun academicCaptchaSession(webVpn: WebVpnSession): AcademicCaptchaSession {
         val cookies = CookieStorage()
         val auth = AuthImpl(baseAcademicAffairsHttpClient(cookies, webVpn))
-        return AcademicCaptchaSession(cookies, auth::getCaptcha)
+        return AcademicCaptchaSession(cookies, auth)
     }
 
     /** 业务客户端，登录失效时自动重新登录并重放请求。 */
@@ -121,11 +121,16 @@ class AppModule {
         MockAcademicAffairs(owner = { mode.demoDataOwner })
 
     @Singleton
+    fun mockExtracurricularActivity(mode: DemoModeRepository): MockExtracurricularActivity =
+        MockExtracurricularActivity(owner = { mode.demoDataOwner })
+
+    @Singleton
     fun sessionManager(
         real: SessionManagerImpl,
         demo: MockAcademicAffairs,
         mode: DemoModeRepository,
-    ): SessionManager = DemoSessionManager(real, demo, mode)
+        second: MockExtracurricularActivity,
+    ): SessionManager = DemoSessionManager(real, demo, mode, second = second)
 
     /** 登录请求使用共享 Cookie 的原始客户端，避免等待由登录本身建立的会话。 */
     @Singleton
@@ -140,12 +145,13 @@ class AppModule {
     @Singleton
     fun extracurricularActivity(
         mode: DemoModeRepository,
+        demo: MockExtracurricularActivity,
         session: Lazy<SessionManagerImpl>,
         webVpn: WebVpnSession
     ): ExtracurricularActivity =
         SwitchingExtracurricularActivity(
             ExtracurricularActivity(webVpn),
-            MockExtracurricularActivity(owner = { mode.demoDataOwner }),
+            demo,
             mode,
             session,
         )

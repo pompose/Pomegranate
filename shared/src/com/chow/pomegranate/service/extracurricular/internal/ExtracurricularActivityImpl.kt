@@ -10,7 +10,7 @@ internal class SecondClassroomSession(
     val userId: String = "",
     val id: String = "",
     val token: String = "",
-) {
+) : ExtracurricularActivity.Auth.Session {
     fun requireActive(): SecondClassroomSession {
         if (token.isEmpty()) throw SessionExpiredException()
         return this

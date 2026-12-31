@@ -51,6 +51,7 @@ import com.chow.pomegranate.ui.screen.campusmap.searchPlaces
 import com.chow.pomegranate.utils.campusZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.chow.pomegranate.ui.component.SuggestionArrow
 import com.chow.pomegranate.ui.component.courseNameText
 import com.chow.pomegranate.utils.runSuspendCatching
 import com.chow.pomegranate.utils.timeFormat
@@ -313,19 +314,19 @@ private fun ExamCampusField(campus: Campus?, enabled: Boolean, onSelect: (Campus
 @Composable
 private fun ExamSuggestions(
     expanded: Boolean,
-    dismiss: () -> Unit,
-    field: @Composable (Modifier) -> Unit,
+    onExpandedChange: (Boolean) -> Unit,
+    field: @Composable ExposedDropdownMenuBoxScope.(Modifier) -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val density = LocalDensity.current
     val ime = WindowInsets.ime.getBottom(density)
     val available = with(density) { (LocalWindowInfo.current.containerSize.height - ime).coerceAtLeast(0).toDp() }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { if (!it) dismiss() }) {
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = onExpandedChange) {
         // Typing and the course picker control expansion. Tapping the text only moves the cursor.
         field(Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = false))
         ExposedDropdownMenu(
             expanded = expanded,
-            onDismissRequest = dismiss,
+            onDismissRequest = { onExpandedChange(false) },
             modifier = Modifier.heightIn(max = available * .4f),
             matchAnchorWidth = false,
             content = content,
@@ -333,6 +334,7 @@ private fun ExamSuggestions(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ExamRoomInput(
     room: TextFieldState,
@@ -345,7 +347,7 @@ internal fun ExamRoomInput(
     var dismissed by remember(room.text.toString().trim(), campus) { mutableStateOf(false) }
     ExamSuggestions(
         expanded = enabled && focused && !dismissed && rooms.isNotEmpty(),
-        dismiss = { dismissed = true },
+        onExpandedChange = { dismissed = !it },
         field = { anchor ->
             PomStateTextField(
                 room, anchor.onFocusChanged { focused = it.hasFocus },
@@ -367,6 +369,7 @@ internal fun ExamRoomInput(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ExamCourseInput(
     choices: List<ExamCourseChoice>,
@@ -387,9 +390,13 @@ internal fun ExamCourseInput(
         val counts = choices.groupingBy { it.label }.eachCount()
         choices.associateWith { if (counts[it.label] == 1) it.label else it.original }
     }
+    val visible = enabled && expanded && hasTimetable && (showAll || options.isNotEmpty())
     ExamSuggestions(
-        expanded = enabled && expanded && hasTimetable && (showAll || options.isNotEmpty()),
-        dismiss = { expanded = false },
+        expanded = visible,
+        onExpandedChange = {
+            showAll = it
+            expanded = it
+        },
         field = { anchor ->
             PomTextField(
                 value,
@@ -410,11 +417,8 @@ internal fun ExamCourseInput(
                         }, enabled = enabled) {
                             Icon(Icons.Rounded.Close, stringResource(Res.string.search_clear))
                         }
-                        if (hasTimetable) IconButton(enabled = enabled, onClick = {
-                            showAll = true
-                            expanded = true
-                        }) {
-                            Icon(Icons.Rounded.ExpandMore, stringResource(Res.string.exam_pick_course))
+                        if (hasTimetable) {
+                            SuggestionArrow(visible, enabled, stringResource(Res.string.exam_pick_course))
                         }
                     }
                 },

@@ -19,6 +19,12 @@ class SwitchingExtracurricularActivity(
         override suspend fun login(userId: String, password: String) =
             backend().auth.login(userId, password)
 
+        override fun snapshot(userId: String) =
+            if (mode.enabled.value == false) real.auth.snapshot(userId) else null
+
+        override fun resume(userId: String, saved: ExtracurricularActivity.Auth.Session) =
+            mode.enabled.value == false && real.auth.resume(userId, saved)
+
         override fun restore(userId: String, sessionId: String) {
             (if (mode.enabled.value == true) demo else real).auth.restore(userId, sessionId)
         }
@@ -29,7 +35,7 @@ class SwitchingExtracurricularActivity(
         if (manager.awaitSecondClassroomLogin() == null) throw SessionExpiredException()
         val owner = manager.userId.value ?: throw SessionExpiredException()
         val revision = manager.secondClassroomRevision
-        return try {
+        val result = try {
             real.fetch()
         } catch (expired: SessionExpiredException) {
             if (mode.isEnabled()) throw expired
@@ -37,6 +43,8 @@ class SwitchingExtracurricularActivity(
             if (manager.userId.value != owner || mode.isEnabled()) throw expired
             real.fetch()
         }
+        if (manager.userId.value != owner || mode.isEnabled()) throw SessionExpiredException()
+        return result
     }
 
     override val achievement = object : ExtracurricularActivity.Achievement {

@@ -204,6 +204,11 @@ class WebVpnSession(
         if (account != null && state.value.account != account) throw WebVpnAccountMismatchException()
     }
 
+    /** 切换本地身份时同步更新业务归属，不发起网关请求，也不改变网关的登录账号。 */
+    internal fun selectBusinessAccount(account: String) {
+        businessAccount = account
+    }
+
     fun releaseAccount() {
         businessAccount = null
     }

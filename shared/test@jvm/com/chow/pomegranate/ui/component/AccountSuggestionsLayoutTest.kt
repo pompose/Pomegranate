@@ -20,6 +20,11 @@ import kotlin.test.assertTrue
 class AccountSuggestionsLayoutTest {
     @Test
     fun longMenuLeavesTheFieldEditableInAShortWindow() {
+        checkMenu(useDefaultShape = true)
+        checkMenu(useDefaultShape = false)
+    }
+
+    private fun checkMenu(useDefaultShape: Boolean) {
         val ids = (1..9).map { "202600$it" }
         var chosen: String? = null
         var focused = false
@@ -27,7 +32,9 @@ class AccountSuggestionsLayoutTest {
             MaterialTheme {
                 Column {
                     Spacer(Modifier.height(148.dp))
-                    AccountSuggestions("", ids, true, { chosen = it }, nickname = { "Student" }) { anchor, arrow ->
+                    AccountSuggestions(
+                        "", ids, true, { chosen = it }, nickname = { "Student" }, useDefaultMenuShape = useDefaultShape,
+                    ) { anchor, arrow ->
                         PomTextField("", {}, anchor.onFocusChanged { focused = it.hasFocus }, trailingIcon = arrow)
                     }
                 }
@@ -40,14 +47,19 @@ class AccountSuggestionsLayoutTest {
                     time += 100_000_000L
                 }
             }
-            fun tap(x: Float, y: Float) {
+            fun tap(x: Float, y: Float, hold: Boolean = false) {
                 val point = Offset(x, y)
                 scene.sendPointerEvent(PointerEventType.Press, point, type = PointerType.Touch)
+                if (hold) render()
                 scene.sendPointerEvent(PointerEventType.Release, point, type = PointerType.Touch)
                 render()
             }
             render()
             tap(366f, 176f) // Open from the arrow.
+            tap(366f, 176f, hold = true) // Dismissal can recompose the field before release.
+            tap(48f, 236f)
+            assertNull(chosen)
+            tap(366f, 176f)
             tap(48f, 236f) // First suggestion just below the field.
             assertEquals(ids.first(), chosen)
             chosen = null

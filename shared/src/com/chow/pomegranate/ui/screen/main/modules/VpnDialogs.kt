@@ -3,8 +3,6 @@ package com.chow.pomegranate.ui.screen.main.modules
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -17,7 +15,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -36,6 +33,7 @@ import com.chow.pomegranate.ui.component.ExpressiveIconBadge
 import com.chow.pomegranate.ui.component.PomTextField
 import com.chow.pomegranate.ui.component.PomStateTextField
 import com.chow.pomegranate.ui.component.VisibilityIconButton
+import com.chow.pomegranate.ui.component.revealFocusedField
 import com.chow.pomegranate.vpn.VpnAccount
 import com.chow.pomegranate.vpn.VpnForm
 import com.chow.pomegranate.vpn.VpnSite
@@ -230,22 +228,6 @@ internal fun VpnAccountSheet(form: VpnForm, route: CampusVpnAccountRoute, dismis
             Text(stringResource(action))
         }
     }
-}
-
-// Request the whole field after the viewport changes. The editor itself only reveals the cursor.
-@Composable
-private fun Modifier.revealFocusedField(): Modifier {
-    val requester = remember { BringIntoViewRequester() }
-    var focused by remember { mutableStateOf(false) }
-    if (focused) {
-        val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
-        LaunchedEffect(imeBottom) {
-            if (imeBottom == 0) return@LaunchedEffect
-            withFrameNanos { }
-            requester.bringIntoView()
-        }
-    }
-    return bringIntoViewRequester(requester).onFocusChanged { focused = it.hasFocus }
 }
 
 @Composable

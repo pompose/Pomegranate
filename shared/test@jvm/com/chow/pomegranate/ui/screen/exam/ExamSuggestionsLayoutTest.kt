@@ -24,7 +24,7 @@ class ExamSuggestionsLayoutTest {
     @Test
     fun coursePickerOpensBelowTheFieldWithoutInterceptingCursorTaps() {
         val choices = (1..9).map { ExamCourseChoice("Course $it", "Course $it", null) }
-        checkSuggestions(top = 110, openX = 366f, firstY = 224f, expected = choices.first().original) { choose ->
+        checkSuggestions(top = 110, openX = 366f, firstY = 224f, hasArrow = true, expected = choices.first().original) { choose ->
             ExamCourseInput(choices, true, "Course", true, {}, choose)
         }
     }
@@ -42,10 +42,12 @@ class ExamSuggestionsLayoutTest {
         openX: Float,
         firstY: Float,
         expected: String,
+        hasArrow: Boolean = false,
         field: @Composable ((String) -> Unit) -> Unit,
     ) {
         val fieldY = top + 52f
-        for (targetY in listOf(fieldY, firstY)) {
+        val targets = if (hasArrow) listOf(fieldY, firstY, null) else listOf(fieldY, firstY)
+        for (targetY in targets) {
             var chosen: String? = null
             ImageComposeScene(390, 360) {
                 MaterialTheme {
@@ -70,8 +72,9 @@ class ExamSuggestionsLayoutTest {
                 }
                 render()
                 tap(openX, fieldY)
-                tap(48f, targetY)
-                if (targetY == fieldY) assertNull(chosen) else assertEquals(expected, chosen)
+                if (targetY == null) tap(openX, fieldY)
+                tap(48f, targetY ?: firstY)
+                if (targetY == firstY) assertEquals(expected, chosen) else assertNull(chosen)
             }
         }
     }

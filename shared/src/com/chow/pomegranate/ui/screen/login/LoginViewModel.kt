@@ -1,13 +1,17 @@
 package com.chow.pomegranate.ui.screen.login
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.i18n.loginMessageResource
-import com.chow.pomegranate.captcha
-import com.chow.pomegranate.login_account_not_saved
+import com.chow.pomegranate.captcha_load_failed
+import com.chow.pomegranate.login_captcha_invalid
+import com.chow.pomegranate.login_captcha_manual_entry_required
 import com.chow.pomegranate.login_failed
 import com.chow.pomegranate.network.CasVerificationMethod
+import com.chow.pomegranate.network.ConnectionPolicy
 import com.chow.pomegranate.network.WebVpnAccountMismatchException
 import com.chow.pomegranate.network.WebVpnLoginRequiredException
 import com.chow.pomegranate.network.WebVpnMessage
@@ -37,9 +41,8 @@ data class LoginError(
     val message: StringResource,
     val detail: String? = null,
     val detailResource: StringResource? = null,
+    val accountNotSaved: Boolean = false,
 )
-
-internal data class SecondClassroomRetry(val userId: String, val error: LoginError)
 
 /** Only held in memory until the verification page closes. Never a navigation argument. */
 internal class LoginVerification(
@@ -48,19 +51,41 @@ internal class LoginVerification(
     val gatewayOnly: Boolean = false,
 )
 
+internal data class LoginConnection(
+    val target: LoginTarget,
+    val gatewayOnly: Boolean,
+    val needsCampus: Boolean,
+    val policy: ConnectionPolicy,
+    val connected: Boolean,
+    val revision: Long,
+)
+
+internal sealed interface LoginCaptcha {
+    data object Idle : LoginCaptcha
+    data object Loading : LoginCaptcha
+    data class Image(val bytes: ByteArray) : LoginCaptcha
+    data object Failed : LoginCaptcha
+}
+
 /** 登录页 ViewModel。 */
 @KoinViewModel
 class LoginViewModel(
     private val sessionManager: SessionManager,
     private val webVpn: WebVpnSession,
 ) : ViewModel() {
+    // 旋转时保留当前登录页的输入，不把密码或验证码写进 SavedState。
+    internal val passwordInput = TextFieldState()
+    internal val secondPasswordInput = TextFieldState()
+    internal val captchaInput = TextFieldState()
+    private var lastConnection: LoginConnection? = null
+
     val isLoggingIn: StateFlow<Boolean>
         field = MutableStateFlow(false)
 
     val isVerifyingWebVpn: StateFlow<Boolean>
         field = MutableStateFlow(false)
 
-    internal val secondClassroomRetry: StateFlow<SecondClassroomRetry?>
+    internal val retryUserId: StateFlow<String?>
         field = MutableStateFlow(null)
 
     internal val verificationFeedback = CasFeedback()
@@ -74,20 +99,15 @@ class LoginViewModel(
         }
     }
 
-    /** 验证码图片，为空表示未获取。 */
-    val captcha: StateFlow<ByteArray?>
-        field = MutableStateFlow<ByteArray?>(null)
+    internal val captcha: StateFlow<LoginCaptcha>
+        field = MutableStateFlow<LoginCaptcha>(LoginCaptcha.Idle)
 
-    /** 用户手动填写的验证码；留空时由程序自动识别。 */
-    val captchaText: StateFlow<String>
-        field = MutableStateFlow("")
-
-    val isLoadingCaptcha: StateFlow<Boolean>
+    // 自动识别由登录会话完成，手填模式才加载独立的验证码图片。
+    internal val manualCaptcha: StateFlow<Boolean>
         field = MutableStateFlow(false)
 
     val accounts = sessionManager.accounts
     val isDemoMode get() = sessionManager.isDemoMode
-    val connectionState = webVpn.state
     val currentUserId = sessionManager.userId
     private var target = LoginTarget.Both
     private var gatewayOnly = false
@@ -100,7 +120,11 @@ class LoginViewModel(
     internal fun resumeVerification(verification: LoginVerification): Boolean {
         // Returning from the OTP picker must not restart an already adopted challenge.
         if (resumedVerification === verification) return true
-        val revision = verification.gatewayRevision ?: return true
+        val revision = verification.gatewayRevision
+        if (revision == null) {
+            manualCaptcha.value = true
+            return true
+        }
         val state = webVpn.state.value
         if (state.revision != revision || state.account != verification.request.userId ||
             (state.stage != WebVpnStage.Verification && state.stage != WebVpnStage.Captcha)) return false
@@ -117,49 +141,56 @@ class LoginViewModel(
         runLogin(onSuccess) { signIn(verification.request.copy(captcha = code)) }
     }
 
+    internal fun updateConnection(connection: LoginConnection) {
+        if (lastConnection == connection) return
+        lastConnection = connection
+        connectionChanged(connection.target, connection.gatewayOnly, connection.needsCampus)
+    }
+
     fun connectionChanged(target: LoginTarget = this.target, gatewayOnly: Boolean = false, waitingForCampus: Boolean = false) {
         this.waitingForCampus = waitingForCampus
         this.gatewayOnly = gatewayOnly
         this.target = target
+        if (!target.academic || gatewayOnly) manualCaptcha.value = false
         clearCaptcha()
-        refreshCaptcha()
+        if (manualCaptcha.value) refreshCaptcha()
     }
 
-    fun selectTarget(target: LoginTarget) {
-        this.target = target
-        if (!target.academic) clearCaptcha()
-        else if (captcha.value == null) refreshCaptcha()
+    internal fun setManualCaptcha(enabled: Boolean) {
+        if (isLoggingIn.value || pendingLogin != null || !target.academic || gatewayOnly) return
+        manualCaptcha.value = enabled
+        if (enabled) refreshCaptcha() else clearCaptcha()
     }
 
     private fun clearCaptcha() {
+        captchaInput.clearText()
         captchaVersion++
         captchaJob?.cancel()
-        isLoadingCaptcha.value = false
-        captcha.value = null
-        captchaText.value = ""
+        captcha.value = LoginCaptcha.Idle
     }
 
     /** 刷新教务验证码，WebVPN 验证期间不发起教务请求。 */
     fun refreshCaptcha() {
-        if (gatewayOnly || waitingForCampus || !target.academic || isLoadingCaptcha.value || isLoggingIn.value || pendingLogin != null) return
-        isLoadingCaptcha.value = true
+        if (gatewayOnly || waitingForCampus || !target.academic || captcha.value == LoginCaptcha.Loading ||
+            isLoggingIn.value || pendingLogin != null
+        ) return
+        captchaInput.clearText()
+        captcha.value = LoginCaptcha.Loading
         val version = ++captchaVersion
         captchaJob = viewModelScope.launch {
-            captcha.value = null
-            captchaText.value = ""
-            try {
-                runSuspendCatching { sessionManager.getCaptcha() }
-                    .onSuccess { if (version == captchaVersion) captcha.value = it }
-                    .onFailure { failure ->
-                        if (version == captchaVersion &&
-                            failure !is WebVpnLoginRequiredException && failure !is WebVpnAccountMismatchException
-                        ) {
-                            reportError(failure.toLoginError(Res.string.captcha))
-                        }
+            val result = runSuspendCatching { sessionManager.getCaptcha() }
+            if (version != captchaVersion) return@launch
+            captcha.value = result.fold(
+                onSuccess = { LoginCaptcha.Image(it) },
+                onFailure = { failure ->
+                    if (failure is WebVpnLoginRequiredException || failure is WebVpnAccountMismatchException) {
+                        LoginCaptcha.Idle
+                    } else {
+                        reportError(failure.toLoginError(Res.string.captcha_load_failed))
+                        LoginCaptcha.Failed
                     }
-            } finally {
-                if (version == captchaVersion) isLoadingCaptcha.value = false
-            }
+                },
+            )
         }
     }
 
@@ -172,20 +203,21 @@ class LoginViewModel(
         target: LoginTarget = this.target,
         saveAccount: Boolean = true,
         connectCampus: (suspend (String, String) -> Boolean)? = null,
+        prepareWebVpn: (suspend () -> Unit)? = null,
         onSuccess: (saveFailed: Boolean) -> Unit,
     ) {
         if (isLoggingIn.value || pendingLogin != null) return
-        val retry = secondClassroomRetry.value
+        val retry = retryUserId.value
         val loginTarget = if (retry == null) target else LoginTarget.SecondClassroom
         this.target = loginTarget
-        val account = retry?.userId ?: userId.trim()
+        val account = retry ?: userId.trim()
         when {
             account.isBlank() -> {
                 reportError(LoginError(Res.string.username_required))
                 return
             }
 
-            (loginTarget.academic || waitingForCampus) && password.isBlank() && !isDemoMode && accounts.value.none {
+            (loginTarget.academic || waitingForCampus) && password.isBlank() && accounts.value.none {
                 it.userId == account && it.target.academic
             } -> {
                 reportError(LoginError(Res.string.password_required))
@@ -202,6 +234,7 @@ class LoginViewModel(
             saveAccount = saveAccount,
         )
         runLogin(onSuccess) {
+            prepareWebVpn?.invoke()
             if (gatewayOnly) return@runLogin beginWebVpn(request, password)
             if (connectCampus != null && !connectCampus(account, password)) return@runLogin null
             try {
@@ -217,10 +250,13 @@ class LoginViewModel(
     private suspend fun signIn(request: LoginRequest): SignInResult {
         val result = sessionManager.signIn(request)
         if (result is SignInResult.SecondClassroomFailed) {
-            selectTarget(LoginTarget.SecondClassroom)
-            secondClassroomRetry.value = SecondClassroomRetry(
-                request.userId,
-                result.reason.toLoginError(Res.string.second_classroom_sign_in_partial),
+            passwordInput.clearText()
+            secondPasswordInput.clearText()
+            connectionChanged(LoginTarget.SecondClassroom, gatewayOnly, waitingForCampus)
+            retryUserId.value = request.userId
+            reportError(
+                result.reason.toLoginError(Res.string.second_classroom_sign_in_partial)
+                    .copy(accountNotSaved = result.saveFailed)
             )
         }
         return result
@@ -231,9 +267,10 @@ class LoginViewModel(
             reportError(LoginError(Res.string.webvpn_credentials_required))
             return null
         }
-        if (gatewayOnly && isDemoMode) return SignInResult.Complete
         // 切换网关后，原教务会话的验证码已失效。
-        return continueAfterWebVpn(request.copy(captcha = ""))
+        val next = request.copy(captcha = "")
+        if (!isDemoMode) return continueAfterWebVpn(next)
+        return if (gatewayOnly) SignInResult.Complete else signIn(next)
     }
 
     fun submitWebVpnVerification(code: String, onSuccess: (saveFailed: Boolean) -> Unit) {
@@ -325,28 +362,33 @@ class LoginViewModel(
     private fun runLogin(onSuccess: (saveFailed: Boolean) -> Unit, block: suspend () -> SignInResult?) {
         if (isLoggingIn.value) return
         isLoggingIn.value = true
-        clearCaptcha()
+        // 已显示的图片保留到提交完成，避免等待和成功动画期间闪出“重试”。
+        if (captcha.value == LoginCaptcha.Loading) clearCaptcha()
         viewModelScope.launch {
             var refreshAfterFailure = false
             try {
                 runSuspendCatching { block() }.onSuccess { result ->
+                    if (result == null) clearCaptcha()
                     if (result == SignInResult.Complete || result == SignInResult.CompleteWithoutSaving) {
-                        secondClassroomRetry.value = null
+                        retryUserId.value = null
                         onSuccess(result == SignInResult.CompleteWithoutSaving)
-                    } else if (result is SignInResult.SecondClassroomFailed && result.saveFailed) {
-                        reportError(LoginError(Res.string.login_account_not_saved))
                     }
                 }.onFailure { failure ->
                     val revision = discardPendingWebVpnLogin()
                     if (revision != null) webVpn.cancelChallenge(revision)
-                    val retry = secondClassroomRetry.value
-                    if (retry == null) {
-                        reportError(failure.toLoginError(Res.string.login_failed))
-                        refreshAfterFailure = true
+                    if (retryUserId.value != null) {
+                        reportError(failure.toLoginError(Res.string.second_classroom_sign_in_partial))
                     } else {
-                        secondClassroomRetry.value = retry.copy(
-                            error = failure.toLoginError(Res.string.second_classroom_sign_in_partial)
-                        )
+                        val reason = failure.loginMessageResource
+                        if (reason == Res.string.login_captcha_manual_entry_required ||
+                            reason == Res.string.login_captcha_invalid
+                        ) {
+                            manualCaptcha.value = true
+                            reportError(LoginError(reason))
+                        } else {
+                            reportError(failure.toLoginError(Res.string.login_failed))
+                        }
+                        refreshAfterFailure = manualCaptcha.value
                     }
                 }
             } finally {

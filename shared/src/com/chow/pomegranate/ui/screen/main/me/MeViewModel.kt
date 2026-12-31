@@ -9,7 +9,10 @@ import com.chow.pomegranate.repository.WallpaperRepository
 import com.chow.pomegranate.repository.AccountNicknameRepository
 import com.chow.pomegranate.repository.accountNicknameKey
 import com.chow.pomegranate.session.Account
+import com.chow.pomegranate.session.LoginRequest
 import com.chow.pomegranate.session.SessionManager
+import com.chow.pomegranate.session.SignInResult
+import com.chow.pomegranate.utils.runSuspendCatching
 import com.chow.pomegranate.ui.screen.account.profileAccountId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,12 +44,18 @@ internal fun meAccountProfile(
     )
 }
 
+// 只恢复这张卡片已保存的服务，凭据由会话层读取。
+internal fun savedLoginRequest(userId: String, accounts: List<Account>, demo: Boolean): LoginRequest? {
+    val account = accounts.firstOrNull { it.userId == userId && it.isDemo == demo } ?: return null
+    return LoginRequest(account.userId, target = account.target)
+}
+
 /** 我的页 ViewModel。 */
 @KoinViewModel
 class MeViewModel(
     private val preferenceRepository: AppPreferenceRepository,
     private val wallpaperRepository: WallpaperRepository,
-    sessionManager: SessionManager,
+    private val sessionManager: SessionManager,
     nicknames: AccountNicknameRepository,
 ) : ViewModel() {
     internal val profile = combine(
@@ -58,6 +67,22 @@ class MeViewModel(
         viewModelScope, SharingStarted.Eagerly,
         meAccountProfile(sessionManager.userId.value, sessionManager.accounts.value, emptyMap()),
     )
+
+    internal val signingIn: StateFlow<Boolean>
+        field = MutableStateFlow(false)
+
+    internal fun retryLogin(userId: String, onResult: (Result<SignInResult>) -> Unit) {
+        if (sessionManager.userId.value != null || profile.value?.userId != userId) return
+        val request = savedLoginRequest(userId, sessionManager.accounts.value, sessionManager.isDemoMode) ?: return
+        if (!signingIn.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            try {
+                onResult(runSuspendCatching { sessionManager.signIn(request) })
+            } finally {
+                signingIn.value = false
+            }
+        }
+    }
 
     /** 性别。 */
     val gender: StateFlow<Gender>
@@ -120,18 +145,6 @@ class MeViewModel(
                 preferenceRepository.set(PreferenceKeys.PRIMARY_COLOR, color?.toHexString())
                 themeColor.value = color
                 savedThemeColor = color
-            }
-            onResult(result.exceptionOrNull())
-        }
-    }
-
-    fun saveAvatar(uri: String?, onResult: (Throwable?) -> Unit) {
-        viewModelScope.launch {
-            val result = com.chow.pomegranate.utils.runSuspendCatching {
-                val previous = preferenceRepository.get(PreferenceKeys.LOCAL_AVATAR_URI)
-                preferenceRepository.set(PreferenceKeys.LOCAL_AVATAR_URI, uri)
-                avatarUri.value = uri
-                if (previous != null && previous != uri) deleteLocalAvatar(previous)
             }
             onResult(result.exceptionOrNull())
         }

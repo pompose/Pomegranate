@@ -35,7 +35,7 @@ import com.chow.pomegranate.automatic_connection_description
 import com.chow.pomegranate.connected_as
 import com.chow.pomegranate.connection_change_sign_in_again
 import com.chow.pomegranate.connection_method
-import com.chow.pomegranate.connection_required_suffix
+import com.chow.pomegranate.webvpn_login_description
 import com.chow.pomegranate.direct_connection_description
 import com.chow.pomegranate.direct_suffix
 import com.chow.pomegranate.disconnect
@@ -58,7 +58,6 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.annotation.KoinViewModel
 
@@ -97,6 +96,11 @@ class ConnectionSettingsViewModel(
     }
 
     fun policy(value: ConnectionPolicy, done: () -> Unit) = run {
+        applyPolicy(value)
+        done()
+    }
+
+    suspend fun applyPolicy(value: ConnectionPolicy) {
         if (state.value.policy != value) {
             if (demo.isEnabled()) {
                 demo.webVpn.update { it.copy(policy = value, automaticProxyServices = emptySet(), revision = it.revision + 1) }
@@ -108,7 +112,6 @@ class ConnectionSettingsViewModel(
                 vpn.setPolicy(value)
             }
         }
-        done()
     }
 
     fun disconnect() = run {
@@ -132,55 +135,41 @@ internal fun connectionPolicyLabel(policy: ConnectionPolicy): String = stringRes
 )
 
 @Composable
-internal fun ConnectionModeCard(service: NetworkService, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    val vpn = koinInject<WebVpnSession>()
-    val demo = koinInject<DemoModeRepository>()
-    val state by (if (demo.enabled.value == true) demo.webVpn else vpn.state).collectAsState()
-    val stack = LocalBackStack.current
-    LaunchedEffect(vpn) { if (!demo.isEnabled()) vpn.initialize() }
-    Surface(
-        onClick = { stack.add(ConnectionSettingsRoute) }, enabled = enabled, modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow
+internal fun ConnectionModeButton(
+    state: WebVpnState,
+    service: NetworkService,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val suffix = when {
+        state.policy != ConnectionPolicy.Automatic -> ""
+        state.usesProxy(service) -> stringResource(Res.string.proxy_suffix)
+        else -> stringResource(Res.string.direct_suffix)
+    }
+    val colors = MaterialTheme.colorScheme
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = colors.primaryContainer.copy(alpha = .55f),
+            contentColor = colors.primary,
+        ),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
     ) {
-        Row(
-            Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Icon(Icons.Outlined.Language, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(Res.string.connection_method),
-                    Modifier.padding(end = 12.dp),
-                    style = MaterialTheme.typography.bodyLarge
-                )
-                Text(
-                    connectionPolicyLabel(state.policy) + when {
-                        state.policy == ConnectionPolicy.Direct || state.policy == ConnectionPolicy.CampusVpn -> ""
-                        state.usesProxy(service) && state.stage !in setOf(
-                            WebVpnStage.Connected,
-                            WebVpnStage.Restoring
-                        ) -> stringResource(Res.string.connection_required_suffix)
-
-                        state.policy == ConnectionPolicy.Proxy -> ""
-                        state.usesProxy(service) -> stringResource(Res.string.proxy_suffix)
-                        else -> stringResource(Res.string.direct_suffix)
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
+        Icon(Icons.Outlined.Language, stringResource(Res.string.connection_method), Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            connectionPolicyLabel(state.policy) + suffix,
+            Modifier.weight(1f, fill = false),
+            style = MaterialTheme.typography.labelMedium,
+        )
     }
 }
 
 @Composable
-internal fun AutomaticRoute() {
+private fun AutomaticRoute() {
     val label = stringResource(Res.string.automatic_connection_description)
     val style = MaterialTheme.typography.bodyMedium
     val color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -200,11 +189,34 @@ internal fun AutomaticRoute() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ConnectionSettingsSheet(viewModel: ConnectionSettingsViewModel = koinViewModel()) {
+internal fun LoginConnectionPicker(
+    viewModel: ConnectionSettingsViewModel,
+    selected: ConnectionPolicy,
+    onDismiss: () -> Unit,
+    onSelect: (ConnectionPolicy) -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss, sheetMaxWidth = 560.dp,
+        sheetState = rememberBottomSheetState(
+            SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        ),
+    ) {
+        ConnectionSettingsSheet(viewModel, selected, onSelect)
+    }
+}
+
+@Composable
+internal fun ConnectionSettingsSheet(
+    viewModel: ConnectionSettingsViewModel = koinViewModel(),
+    loginPolicy: ConnectionPolicy? = null,
+    onSelect: ((ConnectionPolicy) -> Unit)? = null,
+) {
     val state by viewModel.state.collectAsState()
     val busy by viewModel.busy.collectAsState()
     val stack = LocalBackStack.current
+    val fromLogin = onSelect != null
     // ModalBottomSheet 使用独立窗口，提示需在当前弹层中显示；沿用统一的安全间距。
     val snackbar = remember { SnackbarHostState() }
     val language = LocalAppLanguage.current
@@ -216,6 +228,7 @@ internal fun ConnectionSettingsSheet(viewModel: ConnectionSettingsViewModel = ko
         }
     }
     LaunchedEffect(state.message, language) {
+        if (fromLogin) return@LaunchedEffect
         val text = when (val message = state.message) {
             is WebVpnMessage.Local -> language.text(message.resource)
             is WebVpnMessage.Remote -> message.text
@@ -235,19 +248,24 @@ internal fun ConnectionSettingsSheet(viewModel: ConnectionSettingsViewModel = ko
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 ConnectionPolicy.entries.forEach { policy ->
                     if (policy == ConnectionPolicy.CampusVpn && !campusVpnAvailable) return@forEach
-                    val selected = state.policy == policy
+                    val selected = (loginPolicy ?: state.policy) == policy
                     val description = when (policy) {
                         ConnectionPolicy.Automatic -> Res.string.automatic_connection_description
                         ConnectionPolicy.Direct -> Res.string.direct_connection_description
                         ConnectionPolicy.CampusVpn -> Res.string.vpn_connection_description
-                        ConnectionPolicy.Proxy -> Res.string.webvpn_connection_description
+                        ConnectionPolicy.Proxy -> if (fromLogin) Res.string.webvpn_login_description
+                            else Res.string.webvpn_connection_description
                     }
                     Surface(
                         selected = selected,
                         enabled = !busy,
                         onClick = {
-                            viewModel.policy(policy) {
-                                if (policy != ConnectionPolicy.Proxy && stack.lastOrNull() == ConnectionSettingsRoute) {
+                            // 在登录表单中选择 WebVPN 只暂存选择，提交后才切换网关。
+                            if (onSelect != null && policy == ConnectionPolicy.Proxy) {
+                                onSelect(policy)
+                            } else viewModel.policy(policy) {
+                                if (onSelect != null) onSelect(policy)
+                                else if (policy != ConnectionPolicy.Proxy && stack.lastOrNull() == ConnectionSettingsRoute) {
                                     stack.removeLastOrNull()
                                 }
                             }
@@ -278,7 +296,7 @@ internal fun ConnectionSettingsSheet(viewModel: ConnectionSettingsViewModel = ko
                     }
                 }
             }
-            if (state.policy == ConnectionPolicy.Proxy || state.stage == WebVpnStage.Connected) {
+            if (!fromLogin && (state.policy == ConnectionPolicy.Proxy || state.stage == WebVpnStage.Connected)) {
                 HorizontalDivider()
                 Text(stringResource(Res.string.connection_change_sign_in_again),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

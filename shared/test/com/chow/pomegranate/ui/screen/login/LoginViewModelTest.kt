@@ -1,8 +1,13 @@
 package com.chow.pomegranate.ui.screen.login
 
 import com.chow.pomegranate.Res
+import com.chow.pomegranate.password_required
+import com.chow.pomegranate.captcha_load_failed
+import com.chow.pomegranate.second_classroom_sign_in_partial
 import com.chow.pomegranate.i18n.AppLanguage
 import com.chow.pomegranate.i18n.text
+import com.chow.pomegranate.login_captcha_invalid
+import com.chow.pomegranate.login_captcha_manual_entry_required
 import com.chow.pomegranate.login_failed
 import com.chow.pomegranate.network.ConnectionPolicy
 import com.chow.pomegranate.network.GatewayFixture
@@ -75,16 +80,20 @@ class LoginViewModelTest {
     }
 
     @Test
-    fun onlyDemoAcceptsANewStudentIdWithoutAPassword() = runTest {
-        val session = FakeLoginSession()
-        val model = LoginViewModel(session, vpn)
-        model.login("01234", "", "", "") { error("A real account requires a password") }
-        dispatcher.scheduler.advanceUntilIdle()
-        assertNull(session.request)
-        session.accounts.value = listOf(Account("20250000001", true, isDemo = true))
-        model.login("01234", "", "", "", saveAccount = false) {}
-        dispatcher.scheduler.advanceUntilIdle()
-        assertEquals(LoginRequest("01234", saveAccount = false), session.request)
+    fun demoAndRealSignInRequireAPasswordForANewAcademicAccount() = runTest {
+        for (demo in listOf(false, true)) {
+            val session = FakeLoginSession().apply {
+                accounts.value = listOf(Account("20250000001", true, isDemo = demo))
+            }
+            val model = LoginViewModel(session, vpn)
+            model.login("01234", "", "", "") { error("Missing password") }
+            dispatcher.scheduler.advanceUntilIdle()
+            assertNull(session.request)
+            assertEquals(Res.string.password_required, model.errors.first().message)
+            model.login("01234", "test", "", "", saveAccount = false) {}
+            dispatcher.scheduler.advanceUntilIdle()
+            assertEquals(LoginRequest("01234", "test", saveAccount = false), session.request)
+        }
     }
 
     @Test
@@ -108,7 +117,30 @@ class LoginViewModelTest {
     }
 
     @Test
-    fun connectionChangesRespectSecondClassroomOnlyAndRefreshAcademicCaptcha() = runTest {
+    fun recreatingLoginWithTheSameConnectionKeepsTheCurrentChallenge() = runTest {
+        val session = FakeLoginSession()
+        val model = LoginViewModel(session, vpn)
+        val direct = LoginConnection(LoginTarget.Both, false, false, ConnectionPolicy.Direct, false, 0)
+        model.updateConnection(direct)
+        model.setManualCaptcha(true)
+        dispatcher.scheduler.advanceUntilIdle()
+        val image = assertIs<LoginCaptcha.Image>(model.captcha.value)
+        model.captchaInput.edit { append("1234") }
+        model.updateConnection(direct.copy())
+        dispatcher.scheduler.advanceUntilIdle()
+        assertSame(image, model.captcha.value)
+        assertEquals("1234", model.captchaInput.text.toString())
+        assertEquals(1, session.captchaRequests)
+
+        model.updateConnection(direct.copy(revision = 1))
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals("", model.captchaInput.text.toString())
+        assertNotSame(image, model.captcha.value)
+        assertEquals(2, session.captchaRequests)
+    }
+
+    @Test
+    fun captchaPreviewLoadsOnlyWhileManualEntryIsOpen() = runTest {
         val session = FakeLoginSession()
         val model = LoginViewModel(session, vpn)
         model.connectionChanged(LoginTarget.SecondClassroom)
@@ -116,17 +148,122 @@ class LoginViewModelTest {
         assertEquals(0, session.captchaRequests)
         model.connectionChanged(LoginTarget.Both)
         dispatcher.scheduler.advanceUntilIdle()
+        assertFalse(model.manualCaptcha.value)
+        assertEquals(0, session.captchaRequests)
+        model.setManualCaptcha(true)
+        dispatcher.scheduler.advanceUntilIdle()
         assertEquals(1, session.captchaRequests)
+        model.connectionChanged()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(2, session.captchaRequests)
+        model.setManualCaptcha(false)
+        assertEquals(LoginCaptcha.Idle, model.captcha.value)
         model.connectionChanged()
         dispatcher.scheduler.advanceUntilIdle()
         assertEquals(2, session.captchaRequests)
     }
 
     @Test
+    fun automaticLoginCancelsPendingCaptchaPreviewAndSubmitsOnlyOnce() = runTest {
+        val session = FakeLoginSession()
+        val model = LoginViewModel(session, vpn)
+        model.setManualCaptcha(true)
+        assertEquals(LoginCaptcha.Loading, model.captcha.value)
+
+        var completions = 0
+        repeat(2) {
+            model.login("123", "password", "second", "") { completions++ }
+        }
+        assertTrue(model.isLoggingIn.value)
+        assertEquals(LoginCaptcha.Idle, model.captcha.value)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(1, completions)
+        assertEquals(LoginRequest("123", "password", "second"), session.request)
+        assertEquals(LoginCaptcha.Idle, model.captcha.value)
+    }
+
+    @Test
+    fun captchaDownloadErrorsKeepDetailsAndAllowRetry() = runTest {
+        val session = FakeLoginSession().apply { captchaFailure = IllegalStateException("连接中断") }
+        val model = LoginViewModel(session, vpn)
+        model.setManualCaptcha(true)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(LoginError(Res.string.captcha_load_failed, "连接中断"), model.errors.first())
+        assertTrue(model.manualCaptcha.value)
+        assertEquals(LoginCaptcha.Failed, model.captcha.value)
+        session.captchaFailure = null
+        model.refreshCaptcha()
+        assertEquals(LoginCaptcha.Loading, model.captcha.value)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertIs<LoginCaptcha.Image>(model.captcha.value)
+    }
+
+    @Test
+    fun partialSignInAndSaveFailureAreReportedTogether() = runTest {
+        val session = FakeLoginSession().apply {
+            result = SignInResult.SecondClassroomFailed(IllegalStateException("二课失败"), saveFailed = true)
+        }
+        val model = LoginViewModel(session, vpn)
+        model.login("123", "password", "", "") { error("Must stay on the retry form") }
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(LoginError(Res.string.second_classroom_sign_in_partial, "二课失败", accountNotSaved = true), model.errors.first())
+        assertEquals("123", model.retryUserId.value)
+    }
+
+    @Test
+    fun failedRecognitionOpensManualEntryButUnrelatedFailuresDoNot() = runTest {
+        val session = FakeLoginSession().apply { fail = true }
+        val model = LoginViewModel(session, vpn)
+        fun submit() = model.login("123", "password", "", "") { error("Must not succeed") }
+        submit()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertFalse(model.manualCaptcha.value)
+        assertEquals(0, session.captchaRequests)
+
+        assertEquals(Res.string.login_failed, model.errors.first().message)
+        session.failure = LoginException(Res.string.login_captcha_manual_entry_required)
+        submit()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(model.manualCaptcha.value)
+        assertEquals(LoginError(Res.string.login_captcha_manual_entry_required), model.errors.first())
+        assertEquals(1, session.captchaRequests)
+        model.connectionChanged(LoginTarget.SecondClassroom)
+        assertFalse(model.manualCaptcha.value)
+        assertEquals(LoginCaptcha.Idle, model.captcha.value)
+    }
+
+    @Test
+    fun incorrectManualCodeRefreshesTheImageAndCanReturnToAutomaticEntry() = runTest {
+        val session = FakeLoginSession().apply { failure = LoginException(Res.string.login_captcha_invalid) }
+        val model = LoginViewModel(session, vpn)
+        model.setManualCaptcha(true)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(model.manualCaptcha.value)
+        val submittedImage = assertIs<LoginCaptcha.Image>(model.captcha.value)
+        model.login("123", "password", "second", "9999") { error("Must not succeed") }
+        assertSame(submittedImage, model.captcha.value)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(model.manualCaptcha.value)
+        assertEquals(LoginError(Res.string.login_captcha_invalid), model.errors.first())
+        assertEquals(2, session.captchaRequests)
+        assertNotSame(submittedImage, model.captcha.value)
+        model.setManualCaptcha(false)
+        assertFalse(model.manualCaptcha.value)
+        assertEquals(LoginCaptcha.Idle, model.captcha.value)
+        session.failure = null
+        var completed = false
+        model.login("123", "password", "second", "") { completed = true }
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(completed)
+        assertEquals("", session.request?.captcha)
+        assertEquals("second", session.request?.secondClassroomPassword)
+    }
+
+    @Test
     fun secondClassroomRequiresNoAcademicPasswordOrCaptchaAndForwardsSaveChoice() = runTest {
         val session = FakeLoginSession()
         val model = LoginViewModel(session, vpn)
-        model.selectTarget(LoginTarget.SecondClassroom)
+        model.connectionChanged(LoginTarget.SecondClassroom)
         var completed = false
         model.login("20240000001", "", "second", "", saveAccount = false) { completed = true }
         dispatcher.scheduler.advanceUntilIdle()
@@ -138,11 +275,48 @@ class LoginViewModelTest {
     }
 
     @Test
+    fun demoLoginAcceptsSavedAcademicCredentialsAndOptionalSecondClassroomPassword() = runTest {
+        val session = FakeLoginSession().apply {
+            accounts.value = listOf(Account("123", true, isDemo = true))
+        }
+        val model = LoginViewModel(session, vpn)
+        model.login("123", "", "", "") {}
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals("123", session.request?.userId)
+        model.login("456", "", "", "", target = LoginTarget.SecondClassroom) {}
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(LoginTarget.SecondClassroom, session.request?.target)
+    }
+
+    @Test
+    fun savedAccountsAreSharedButDoNotChangeWhichServicesSignIn() = runTest {
+        val academic = Account("20240000001", false, LoginTarget.Academic)
+        val second = Account("20240000002", false, LoginTarget.SecondClassroom)
+        val saved = listOf(academic, second, Account("20240000003", false, LoginTarget.Both))
+        val session = FakeLoginSession().apply { accounts.value = saved }
+        val model = LoginViewModel(session, vpn)
+
+        model.connectionChanged(LoginTarget.SecondClassroom)
+        assertEquals(saved, model.accounts.value)
+        model.login(academic.userId, "", "second", "") {}
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(LoginTarget.SecondClassroom, session.request?.target)
+        assertEquals("", session.request?.password)
+
+        model.connectionChanged(LoginTarget.Both)
+        assertEquals(saved, model.accounts.value)
+        model.login(second.userId, "academic", "", "") {}
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(LoginTarget.Both, session.request?.target)
+        assertEquals("academic", session.request?.password)
+    }
+
+    @Test
     fun savedAccountCanSubmitWithoutReenteringAcademicPassword() = runTest {
         val session =
             FakeLoginSession().apply { accounts.value = listOf(Account("20240000001", true)) }
         val model = LoginViewModel(session, vpn)
-        model.selectTarget(LoginTarget.Academic)
+        model.connectionChanged(LoginTarget.Academic)
         dispatcher.scheduler.advanceUntilIdle()
         model.login("20240000001", "", "", "abcd") {}
         dispatcher.scheduler.advanceUntilIdle()
@@ -154,7 +328,7 @@ class LoginViewModelTest {
     fun secondClassroomFailureDoesNotStartAcademicCaptchaRequests() = runTest {
         val session = FakeLoginSession().apply { fail = true }
         val model = LoginViewModel(session, vpn)
-        model.selectTarget(LoginTarget.SecondClassroom)
+        model.connectionChanged(LoginTarget.SecondClassroom)
         model.login("20240000001", "", "second", "") { error("Should not succeed") }
         dispatcher.scheduler.advanceUntilIdle()
         assertEquals(0, session.captchaRequests)
@@ -169,6 +343,10 @@ class LoginViewModelTest {
         val request = LoginRequest("20240000001", "campus-password", target = LoginTarget.Academic)
         val verification = LoginVerification(request)
         assertTrue(model.resumeVerification(verification))
+        model.connectionChanged(LoginTarget.Academic)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(model.manualCaptcha.value)
+        assertEquals(1, session.captchaRequests)
         var completed = false
         model.submitCaptcha(verification, "aB12") { completed = true }
         dispatcher.scheduler.advanceUntilIdle()
@@ -195,6 +373,24 @@ class LoginViewModelTest {
         assertTrue(completed)
         assertEquals(request, session.request)
         assertFalse(model.isVerifyingWebVpn.value)
+    }
+
+    @Test
+    fun proxySelectionIsOnlyAppliedAfterValidatingTheForm() = runTest {
+        val session = FakeLoginSession(vpn)
+        val model = LoginViewModel(session, vpn)
+        val prepare: suspend () -> Unit = { vpn.setPolicy(ConnectionPolicy.Proxy) }
+        model.login("20240000001", "", "", "", prepareWebVpn = prepare) { error("Missing password") }
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(ConnectionPolicy.Automatic, vpn.state.value.policy)
+        assertNull(session.vpnCredentials)
+        model.login("20240000001", "campus-password", "", "", prepareWebVpn = prepare) { error("OTP pending") }
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(ConnectionPolicy.Proxy, vpn.state.value.policy)
+        assertEquals("20240000001" to "campus-password", session.vpnCredentials)
+        assertTrue(model.isVerifyingWebVpn.value)
+        model.cancelWebVpnVerification()
+        dispatcher.scheduler.advanceUntilIdle()
     }
 
     @Test
@@ -310,9 +506,8 @@ class LoginViewModelTest {
 
         assertFalse(completed)
         assertEquals(LoginTarget.Both, session.request?.target)
-        val partial = assertNotNull(model.secondClassroomRetry.value)
-        assertEquals("20240000001", partial.userId)
-        assertEquals("原始二课登录报错", partial.error.detail)
+        assertEquals("20240000001", model.retryUserId.value)
+        assertEquals(LoginError(Res.string.second_classroom_sign_in_partial, "原始二课登录报错"), model.errors.first())
 
         session.failure = IllegalStateException("校验失败")
         model.login("other-user", "unused", "retry", "EFGH", target = LoginTarget.Both) {
@@ -323,7 +518,7 @@ class LoginViewModelTest {
             LoginRequest("20240000001", secondClassroomPassword = "retry", target = LoginTarget.SecondClassroom),
             session.request,
         )
-        assertEquals("校验失败", model.secondClassroomRetry.value?.error?.detail)
+        assertEquals(LoginError(Res.string.second_classroom_sign_in_partial, "校验失败"), model.errors.first())
         assertEquals(0, session.captchaRequests)
 
         session.failure = null
@@ -332,7 +527,7 @@ class LoginViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
         assertEquals(LoginTarget.SecondClassroom, session.request?.target)
         assertTrue(completed)
-        assertNull(model.secondClassroomRetry.value)
+        assertNull(model.retryUserId.value)
     }
 
     @Test
@@ -394,13 +589,16 @@ private class FakeLoginSession(private val vpn: WebVpnSession? = null) : Session
     override val accounts = MutableStateFlow(emptyList<Account>())
     var request: LoginRequest? = null
     var captchaRequests = 0
+    var captchaFailure: Throwable? = null
     var fail = false
     var failure: Throwable? = null
     var result: SignInResult = SignInResult.Complete
     var fallBackOnNextLogin = false
     var vpnCredentials: Pair<String, String>? = null
     override suspend fun getCaptcha(): ByteArray {
-        captchaRequests++; return byteArrayOf()
+        captchaRequests++
+        captchaFailure?.let { throw it }
+        return byteArrayOf()
     }
 
     override suspend fun signIn(request: LoginRequest): SignInResult {

@@ -151,8 +151,12 @@
     <string name="dev_by_chow">Developed by Chanwing Chow</string>
     <string name="login">Sign in</string>
     <string name="login_required">Sign in to view this page</string>
+    <string name="retry_sign_in">Retry sign-in</string>
     <string name="logging_in">Signing in</string>
     <string name="username">Student ID</string>
+    <string name="update_academic_password">Update academic password</string>
+    <string name="update_second_classroom_password">Update Second Classroom password</string>
+    <string name="saved_password_updated">Saved password updated</string>
     <string name="extracurricular_password">Second Classroom password</string>
     <string name="forget_password">Forgot password</string>
     <string name="show_password">Show password</string>
@@ -176,7 +180,7 @@
     <string name="account_select">Select</string>
     <string name="delete_selected_accounts">Delete selected accounts</string>
     <string name="confirm_delete_saved_accounts">Remove the listed accounts (%1$d), their saved credentials and local academic records from this device? This cannot be undone.</string>
-    <string name="confirm_delete_demo_accounts">Remove the listed accounts (%1$d) from this demo session? Restarting the app restores the default demo accounts.</string>
+    <string name="confirm_delete_demo_accounts">Delete the following accounts (%1$d)?</string>
     <string name="deleted_account_count">Accounts deleted: %1$d</string>
     <string name="account_delete_partial">Deleted: %1$d. Not deleted: %2$d.</string>
     <string name="confirm_delete_account">Delete the account “%1$s”?</string>
@@ -638,8 +642,9 @@
     <string name="can_update">Update available</string>
     <string name="cancel_download">Cancel download</string>
     <string name="cannot_read_update_package">Couldn’t read the installer. Download it again.</string>
-    <string name="captcha_autofill_hint">Detected automatically. You can also enter it yourself.</string>
-    <string name="captcha_display_failed">Couldn’t display the verification image. Tap it to retry.</string>
+    <string name="login_options">More sign-in options</string>
+    <string name="captcha_entry_hint">Blank for auto-detection</string>
+    <string name="captcha_display_failed">Couldn’t display the verification image. Refresh and try again.</string>
     <string name="captcha_load_failed">Couldn’t load the verification code</string>
     <string name="captcha_refresh_hint">Verification image. Tap to refresh.</string>
     <string name="cet4_speaking">CET-4 speaking</string>
@@ -689,7 +694,8 @@
     <string name="connection_direct">Direct</string>
     <string name="connection_method">Connection</string>
     <string name="connection_proxy">WebVPN</string>
-    <string name="connection_required_suffix"> · Connection required</string>
+    <string name="webvpn_login_description">Connect when signing in with your student ID and SSO password</string>
+    <string name="webvpn_verification">WebVPN verification</string>
     <string name="connection_setting_failed">Couldn’t change the connection settings. Try again.</string>
     <string name="contact_info">Contact information</string>
     <string name="contact_phone">Contact phone</string>
@@ -774,7 +780,6 @@
     <string name="delete_offline_timetable_title">Delete offline timetable?</string>
     <string name="delete_rule_count">Delete %1$s rules?</string>
     <string name="delete_selected_rules">Delete selected rules</string>
-    <string name="demo_login_hint">Enter a 1–11 digit student ID. No password or verification code is needed. Saved demo accounts last until the app restarts.</string>
     <string name="department">Department</string>
     <string name="description">Description</string>
     <string name="different_registration_semester">Other semester</string>
@@ -929,8 +934,9 @@
     <string name="next_month">Next month</string>
     <string name="next_week">Next week</string>
     <string name="nickname">Nickname</string>
-    <string name="nickname_default_hint">Leave blank to use the default name · %1$s/24</string>
+    <string name="nickname_default_hint">Leave blank to use the default name</string>
     <string name="nickname_hint">Enter a nickname</string>
+    <string name="nickname_account_removed">This account was removed. Go back and try again.</string>
     <string name="nickname_save_failed">Couldn’t save the nickname. Try again.</string>
     <string name="no">No</string>
     <string name="no_academic_alerts">No academic alerts</string>
@@ -1144,10 +1150,8 @@
     <string name="auto_generate_selection_timetable">Auto-generate from course selection</string>
     <string name="selection_timetable_refresh_hint">Tap %2$s in %1$s to sync your registered courses.</string>
     <string name="show_audit_badge">Show audit badges</string>
-    <string name="sign_in_all_services">All services</string>
     <string name="sign_in_through_webvpn">WebVPN is currently unavailable. Connect to the campus network or university VPN and select Direct under Connection.</string>
     <string name="sign_in_and_save">Sign in and save account</string>
-    <string name="sign_in_second_classroom_only">Second Classroom only</string>
     <string name="skip_version">Skip this version</string>
     <string name="softer">Softer</string>
     <string name="sso_password">Campus sign-in password</string>

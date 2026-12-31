@@ -2,6 +2,8 @@ package com.chow.pomegranate.ui.screen.account
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.chow.pomegranate.session.LocalAccount
+import com.chow.pomegranate.session.LoginTarget
 import com.chow.pomegranate.session.SessionManager
 import com.chow.pomegranate.utils.runSuspendCatching
 import kotlinx.coroutines.launch
@@ -54,6 +56,18 @@ class AccountViewModel(
             } finally {
                 switchingUserId.value = null
             }
+        }
+    }
+
+    internal fun updateSavedPassword(
+        owner: LocalAccount,
+        target: LoginTarget,
+        password: String,
+        onResult: (Throwable?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val result = runSuspendCatching { sessionManager.updateSavedPassword(owner, target, password) }
+            onResult(result.exceptionOrNull())
         }
     }
 

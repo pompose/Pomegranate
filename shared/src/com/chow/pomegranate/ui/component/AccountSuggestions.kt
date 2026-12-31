@@ -24,6 +24,7 @@ internal fun AccountSuggestions(
     enabled: Boolean,
     onChoose: (String) -> Unit,
     nickname: (String) -> String? = { null },
+    useDefaultMenuShape: Boolean = false,
     field: @Composable (Modifier, @Composable () -> Unit) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -37,38 +38,41 @@ internal fun AccountSuggestions(
     val cramped = ime > 0 && room < 216.dp
     val expanded = enabled && open && ids.isNotEmpty() && !cramped && (!waitForKeyboard || ime == 0)
 
-    // Focus and programmatic selection never open the list. Filter an open popup in place.
-    LaunchedEffect(input, focused, enabled) {
+    // 箭头打开菜单后输入框才可能获得焦点，不能把等待焦点当成失焦。
+    LaunchedEffect(focused, enabled) {
+        if (!enabled || !focused) open = false
+    }
+    // 手动开合会取消仍在等待的输入提示，避免延迟任务重新打开菜单。
+    LaunchedEffect(input, focused, enabled, open) {
         val changed = input != previous
         previous = input
-        if (!enabled || !focused || (changed && input.isBlank())) {
+        if (!enabled || !focused || !changed) return@LaunchedEffect
+        if (input.isBlank()) {
             open = false
-        } else if (changed && !open) {
+        } else if (!open) {
             delay(180)
             waitForKeyboard = false
             open = true
         }
     }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { open = it }) {
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { show ->
+        waitForKeyboard = show && cramped
+        open = show
+        if (waitForKeyboard) keyboard?.hide()
+    }) {
         // Let typing and the arrow control expansion so tapping the field still moves the cursor.
         val anchor = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = false)
             .onFocusChanged { focused = it.hasFocus }
         field(anchor) {
             if (ids.isNotEmpty()) {
-                IconButton(onClick = {
-                    waitForKeyboard = cramped
-                    open = !expanded
-                    if (cramped) keyboard?.hide()
-                }, enabled = enabled) {
-                    DropdownArrow(expanded, stringResource(Res.string.choose_saved_account))
-                }
+                SuggestionArrow(expanded, enabled, stringResource(Res.string.choose_saved_account))
             }
         }
         ExposedDropdownMenu(
             expanded = expanded,
             onDismissRequest = { open = false },
             modifier = Modifier.heightIn(max = room * .4f),
-            matchAnchorWidth = false,
+            shape = if (useDefaultMenuShape) MenuDefaults.shape else MaterialTheme.shapes.large,
         ) {
             ids.forEach { id ->
                 val name = nickname(id)

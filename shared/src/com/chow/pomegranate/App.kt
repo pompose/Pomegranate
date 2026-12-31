@@ -184,6 +184,8 @@ import com.chow.pomegranate.ui.screen.feature.academicProgramEntry
 import com.chow.pomegranate.ui.screen.login.ConnectionSettingsRoute
 import com.chow.pomegranate.ui.screen.login.LoginErrorRoute
 import com.chow.pomegranate.ui.screen.login.LoginRoute
+import com.chow.pomegranate.ui.screen.login.PasswordUpdateRoute
+import com.chow.pomegranate.ui.screen.login.ProfileLoginRoute
 import com.chow.pomegranate.ui.screen.login.WebVpnLoginRoute
 import com.chow.pomegranate.ui.screen.login.SecondClassLoginRoute
 import com.chow.pomegranate.ui.screen.login.WebVpnOtpPickerRoute
@@ -313,6 +315,8 @@ private fun createSavedStateConfiguration() = SavedStateConfiguration {
             subclass(SchoolTimetableFiltersRoute::class)
             subclass(TeacherSearchRoute::class)
             subclass(LoginRoute::class)
+            subclass(ProfileLoginRoute::class)
+            subclass(PasswordUpdateRoute::class)
             subclass(WebVpnLoginRoute::class)
             subclass(ConnectionSettingsRoute::class)
             subclass(LoginErrorRoute::class)
@@ -535,7 +539,10 @@ fun App(
                     else -> false
                 }
                 if (demoEnabled != true && sessionState is SessionState.Expired && !handlesLoginLocally &&
-                    SettingsRoute !in backStack && backStack.none { it is McpVerificationRoute || it is LoginRoute || it is SecondClassLoginRoute || it is WebVpnLoginRoute }
+                    SettingsRoute !in backStack && backStack.none {
+                        it is McpVerificationRoute || it is LoginRoute || it is ProfileLoginRoute ||
+                            it is PasswordUpdateRoute || it is SecondClassLoginRoute || it is WebVpnLoginRoute
+                    }
                 ) {
                     backStack.add(LoginRoute)
 

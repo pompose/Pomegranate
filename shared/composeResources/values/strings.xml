@@ -164,8 +164,12 @@
     <!-- 登录页 -->
     <string name="login">登录</string>
     <string name="login_required">登录后即可查看</string>
+    <string name="retry_sign_in">重试登录</string>
     <string name="logging_in">登录中</string>
     <string name="username">学号</string>
+    <string name="update_academic_password">更新教务密码</string>
+    <string name="update_second_classroom_password">更新第二课堂密码</string>
+    <string name="saved_password_updated">已更新保存的密码</string>
     <string name="extracurricular_password">第二课堂密码</string>
     <string name="forget_password">忘记密码</string>
     <string name="show_password">显示密码</string>
@@ -191,7 +195,7 @@
     <string name="account_select">选择</string>
     <string name="delete_selected_accounts">删除所选账号</string>
     <string name="confirm_delete_saved_accounts">将从此设备移除以下 %1$d 个账号、保存的凭据和本地学业记录。此操作无法撤销。</string>
-    <string name="confirm_delete_demo_accounts">将从本次演示中移除以下 %1$d 个账号。重启应用后，预置演示账号会恢复。</string>
+    <string name="confirm_delete_demo_accounts">确定删除以下 %1$d 个账号吗？</string>
     <string name="deleted_account_count">已删除 %1$d 个账号</string>
     <string name="account_delete_partial">已删除 %1$d 个账号，%2$d 个未删除</string>
     <string name="confirm_delete_account">确定删除账号“%1$s”吗？</string>
@@ -676,8 +680,9 @@
     <string name="can_update">可更新</string>
     <string name="cancel_download">取消下载</string>
     <string name="cannot_read_update_package">无法读取安装包，请重新下载。</string>
-    <string name="captcha_autofill_hint">自动识别，可手动填写</string>
-    <string name="captcha_display_failed">验证码无法显示，点击图片重试。</string>
+    <string name="login_options">更多登录选项</string>
+    <string name="captcha_entry_hint">留空自动识别</string>
+    <string name="captcha_display_failed">验证码无法显示，请刷新重试。</string>
     <string name="captcha_load_failed">验证码加载失败</string>
     <string name="captcha_refresh_hint">验证码图片，点击刷新</string>
     <string name="cet4_speaking">四级口语</string>
@@ -727,7 +732,8 @@
     <string name="connection_direct">直连</string>
     <string name="connection_method">连接方式</string>
     <string name="connection_proxy">WebVPN</string>
-    <string name="connection_required_suffix"> · 需连接</string>
+    <string name="webvpn_login_description">登录时使用学号和统一身份认证密码连接</string>
+    <string name="webvpn_verification">WebVPN 身份验证</string>
     <string name="connection_setting_failed">连接设置未完成，请重试。</string>
     <string name="contact_info">联系方式</string>
     <string name="contact_phone">联系电话</string>
@@ -812,7 +818,6 @@
     <string name="delete_offline_timetable_title">删除本地课表？</string>
     <string name="delete_rule_count">删除 %1$s 条规则？</string>
     <string name="delete_selected_rules">删除选中规则</string>
-    <string name="demo_login_hint">输入 1 至 11 位数字学号即可体验，无需密码或验证码。保存的演示账号仅在本次运行中有效。</string>
     <string name="department">院系</string>
     <string name="description">说明</string>
     <string name="different_registration_semester">其他学期</string>
@@ -967,8 +972,9 @@
     <string name="next_month">下个月</string>
     <string name="next_week">下一周</string>
     <string name="nickname">昵称</string>
-    <string name="nickname_default_hint">留空恢复默认名称 · %1$s/24</string>
+    <string name="nickname_default_hint">留空恢复默认名称</string>
     <string name="nickname_hint">填写昵称</string>
+    <string name="nickname_account_removed">账号已移除，请返回后重试。</string>
     <string name="nickname_save_failed">昵称保存失败，请重试。</string>
     <string name="no">否</string>
     <string name="no_academic_alerts">暂无学业预警</string>
@@ -1182,10 +1188,8 @@
     <string name="auto_generate_selection_timetable">选课自动生成课表</string>
     <string name="selection_timetable_refresh_hint">请在「%1$s」中点击「%2$s」，同步已选课程。</string>
     <string name="show_audit_badge">显示蹭课角标</string>
-    <string name="sign_in_all_services">全部登录</string>
     <string name="sign_in_through_webvpn">WebVPN 暂不可用。请连接校园网或学校 VPN，在「连接方式」中选择「直连」。</string>
     <string name="sign_in_and_save">登录并保存账号</string>
-    <string name="sign_in_second_classroom_only">仅第二课堂</string>
     <string name="skip_version">跳过此版本</string>
     <string name="softer">更柔和</string>
     <string name="sso_password">统一身份认证密码</string>

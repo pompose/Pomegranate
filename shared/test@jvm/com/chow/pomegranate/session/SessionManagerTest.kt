@@ -12,6 +12,7 @@ import com.chow.pomegranate.network.ConnectionPolicy
 import com.chow.pomegranate.network.GatewayFixture
 import com.chow.pomegranate.network.MemoryVpnPersistence
 import com.chow.pomegranate.network.NetworkService
+import com.chow.pomegranate.network.WebVpnAccountMismatchException
 import com.chow.pomegranate.network.WebVpnLoginRequiredException
 import com.chow.pomegranate.network.WebVpnSession
 import com.chow.pomegranate.network.WebVpnStage
@@ -197,6 +198,143 @@ class SessionManagerTest {
             assertEquals(0, auth.captchaCount)
             assertEquals(0, auth.loginCount)
             assertEquals(0, extra.loginCount)
+        } finally {
+            closeManager()
+            db.close()
+        }
+    }
+
+    @Test
+    fun switchingBackRestoresTheLatestCookiesAndSecondClassroomForEachOwner() = runBlocking<Unit> {
+        val db = createDatabase()
+        try {
+            val auth = FakeAuth()
+            val extra = FakeExtracurricularActivity()
+            val cookies = CookieStorage()
+            val manager = createManager(db, auth, extra = extra, cookieStorage = cookies) as SessionManagerImpl
+            val url = Url("$ACADEMIC_AFFAIRS_URL/jsxsd/")
+            for (id in listOf("first", "second")) {
+                manager.signIn(LoginRequest(id, "password", "second-password", "abcd"))
+                cookies.addCookie(url, Cookie("sid", "latest-$id"))
+            }
+            val initialRevision = manager.secondClassroomRevision
+            for (id in listOf("first", "second", "first")) {
+                manager.switchAccount(id)
+                assertEquals(id, manager.userId.value)
+                assertEquals("latest-$id", cookies.get(url).single().value)
+                assertEquals(id, extra.owner)
+                assertEquals(false, manager.awaitLogin())
+                assertEquals(false, manager.awaitSecondClassroomLogin())
+            }
+            assertEquals(2, auth.loginCount)
+            assertEquals(0, auth.captchaCount)
+            assertEquals(2, extra.loginCount)
+            assertTrue(manager.secondClassroomRevision > initialRevision)
+            val revision = manager.secondClassroomRevision
+            manager.refreshSecondClassroom("first", revision)
+            manager.refreshSecondClassroom("first", revision)
+            assertEquals(3, extra.loginCount)
+            assertEquals("first", extra.owner)
+            assertEquals(2, auth.loginCount)
+            manager.switchAccount("second")
+            assertFailsWith<SessionExpiredException> { manager.refreshSecondClassroom("first", revision) }
+            assertEquals("second", extra.owner)
+            manager.logout()
+            manager.switchAccount("second")
+            assertNull(extra.owner)
+            assertTrue(cookies.snapshot().isEmpty())
+            assertEquals(true, manager.awaitSecondClassroomLogin())
+            assertEquals(4, extra.loginCount)
+        } finally {
+            closeManager()
+            db.close()
+        }
+    }
+
+    @Test
+    fun expiredCookiesAndDeletedOrTemporarySessionsAreNotResumed() = runBlocking<Unit> {
+        val db = createDatabase()
+        try {
+            var time = 1000L
+            val cookies = CookieStorage { time }
+            val auth = FakeAuth()
+            val extra = FakeExtracurricularActivity()
+            val manager = createManager(db, auth, extra = extra, cookieStorage = cookies)
+            manager.signIn(LoginRequest("first", "password", "second-password", "abcd"))
+            cookies.addCookie(Url(ACADEMIC_AFFAIRS_URL), Cookie("sid", "short", maxAge = 1))
+            manager.signIn(LoginRequest("second", "password", captcha = "abcd", target = LoginTarget.Academic))
+            time += 2000
+            manager.switchAccount("first")
+            assertTrue(cookies.snapshot().isEmpty())
+            assertEquals(SessionState.Inactive, manager.state.value)
+            assertEquals("first", extra.owner)
+            assertEquals(true, manager.awaitLogin())
+            assertEquals(3, auth.loginCount)
+            manager.switchAccount("second")
+            assertNull(extra.owner)
+            assertNull(manager.awaitSecondClassroomLogin())
+            manager.deleteAccount("first")
+            db.userDao().save(UserEntity("first"))
+            manager.switchAccount("first")
+            assertNull(extra.owner)
+            assertEquals(SessionState.Inactive, manager.secondClassroomState.value)
+            manager.signIn(LoginRequest("first", "temp", "temp", "abcd", saveAccount = false))
+            manager.switchAccount("second")
+            manager.switchAccount("first")
+            assertNull(extra.owner)
+            assertEquals(SessionState.Inactive, manager.secondClassroomState.value)
+        } finally {
+            closeManager()
+            db.close()
+        }
+    }
+
+    @Test
+    fun resumingASessionBindsTheBusinessOwnerWithoutReusingAnotherAccountsGateway() = runBlocking<Unit> {
+        val fixture = GatewayFixture()
+        val vpn = WebVpnSession(MemoryVpnPersistence(), fixture.router, fixture.engine())
+        val db = createDatabase()
+        try {
+            val extra = FakeExtracurricularActivity()
+            val manager = createManager(db, FakeAuth(), extra = extra, webVpn = vpn)
+            manager.signIn(LoginRequest("other", secondClassroomPassword = "other", target = LoginTarget.SecondClassroom))
+            manager.signIn(LoginRequest("demo-user", "password", "second", "abcd"))
+            vpn.begin("demo-user", "fake-password")
+            vpn.submitVerification("123456")
+            manager.switchAccount("other")
+            assertEquals(false, manager.awaitSecondClassroomLogin())
+            assertEquals("other", extra.owner)
+            assertFailsWith<WebVpnAccountMismatchException> { vpn.fallback(NetworkService.SecondClassroom) }
+            manager.switchAccount("demo-user")
+            assertEquals(ConnectionMode.WebVpn, vpn.connection(NetworkService.SecondClassroom).mode)
+            assertEquals("demo-user", extra.owner)
+            assertEquals(2, extra.loginCount)
+        } finally {
+            closeManager()
+            vpn.close()
+            db.close()
+        }
+    }
+
+    @Test
+    fun retainedTokensDoNotSurviveManagerRecreation() = runBlocking<Unit> {
+        val db = createDatabase()
+        try {
+            val secure = FakeSecureStore()
+            val manager = createManager(db, FakeAuth(), secure)
+            manager.signIn(LoginRequest("first", secondClassroomPassword = "password", target = LoginTarget.SecondClassroom))
+            manager.signIn(LoginRequest("second", "password", captcha = "abcd", target = LoginTarget.Academic))
+            closeManager()
+            val extra = FakeExtracurricularActivity()
+            val restarted = createManager(db, FakeAuth(), secure, extra)
+            restarted.autoLogin()
+            restarted.switchAccount("first")
+            assertNull(extra.owner)
+            assertEquals(0, extra.loginCount)
+            assertEquals(true, restarted.awaitSecondClassroomLogin())
+            assertEquals(1, extra.loginCount)
+            assertEquals("first", extra.owner)
+            assertNull(restarted.awaitLogin())
         } finally {
             closeManager()
             db.close()
@@ -516,6 +654,96 @@ class SessionManagerTest {
     }
 
     @Test
+    fun passwordUpdatesAreLocalAndOnlyAffectTheNextLogin() = runBlocking<Unit> {
+        val db = createDatabase()
+        try {
+            val secure = FakeSecureStore()
+            val auth = FakeAuth()
+            val extra = FakeExtracurricularActivity()
+            val cookies = CookieStorage()
+            val manager = createManager(db, auth, secure, extra, cookieStorage = cookies) as SessionManagerImpl
+            val id = "20250000001"
+            val owner = LocalAccount(id)
+            manager.signIn(LoginRequest(id, "academic-old", "second-old", "abcd"))
+            val url = Url("$ACADEMIC_AFFAIRS_URL/jsxsd/")
+            cookies.addCookie(url, Cookie("JSESSIONID", "active", path = "/jsxsd"))
+            val academicRevision = manager.academicRevision
+            val secondRevision = manager.secondClassroomRevision
+            val savedCookies = secure.get("cookies:$id")
+            extra.fail = true
+            manager.updateSavedPassword(owner, LoginTarget.SecondClassroom, "second-new")
+            assertEquals("second-new", secure.get("second-classroom-password:$id"))
+            assertEquals("academic-old", manager.currentAcademicPassword(id))
+            manager.updateSavedPassword(owner, LoginTarget.Academic, "academic-new")
+            assertEquals("academic-new", manager.currentAcademicPassword(id))
+            assertEquals("academic-new", secure.get(id))
+            assertEquals("second-new", secure.get("second-classroom-password:$id"))
+            assertEquals("Both", secure.get("login-target:$id"))
+            assertEquals(1, auth.loginCount)
+            assertEquals(0, auth.captchaCount)
+            assertEquals(1, extra.loginCount)
+            assertEquals("active", cookies.get(url).single().value)
+            assertEquals(savedCookies, secure.get("cookies:$id"))
+            assertEquals(academicRevision, manager.academicRevision)
+            assertEquals(secondRevision, manager.secondClassroomRevision)
+            assertEquals(SessionState.Active, manager.state.value)
+            assertEquals(SessionState.Active, manager.secondClassroomState.value)
+
+            secure.locked = true
+            for (target in listOf(LoginTarget.Academic, LoginTarget.SecondClassroom)) {
+                assertFailsWith<SecureStoreUnavailableException> {
+                    manager.updateSavedPassword(owner, target, "unsaved")
+                }
+            }
+            secure.locked = false
+            assertEquals("academic-new", secure.get(id))
+            assertEquals("second-new", secure.get("second-classroom-password:$id"))
+            extra.fail = false
+            manager.refreshSecondClassroom(id, secondRevision)
+            manager.refresh()
+            assertEquals("second-new", extra.lastPassword)
+            assertEquals("academic-new", auth.lastPassword)
+        } finally {
+            closeManager()
+            db.close()
+        }
+    }
+
+    @Test
+    fun passwordUpdatesRequireCurrentSavedAccountAndOneExistingService() = runBlocking<Unit> {
+        val db = createDatabase()
+        try {
+            val secure = FakeSecureStore()
+            val manager = createManager(db, FakeAuth(), secure)
+            val owner = LocalAccount("first")
+            manager.signIn(LoginRequest("first", "old", captcha = "abcd", target = LoginTarget.Academic))
+            assertFailsWith<SessionExpiredException> {
+                manager.updateSavedPassword(owner.copy(isDemo = true), LoginTarget.Academic, "new")
+            }
+            assertFailsWith<SessionExpiredException> {
+                manager.updateSavedPassword(owner, LoginTarget.SecondClassroom, "new")
+            }
+            assertFailsWith<IllegalArgumentException> {
+                manager.updateSavedPassword(owner, LoginTarget.Both, "new")
+            }
+            assertFailsWith<IllegalArgumentException> {
+                manager.updateSavedPassword(owner, LoginTarget.Academic, "  ")
+            }
+            manager.signIn(LoginRequest("other", "other-password", captcha = "abcd", target = LoginTarget.Academic))
+            assertFailsWith<SessionExpiredException> {
+                manager.updateSavedPassword(owner, LoginTarget.Academic, "new")
+            }
+            assertEquals("old", secure.get("first"))
+            assertNull(secure.get("second-classroom-password:first"))
+            assertEquals("other-password", manager.currentAcademicPassword("other"))
+            assertEquals("other", db.userDao().activeUser()?.userId)
+        } finally {
+            closeManager()
+            db.close()
+        }
+    }
+
+    @Test
     fun combinedLoginSavesAcademicSuccessAndRetriesSecondClassroomIndependently() = runBlocking<Unit> {
         val db = createDatabase()
         try {
@@ -742,11 +970,13 @@ class SessionManagerTest {
 
                 override suspend fun logout() = Unit
             }
-            val captchaSession = AcademicCaptchaSession(captchaCookies) {
-                assertTrue(captchaCookies.get(url).isEmpty())
-                captchaCookies.addCookie(url, Cookie("JSESSIONID", "captcha-session", path = "/jsxsd"))
-                byteArrayOf(1)
-            }
+            val captchaSession = AcademicCaptchaSession(captchaCookies, object : AcademicAffairs.Auth by auth {
+                override suspend fun getCaptcha(): ByteArray {
+                    assertTrue(captchaCookies.get(url).isEmpty())
+                    captchaCookies.addCookie(url, Cookie("JSESSIONID", "captcha-session", path = "/jsxsd"))
+                    return byteArrayOf(1)
+                }
+            })
             val manager = createManager(database, auth, cookieStorage = loginCookies, captchaSession = captchaSession)
 
             manager.getCaptcha()
@@ -955,7 +1185,7 @@ class SessionManagerTest {
         extra: FakeExtracurricularActivity = FakeExtracurricularActivity(),
         webVpn: WebVpnSession? = null,
         cookieStorage: CookieStorage = CookieStorage(),
-        captchaSession: AcademicCaptchaSession = AcademicCaptchaSession(CookieStorage(), auth::getCaptcha),
+        captchaSession: AcademicCaptchaSession = AcademicCaptchaSession(CookieStorage(), auth),
         ocrEngine: OcrEngine = FakeOcrEngine(),
         userDao: UserDao = database.userDao(),
     ): SessionManager = SessionManagerImpl(
@@ -1030,8 +1260,12 @@ private class FakeAuth(
         return ByteArray(0)
     }
 
+    var lastPassword: String? = null
+        private set
+
     override suspend fun login(param: LoginParam): LoginResult {
         loginCount++
+        lastPassword = param.password
         return if (results.isEmpty()) LoginResult.Success else results.removeAt(0)
     }
 
@@ -1045,8 +1279,11 @@ private class FakeAuth(
 
 /** 假的第二课堂。 */
 private class FakeExtracurricularActivity : ExtracurricularActivity {
+    var lastPassword: String? = null
     var loginCount = 0
     var clearCount = 0
+    private class Snapshot(val owner: String) : ExtracurricularActivity.Auth.Session
+    var owner: String? = null
     var fail = false
     override val auth = object : ExtracurricularActivity.Auth {
         override suspend fun login(
@@ -1054,15 +1291,28 @@ private class FakeExtracurricularActivity : ExtracurricularActivity {
             password: String,
         ): String {
             loginCount++
+            lastPassword = password
             if (fail) throw LoginException("第二课堂登录失败")
+            owner = userId
             return "session-id"
+        }
+
+        override fun snapshot(userId: String) = owner?.takeIf { it == userId }?.let { Snapshot(it) }
+
+        override fun resume(userId: String, saved: ExtracurricularActivity.Auth.Session): Boolean {
+            if ((saved as Snapshot).owner != userId) return false
+            owner = saved.owner
+            return true
         }
 
         override fun restore(
             userId: String,
             sessionId: String,
         ) {
-            if (userId.isBlank() && sessionId.isBlank()) clearCount++
+            if (userId.isBlank() && sessionId.isBlank()) {
+                clearCount++
+                owner = null
+            }
         }
     }
 

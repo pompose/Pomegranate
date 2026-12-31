@@ -24,6 +24,7 @@ import com.chow.pomegranate.username_required
 import com.chow.pomegranate.utils.runSuspendCatching
 import com.chow.pomegranate.vpn.AcademicRequest
 import com.chow.pomegranate.vpn.CaptchaPreview
+import io.ktor.http.Cookie
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -88,6 +89,14 @@ class SessionManagerImpl(
     override val secondClassroomState: StateFlow<SessionState>
         field = MutableStateFlow<SessionState>(SessionState.Inactive)
 
+    // 仅保留已保存账号的有效会话，不额外缓存密码。读写均在登录锁内完成。
+    private class RetainedSession(
+        val owner: String,
+        val cookies: List<Cookie>,
+        val second: ExtracurricularActivity.Auth.Session?,
+    )
+
+    private val retainedSessions = mutableMapOf<String, RetainedSession>()
     private var activeLogin: LoginRequest? = null
     private val revision = MutableStateFlow(0L)
     override val academicRevision get() = revision.value
@@ -174,6 +183,8 @@ class SessionManagerImpl(
             val login = AcademicRequest(resolved.userId, login = true) {
                 resolved.password.ifBlank { if (saved != null) secureStore.get(resolved.userId) else null }
             }
+            // 从“添加账号”登录另一个账号时，同样保留离开前的会话。
+            val outgoing = if (userId.value != resolved.userId) currentSession() else null
             val result = withContext(login + AcademicAction) {
                 establish(
                     resolved.userId,
@@ -184,6 +195,8 @@ class SessionManagerImpl(
                     resolved.target
                 )
             }
+            if (outgoing != null) retainedSessions[outgoing.owner] = outgoing
+            retainedSessions.remove(resolved.userId)
             if (resolved.target.academic || previous == null) academicRetry.reset()
             if (resolved.target.secondClassroom || previous == null) secondRetry.reset()
             val signedIn = if (result is SignInResult.SecondClassroomFailed) {
@@ -210,6 +223,25 @@ class SessionManagerImpl(
                 !saveFailed -> result
                 result is SignInResult.SecondClassroomFailed -> result.copy(saveFailed = true)
                 else -> SignInResult.CompleteWithoutSaving
+            }
+        }
+    }
+
+    override suspend fun updateSavedPassword(owner: LocalAccount, target: LoginTarget, password: String) {
+        mutex.withLock {
+            val id = owner.userId
+            val current = userId.value?.let { LocalAccount(it) }
+            val saved = userDao.user(id)?.takeIf { it.isActive }?.let { savedTarget(id) }
+            owner.checkPasswordUpdate(current, saved, target, password)
+            // 先写凭据库，成功后再同步自动重登使用的内存副本。
+            if (target.academic) {
+                secureStore.put(id, password)
+                activeLogin = activeLogin?.copy(password = password)
+                academicRetry.reset()
+            } else {
+                secureStore.put(secondClassroomPasswordKey(id), password)
+                activeLogin = activeLogin?.copy(secondClassroomPassword = password)
+                secondRetry.reset()
             }
         }
     }
@@ -268,6 +300,7 @@ class SessionManagerImpl(
         if (wasActive && !allowActive) return@withLock false
         if (!wasActive && saved == null) return@withLock false
 
+        retainedSessions.remove(userId)
         secureStore.remove(userId)
         secureStore.remove(cookieKey(userId))
         secureStore.remove(secondClassroomPasswordKey(userId))
@@ -278,7 +311,9 @@ class SessionManagerImpl(
             secondClassroomState.value = SessionState.Inactive
             cookieStorage.clear()
             extracurricularActivity.auth.restore("", "")
+            secondRevision.value++
             revision.value++
+            webVpn?.releaseAccount()
             this.userId.value = null
             activeLogin = null
         }
@@ -348,6 +383,8 @@ class SessionManagerImpl(
         activeLogin = null
         extracurricularActivity.auth.restore("", "")
         webVpn?.releaseAccount()
+        secondRevision.value++
+        if (loggedOutUserId != null) retainedSessions.remove(loggedOutUserId)
 
         academicRetry.reset()
         secondRetry.reset()
@@ -614,32 +651,47 @@ class SessionManagerImpl(
         extracurricularSessionDao.remove(userId)
     }
 
+    private suspend fun currentSession(): RetainedSession? {
+        val owner = userId.value ?: return null
+        if (activeLogin?.saveAccount == false) return null
+        val cookies = if (state.value == SessionState.Active) cookieStorage.snapshot() else emptyList()
+        val second = if (secondClassroomState.value == SessionState.Active) {
+            extracurricularActivity.auth.snapshot(owner)
+        } else null
+        if (cookies.isEmpty() && second == null) return null
+        return RetainedSession(owner, cookies, second)
+    }
+
     private suspend fun switchAccountInternal(user: UserEntity) {
-        cookieStorage.clear()
+        val outgoing = currentSession()
+        val id = user.userId
+        userDao.setActive(id)
+        if (outgoing != null) retainedSessions[outgoing.owner] = outgoing
+        val retained = retainedSessions.remove(id)
+        webVpn?.selectBusinessAccount(id)
         captchaSession.clear()
-        extracurricularActivity.auth.restore("", "")
-        webVpn?.releaseAccount()
         activeLogin = null
         academicRetry.reset()
         secondRetry.reset()
         revision.value++
-        state.value = SessionState.Inactive
-        secondClassroomState.value = SessionState.Inactive
-        userDao.setActive(user.userId)
-        userId.value = user.userId
+        secondRevision.value++
+
+        // restore 会过滤已到期的 Cookie。第二课堂的 ID 和令牌必须来自同一次登录。
+        cookieStorage.restore(retained?.cookies.orEmpty())
+        val academicReady = cookieStorage.snapshot().isNotEmpty()
+        val second = extracurricularActivity.auth
+        val secondReady = retained?.second?.let { second.resume(id, it) } == true
+        if (!secondReady) second.restore("", "")
+        userId.value = id
         allowSavedAccount.value = true
+        state.value = if (academicReady) SessionState.Active else SessionState.Inactive
+        secondClassroomState.value = if (secondReady) SessionState.Active else SessionState.Inactive
     }
 
     private fun savedTarget(userId: String): LoginTarget =
         secureStore.get(loginTargetKey(userId))
             ?.let { value -> LoginTarget.entries.firstOrNull { it.name == value } }
             ?: LoginTarget.Both
-
-    private fun mergeTargets(previous: LoginTarget?, current: LoginTarget): LoginTarget = when {
-        (previous?.academic == true || current.academic) && (previous?.secondClassroom == true || current.secondClassroom) -> LoginTarget.Both
-        previous?.academic == true || current.academic -> LoginTarget.Academic
-        else -> LoginTarget.SecondClassroom
-    }
 
     private suspend fun credentialsFor(user: UserEntity): LoginRequest {
         val target = savedTarget(user.userId)

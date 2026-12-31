@@ -72,6 +72,14 @@ interface ExtracurricularActivity {
          * 新会话必须通过 [login] 获取令牌。
          */
         fun restore(userId: String, sessionId: String)
+
+        /** 只供当前进程在切换已保存账号时使用，不向调用方暴露令牌。 */
+        interface Session
+
+        fun snapshot(userId: String): Session? = null
+
+        /** 只有账号匹配且包含完整凭据的会话才能恢复。 */
+        fun resume(userId: String, saved: Session): Boolean = false
     }
 
     /**

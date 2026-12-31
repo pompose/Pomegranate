@@ -44,6 +44,18 @@ internal class AuthImpl(
         return id
     }
 
+    override fun snapshot(userId: String): ExtracurricularActivity.Auth.Session? =
+        session.value.takeIf { it.userId == userId && it.id.isNotBlank() && it.token.isNotBlank() }
+
+    override fun resume(userId: String, saved: ExtracurricularActivity.Auth.Session): Boolean {
+        if (saved !is SecondClassroomSession || saved.userId != userId || saved.id.isBlank() || saved.token.isBlank()) {
+            return false
+        }
+        // 新实例使切换前发出的登录响应无法通过 compareAndSet 覆盖恢复后的会话。
+        session.value = SecondClassroomSession(userId, saved.id, saved.token)
+        return true
+    }
+
     override fun restore(userId: String, sessionId: String) {
         session.update { current ->
             if (userId.isNotBlank() && current.userId == userId && current.id == sessionId) current

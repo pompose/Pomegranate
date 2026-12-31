@@ -211,11 +211,14 @@ private class InMemoryAcademicAffairs(private val owner: () -> String) : Academi
     )
 
     override val auth = object : AcademicAffairs.Auth {
+        // 62 × 22 的本地示例，图中文字为 1234。
         override suspend fun getCaptcha(): ByteArray = Base64.decode(
-            "iVBORw0KGgoAAAANSUhEUgAAAGgAAAAoCAIAAACdJiiaAAAAq0lEQVR4nO3VQQrCMBgF4V7ItXfp/e+hC6EUQiBv2ugfmSHbPOO36fYy1PbrB6yacDDhYMLBhIMFcI/nfhx2q3e+uXD9H30STrj85cLVg2MPHen6mnDCJQkH+3O4u35mxppwwiUJBxMuuMU+NRUW2oQTbuZCm3ArwKWPm70snHBJwsGEgwkHEw4mHKw03Hm6d+ovjCynd4UTLk+4enDWSziYcDDhYMLBhIO9AYb61KgeN5QvAAAAAElFTkSuQmCC",
+            "iVBORw0KGgoAAAANSUhEUgAAAD4AAAAWCAIAAAAXXLhIAAAAAXNSR0IArs4c6QAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAPqADAAQAAAABAAAAFgAAAAD3WmwEAAAAuklEQVRYCe2XsQ2AMAwEATEVPeswDOvQs1YISvPKx8ZCSMhJqBzzfF5nN4whhMHnM/mMfafu0f+Y3axcuqxbfHse+6MGBaxPPqhJNStZo2RwvDBl6hInpCLx4L5El5Xsj52sro564qSzl1hmbF4ccRpKhuqov0AVP0Fa7MD8eG66Q+bZPHULLTtjnk/Rv2HqRR7ZUtqP9slEz+qo47ZJXFmDdJEfKiUN9o21Y+pj/0syDvlLmeOFcRz9ApGBUA1pww/pAAAAAElFTkSuQmCC",
         )
 
-        override suspend fun login(param: LoginParam): LoginResult = LoginResult.Success
+        override suspend fun login(param: LoginParam): LoginResult =
+            if (param.captcha.isBlank() || param.captcha == "1234") LoginResult.Success
+            else LoginResult.Fail.CaptchaError
         override suspend fun logout() = Unit
     }
 

@@ -252,6 +252,31 @@ class SecondClassroomApiTest {
     }
 
     @Test
+    fun resumedSessionUsesTheMatchingIdAndTokenWithoutAnotherLogin() = runTest {
+        var logins = 0
+        withApi({ request ->
+            if (request.url.encodedPath == "/apps/common/login") {
+                logins++
+                reply("""{"id":"id-$logins"}""", token = "token-$logins")
+            } else {
+                assertEquals("token-1", request.headers["X-Token"])
+                assertEquals(mapOf("userId" to "id-1"), params(request.url.parameters["para"]))
+                reply("[]")
+            }
+        }) { api ->
+            api.auth.login("first", "password")
+            assertNull(api.auth.snapshot("second"))
+            val saved = checkNotNull(api.auth.snapshot("first"))
+            api.auth.login("second", "password")
+            assertEquals(false, api.auth.resume("second", saved))
+            api.auth.restore("", "")
+            assertEquals(true, api.auth.resume("first", saved))
+            assertEquals("first", api.achievement.getTranscript().userId)
+            assertEquals(2, logins)
+        }
+    }
+
+    @Test
     fun aProtected401RequiresSessionRecovery() = runTest {
         withApi({ request ->
             if (request.url.encodedPath == "/apps/common/login") {
