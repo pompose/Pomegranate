@@ -67,7 +67,7 @@ internal fun VersionTimeline(
     releases: List<AppRelease>,
     state: LazyListState,
     selectedTag: String?,
-    updateTag: String?,
+    update: VersionUpdateAction?,
     onOpen: (String) -> Unit,
 ) {
     val compact = LocalDensity.current.fontScale > 1.3f
@@ -83,7 +83,7 @@ internal fun VersionTimeline(
                 first = index == 0,
                 last = index == releases.lastIndex,
                 selected = selectedTag?.let { it == release.tag },
-                canUpdate = release.tag == updateTag,
+                update = update?.takeIf { it.tag == release.tag },
                 compact = compact,
                 onClick = { onOpen(release.tag) },
             )
@@ -107,7 +107,7 @@ private fun VersionRow(
     first: Boolean,
     last: Boolean,
     selected: Boolean?,
-    canUpdate: Boolean,
+    update: VersionUpdateAction?,
     compact: Boolean,
     onClick: () -> Unit,
 ) {
@@ -123,6 +123,7 @@ private fun VersionRow(
         label = "Release highlight",
     )
     val prominent = first && selected == null && !compact
+    val canUpdate = update != null
     val marker = when {
         canUpdate -> Icons.Rounded.Download
         release.installed -> Icons.Rounded.Check
@@ -185,17 +186,20 @@ private fun VersionRow(
                         )
                     }
                 }
-                if (prominent) Row(
+                if (prominent || update != null) FlowRow(
                     Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = if (prominent) Arrangement.SpaceBetween else Arrangement.End,
                 ) {
-                    Text(
-                        date.orEmpty(), modifier = Modifier.weight(1f),
-                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge,
+                    if (prominent) Text(
+                        date.orEmpty(), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge,
                     )
-                    Box(Modifier.size(34.dp).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(20.dp), tint = colors.onPrimary)
+                    if (update != null) {
+                        Button(onClick = update.onClick) { Text(update.label) }
+                    } else {
+                        Box(Modifier.size(34.dp).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(20.dp), tint = colors.onPrimary)
+                        }
                     }
                 }
             }

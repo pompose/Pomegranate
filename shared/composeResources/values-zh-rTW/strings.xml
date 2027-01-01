@@ -1028,6 +1028,7 @@
     <string name="only_conflict_free_courses">只看不衝突</string>
     <string name="only_courses_with_seats">只看有餘位</string>
     <string name="open_installer_file">開啟安裝包</string>
+    <string name="open_installer_folder">開啟所在資料夾</string>
     <string name="open_notice_pdf">開啟通知 PDF</string>
     <string name="open_paused_update">開啟已暫停的更新下載</string>
     <string name="open_portable_package">開啟免安裝包</string>

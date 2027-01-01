@@ -82,6 +82,41 @@ class VersionTimelineTest {
     }
 
     @Test
+    fun onlyTheUpdateButtonStartsTheDownload() {
+        val releases = listOf("v2.0.0", "v1.3.0").map { tag ->
+            AppRelease(tag, "- Example", "2026-12-15T00:00:00Z", false)
+        }
+        for (selected in listOf(null, releases.last().tag)) {
+            val list = LazyListState()
+            val events = mutableListOf<String>()
+            val update = VersionUpdateAction(releases.first().tag, "下载更新") { events.add("update") }
+            ImageComposeScene(390, 700) {
+                ProvideAppLanguage(AppLanguage.SimplifiedChinese) {
+                    MaterialTheme {
+                        VersionTimeline(releases, list, selected, update) {
+                            events.add(it)
+                        }
+                    }
+                }
+            }.use { scene ->
+                scene.render(0L).close()
+                scene.render(160_000_000L).close()
+                fun tap(x: Float, y: Float) {
+                    for (type in listOf(PointerEventType.Press, PointerEventType.Release)) {
+                        scene.sendPointerEvent(type, Offset(x, y), type = PointerType.Touch)
+                    }
+                }
+                val (latest, older) = list.layoutInfo.visibleItemsInfo
+                val top = list.layoutInfo.beforeContentPadding
+                tap(310f, top + latest.offset + latest.size - 44f)
+                tap(334f, top + older.offset + 38f)
+                tap(130f, top + latest.offset + 38f)
+                assertEquals(listOf("update", releases.last().tag, releases.first().tag), events)
+            }
+        }
+    }
+
+    @Test
     fun switchingTheDetailPaneKeepsEveryRowInPlace() {
         val releases = listOf("v1.4.0", "v1.3.9").map { tag ->
             AppRelease(tag, "- Example", "2026-12-15T00:00:00Z", false)
@@ -90,7 +125,10 @@ class VersionTimelineTest {
         val list = LazyListState()
         ImageComposeScene(324, 520) {
             ProvideAppLanguage(AppLanguage.SimplifiedChinese) {
-                MaterialTheme { VersionTimeline(releases, list, selected.value, releases.first().tag) {} }
+                MaterialTheme {
+                    val update = VersionUpdateAction(releases.first().tag, "下载更新") {}
+                    VersionTimeline(releases, list, selected.value, update) {}
+                }
             }
         }.use { scene ->
             scene.render(0L).close()
@@ -137,7 +175,8 @@ class VersionTimelineTest {
             ImageComposeScene(width, 1100, density = Density(1f, scale)) {
                 ProvideAppLanguage(AppLanguage.SimplifiedChinese) {
                     MaterialTheme {
-                        VersionTimeline(releases, list, if (width > 600) releases[1].tag else null, null) {
+                        val selected = if (width > 600) releases[1].tag else null
+                        VersionTimeline(releases, list, selected, null) {
                             opened.add(it)
                         }
                     }

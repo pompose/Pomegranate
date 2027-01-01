@@ -201,13 +201,13 @@ internal fun EntryProviderScope<NavKey>.settingsEntry(updateInstaller: UpdateIns
     entry<VersionHistoryRoute>(
         metadata = ListDetailSceneStrategy.listPane(
             sceneKey = "versions",
-            detailPlaceholder = { VersionDetailsScreen(null) },
+            detailPlaceholder = { VersionDetailsScreen(null, updateInstaller) },
         ),
-    ) { VersionHistoryScreen() }
+    ) { VersionHistoryScreen(updateInstaller) }
     entry<VersionDetailsRoute>(
         metadata = ListDetailSceneStrategy.detailPane(sceneKey = "versions") +
             BottomSheetSceneStrategy.adaptiveDetail(scrollBottomInset = true),
-    ) { VersionDetailsScreen(it.tag) }
+    ) { VersionDetailsScreen(it.tag, updateInstaller) }
     entry<WeekSettingRoute>(metadata = BottomSheetSceneStrategy.bottomSheet()) { WeekSettingSheet(it) }
     entry<McpPermissionsRoute>(metadata = BottomSheetSceneStrategy.bottomSheet(maxWidth = 620.dp)) {
         LocalDesktopSettings.current?.permissions?.invoke()

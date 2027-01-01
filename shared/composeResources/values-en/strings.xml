@@ -1028,6 +1028,7 @@
     <string name="only_conflict_free_courses">No conflicts only</string>
     <string name="only_courses_with_seats">Seats available only</string>
     <string name="open_installer_file">Open installer</string>
+    <string name="open_installer_folder">Show in folder</string>
     <string name="open_notice_pdf">Open notice PDF</string>
     <string name="open_paused_update">Open paused download</string>
     <string name="open_portable_package">Open portable version</string>

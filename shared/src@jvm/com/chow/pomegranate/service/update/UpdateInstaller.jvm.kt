@@ -54,6 +54,15 @@ private class DesktopUpdateInstaller(
     )
     override val openLabel = Res.string.open_installer_file
 
+    override val showInFolder: suspend (Path) -> Boolean = { path ->
+        withContext(Dispatchers.IO) {
+            val file = File(path.toString())
+            val desktop = runCatching { Desktop.getDesktop() }.getOrNull() ?: return@withContext false
+            runCatching { desktop.browseFileDirectory(file) }.isSuccess ||
+                runCatching { desktop.open(file.parentFile) }.isSuccess
+        }
+    }
+
     override suspend fun open(path: Path): UpdateFeedback = withContext(Dispatchers.IO) {
         val file = File(path.toString())
         val message = UpdateFeedback(Res.string.installer_saved_to, path.toString())

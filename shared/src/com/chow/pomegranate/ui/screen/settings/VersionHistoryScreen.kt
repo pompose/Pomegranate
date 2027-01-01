@@ -5,7 +5,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +18,8 @@ import androidx.navigation3.runtime.NavKey
 import com.chow.pomegranate.*
 import com.chow.pomegranate.service.update.AppRelease
 import com.chow.pomegranate.service.update.RELEASES_URL
+import com.chow.pomegranate.service.update.UpdateInstaller
+import com.chow.pomegranate.service.update.UpdatePackage
 import com.chow.pomegranate.ui.component.*
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.ui.navigation.popDestination
@@ -33,10 +35,10 @@ internal data object VersionHistoryRoute : NavKey
 internal data class VersionDetailsRoute(val tag: String) : NavKey
 
 @Composable
-internal fun VersionHistoryScreen() {
+internal fun VersionHistoryScreen(installer: UpdateInstaller?) {
     val viewModel = LocalAppUpdateViewModel.current ?: return
     val state by viewModel.history.collectAsState()
-    val updateTag = versionUpdateAction(viewModel)?.tag
+    val action = versionUpdateAction(viewModel, installer)
     val stack = LocalBackStack.current
     val selected = stack.lastOrNull { it is VersionDetailsRoute || it == VersionHistoryRoute } as? VersionDetailsRoute
     val twoPane = isStudyTwoPane()
@@ -59,7 +61,7 @@ internal fun VersionHistoryScreen() {
                     EmptyContent(message = stringResource(Res.string.no_public_releases))
                 } else {
                     val selectedTag = if (twoPane) selected?.tag ?: history.releases.first().tag else null
-                    VersionTimeline(history.releases, listState, selectedTag, updateTag) { tag ->
+                    VersionTimeline(history.releases, listState, selectedTag, action) { tag ->
                         if (tag != selectedTag) {
                             val route = VersionDetailsRoute(tag)
                             when (stack.lastOrNull()) {
@@ -76,11 +78,9 @@ internal fun VersionHistoryScreen() {
 
 /** 双栏尚未选择时直接阅读最近的发布说明，不为默认预览增加返回记录。 */
 @Composable
-internal fun VersionDetailsScreen(tag: String?) {
+internal fun VersionDetailsScreen(tag: String?, installer: UpdateInstaller?) {
     val viewModel = LocalAppUpdateViewModel.current ?: return
     val state by viewModel.history.collectAsState()
-    val action = versionUpdateAction(viewModel)
-    val stack = LocalBackStack.current
     if (tag != null) LaunchedEffect(viewModel) { viewModel.loadHistory() }
     val releases = (state as? ReleaseHistoryState.Loaded)?.releases
     val release = if (tag == null) {
@@ -90,9 +90,10 @@ internal fun VersionDetailsScreen(tag: String?) {
     val height = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
     val compact = height < 500.dp * LocalDensity.current.fontScale
     val openRelease = rememberExternalLinkOpener()
+    val action = versionUpdateAction(viewModel, installer)
     val releaseLink: @Composable () -> Unit = {
         if (release != null) IconButton(onClick = { openRelease(release.page) }) {
-            Icon(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(Res.string.view_release_page))
+            Icon(Icons.Rounded.Language, stringResource(Res.string.open_in_browser))
         }
     }
     val content: @Composable () -> Unit = {
@@ -131,9 +132,10 @@ internal fun VersionDetailsScreen(tag: String?) {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         if (action?.tag == release.tag) {
-                            Button(onClick = {
-                                if (stack.lastOrNull() !is AppUpdateRoute) stack.add(AppUpdateRoute())
-                            }) { Text(action.label) }
+                            Button(onClick = action.onClick) { Text(action.label) }
+                            action.onDownloadPortable?.let { download ->
+                                TextButton(onClick = download) { Text(stringResource(Res.string.download_windows_portable)) }
+                            }
                         }
                         ReleaseNotes(release.notes, openRelease)
                     }
@@ -155,24 +157,55 @@ internal fun VersionDetailsScreen(tag: String?) {
     }
 }
 
-private data class VersionUpdateAction(val tag: String, val label: String)
+internal data class VersionUpdateAction(
+    val tag: String,
+    val label: String,
+    val onDownloadPortable: (() -> Unit)? = null,
+    val onClick: () -> Unit,
+)
 
 @Composable
-private fun versionUpdateAction(viewModel: AppUpdateViewModel): VersionUpdateAction? {
+private fun versionUpdateAction(
+    viewModel: AppUpdateViewModel,
+    installer: UpdateInstaller?,
+): VersionUpdateAction? {
+    if (installer == null) return null
     val state by viewModel.state.collectAsState()
-    val latest by viewModel.latest.collectAsState()
-    val current = state
-    val tag = current?.release?.tag ?: latest?.release?.tag ?: return null
-    val label = when (current) {
-        is AppUpdateState.Downloading -> stringResource(Res.string.view_download)
-        is AppUpdateState.Paused -> stringResource(Res.string.resume_download)
-        is AppUpdateState.Ready -> stringResource(Res.string.install_update)
-        is AppUpdateState.Available, null -> {
-            val update = current?.update ?: latest
-            stringResource(if (update?.packages.isNullOrEmpty()) Res.string.view_update else Res.string.download_update)
+    val current = state ?: return null
+    val tag = current.release.tag
+    val stack = LocalBackStack.current
+    val twoPane = isStudyTwoPane()
+    // 单栏详情是底部弹窗。下载交给全局进度条，查看进度或安装时也只保留一个弹窗。
+    fun closeDetails() {
+        if (!twoPane && stack.lastOrNull() == VersionDetailsRoute(tag)) stack.popDestination()
+    }
+    return when (current) {
+        is AppUpdateState.Available -> {
+            val asset = current.update.packages.firstOrNull() ?: return null
+            fun download(packageFile: UpdatePackage) {
+                viewModel.download(packageFile, installer)
+                closeDetails()
+            }
+            val portable = current.update.packages.drop(1).firstOrNull { it.portable }
+            VersionUpdateAction(
+                tag, stringResource(Res.string.download_update),
+                onDownloadPortable = portable?.let { { download(it) } },
+            ) { download(asset) }
+        }
+        is AppUpdateState.Paused -> {
+            VersionUpdateAction(tag, stringResource(Res.string.resume_download)) {
+                viewModel.resumeDownload(installer)
+                closeDetails()
+            }
+        }
+        is AppUpdateState.Downloading, is AppUpdateState.Ready -> {
+            val label = if (current is AppUpdateState.Ready) Res.string.install_update else Res.string.view_download
+            VersionUpdateAction(tag, stringResource(label)) {
+                closeDetails()
+                if (stack.lastOrNull() !is AppUpdateRoute) stack.add(AppUpdateRoute())
+            }
         }
     }
-    return VersionUpdateAction(tag, label)
 }
 
 @Composable

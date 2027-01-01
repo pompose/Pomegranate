@@ -1066,6 +1066,7 @@
     <string name="only_conflict_free_courses">只看不冲突</string>
     <string name="only_courses_with_seats">只看有余位</string>
     <string name="open_installer_file">打开安装包</string>
+    <string name="open_installer_folder">打开所在文件夹</string>
     <string name="open_notice_pdf">打开通知 PDF</string>
     <string name="open_paused_update">打开已暂停的更新下载</string>
     <string name="open_portable_package">打开免安装包</string>

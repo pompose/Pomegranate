@@ -30,6 +30,7 @@ internal interface SelfUpdate {
 
 internal interface UpdateInstaller {
     val selfUpdate: SelfUpdate? get() = null
+    val showInFolder: (suspend (Path) -> Boolean)? get() = null
     val target: UpdateTarget
     val directory: Path
     val openLabel: StringResource

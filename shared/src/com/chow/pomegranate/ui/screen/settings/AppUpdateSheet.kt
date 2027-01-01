@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -56,9 +57,11 @@ import com.chow.pomegranate.check_for_updates
 import com.chow.pomegranate.connecting_to_download
 import com.chow.pomegranate.download_paused
 import com.chow.pomegranate.downloading_update
+import com.chow.pomegranate.installer_saved_to
 import com.chow.pomegranate.later
 import com.chow.pomegranate.measuring_download_speed
 import com.chow.pomegranate.no_release_notes
+import com.chow.pomegranate.open_installer_folder
 import com.chow.pomegranate.open_paused_update
 import com.chow.pomegranate.open_portable_package
 import com.chow.pomegranate.open_update_progress
@@ -198,6 +201,17 @@ internal fun AppUpdateSheet(route: AppUpdateRoute, installer: UpdateInstaller?) 
                     )
                 }
             } else {
+                val showInFolder = installer?.showInFolder
+                if (current is AppUpdateState.Ready && showInFolder != null) {
+                    var showPath by remember(current.path) { mutableStateOf(false) }
+                    TextButton(
+                        enabled = !current.opening,
+                        onClick = { scope.launch { showPath = !showInFolder(current.path) } },
+                    ) { Text(stringResource(Res.string.open_installer_folder)) }
+                    if (showPath) SelectionContainer {
+                        Text(stringResource(Res.string.installer_saved_to, current.path.toString()))
+                    }
+                }
                 ReleaseNotes(current.release.notes, openRelease)
             }
         }
