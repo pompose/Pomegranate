@@ -141,6 +141,22 @@ class VersionTimelineTest {
     }
 
     @Test
+    fun previewsKeepOriginalBulletTextWithoutPlatformPrefixes() {
+        val notes = """
+            ### 新增功能
+            #### 桌面端
+            - 新增 MCP 服务。
+            ### 问题修复
+            - 修复教学通知的图片缩放问题。
+        """.trimIndent()
+        assertEquals(listOf("新增 MCP 服务。", "修复教学通知的图片缩放问题。"), releaseHighlights(notes))
+        assertEquals(
+            listOf("修复闪退。", "Android 支持新功能。"),
+            releaseHighlights("#### iOS\n- 修复闪退。\n#### Android\n- Android 支持新功能。"),
+        )
+    }
+
+    @Test
     fun previewsOnlyShowUserFacingChanges() {
         val notes = """
             ## 更新内容
