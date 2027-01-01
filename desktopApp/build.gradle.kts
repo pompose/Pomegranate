@@ -54,7 +54,7 @@ val buildDesktopVpn = tasks.register<Exec>("buildDesktopVpn") {
         include("build-desktop.sh", "common.sh", "*.h", "*.patch")
     })
     outputs.dir(vpnClient)
-    onlyIf { !windowsHost }
+    enabled = !windowsHost
     commandLine("bash", sources.resolve("build-desktop.sh"), vpnPlatform)
 }
 
@@ -105,7 +105,8 @@ tasks.matching { it.name == "createReleaseRuntimeImage" }.configureEach { enable
 afterEvaluate {
     tasks.named<AbstractJPackageTask>("createReleaseDistributableImpl") {
         dependsOn(prepareDesktop, buildDesktopVpn)
-        inputs.dir(vpnClient)
+        val vpnSource = vpnClient.get().asFile
+        inputs.dir(vpnSource)
         // Compose flattens input trees and drops executable bits. Install the
         // helper directly in the finished app image, before packaging it.
         val vpnDir = when {
@@ -114,16 +115,17 @@ afterEvaluate {
             else -> "app/$appName/lib/app/campus-vpn"
         }
         val vpnTarget = releaseDir.map { it.dir(vpnDir) }
-        val vpnName = if (windowsHost) "openconnect.exe" else "openconnect"
+        val isWindows = windowsHost
+        val vpnName = if (isWindows) "openconnect.exe" else "openconnect"
         doLast {
             val destination = vpnTarget.get().asFile
-            vpnClient.get().asFile.copyRecursively(destination, overwrite = true)
-            val script = destination.resolve(if (windowsHost) "vpnc-script-win.js" else "vpnc-script")
-            check(script.isFile && script.length() > 0 && (windowsHost || script.setExecutable(true, false))) {
+            vpnSource.copyRecursively(destination, overwrite = true)
+            val script = destination.resolve(if (isWindows) "vpnc-script-win.js" else "vpnc-script")
+            check(script.isFile && script.length() > 0 && (isWindows || script.setExecutable(true, false))) {
                 "Missing vpnc-script. Rebuild the desktop VPN client with build-desktop.sh."
             }
             val executable = destination.resolve(vpnName)
-            check(executable.isFile && (vpnName.endsWith(".exe") || executable.setExecutable(true, false))) {
+            check(executable.isFile && (isWindows || executable.setExecutable(true, false))) {
                 "Missing OpenConnect 9.21. For Windows, run build-desktop.sh Windows on a MinGW host first."
             }
         }
