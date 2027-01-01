@@ -51,6 +51,8 @@ import com.chow.pomegranate.events
 import com.chow.pomegranate.extracurricular
 import com.chow.pomegranate.i18n.AppLanguage
 import com.chow.pomegranate.i18n.LocalAppLanguage
+import com.chow.pomegranate.i18n.loginMessageResource
+import com.chow.pomegranate.i18n.text
 import com.chow.pomegranate.instructor
 import com.chow.pomegranate.load_failed_retry
 import com.chow.pomegranate.manage_local_timetables
@@ -68,8 +70,10 @@ import com.chow.pomegranate.progress_search_hint
 import com.chow.pomegranate.progress_by_semester
 import com.chow.pomegranate.records
 import com.chow.pomegranate.refresh
+import com.chow.pomegranate.refresh_failed
 import com.chow.pomegranate.timetable_more_actions
 import com.chow.pomegranate.repository.AcademicFeature
+import com.chow.pomegranate.repository.LocalAcademicLoad
 import com.chow.pomegranate.repository.SchoolTimetableText
 import com.chow.pomegranate.repository.toStudyCatalog
 import com.chow.pomegranate.retry
@@ -307,7 +311,9 @@ private fun StudyCatalogScreen(
         separator = if (LocalAppLanguage.current == AppLanguage.English) ", " else "、",
     ) else null
     val session = koinInject<SessionManager>()
-    val account by remember(session) { session.localAccount }.collectAsState(initial = viewModel.progressOwner)
+    val account by remember(session) { session.localAccount }.collectAsState(
+        initial = if (feature == AcademicFeature.Extracurricular) viewModel.sessionAccount() else viewModel.progressOwner,
+    )
     val auditSelection = remember(account, state.catalog?.schoolTimetable) {
         val owner = account
         val source = state.catalog?.schoolTimetable
@@ -347,15 +353,30 @@ private fun StudyCatalogScreen(
     val secondClassroom = feature == AcademicFeature.Extracurricular
     val loginState by (if (secondClassroom) session.secondClassroomState else session.state).collectAsState()
     val settledPage = if (secondClassroom) pager.settledPage else 0
-    LaunchedEffect(feature, account, loginState, settledPage) {
+    var myEventsFilter by rememberSaveable { mutableIntStateOf(0) }
+    val selectedEvents = myEventsState(myEventsFilter)
+    LaunchedEffect(feature, account, loginState, settledPage, selectedEvents) {
         val tab = if (settledPage == MY_EVENTS_TAB) viewModel.state.value.tab else settledPage
         viewModel.ensureLoaded(feature, initialQuery, tab, account)
+        if (settledPage == MY_EVENTS_TAB) viewModel.myEvents.load(selectedEvents)
     }
-    val isMyEventsPage =
-        feature == AcademicFeature.Extracurricular && pager.currentPage == MY_EVENTS_TAB
-    val myEventsCacheStatus = remember(account) { mutableStateOf(QueryCacheStatus()) }
-    var myEventsRefresh by remember { mutableIntStateOf(0) }
-    val refreshMyEvents: () -> Unit = { myEventsRefresh++ }
+    val isMyEventsPage = secondClassroom && pager.currentPage == MY_EVENTS_TAB
+    val myEventsPage = if (secondClassroom) {
+        val snackbar = LocalSnackbarHostState.current
+        val language = LocalAppLanguage.current
+        LaunchedEffect(viewModel, snackbar, language) {
+            viewModel.myEvents.refreshFailures.collect { error ->
+                snackbar.showSnackbar(language.text(error.loginMessageResource ?: Res.string.refresh_failed))
+            }
+        }
+        val pages by viewModel.myEvents.results.collectAsState()
+        when {
+            account == null -> MyEventsPage(LocalAcademicLoad.NotLoggedIn)
+            account != viewModel.myEvents.owner -> MyEventsPage()
+            else -> pages[selectedEvents] ?: MyEventsPage()
+        }
+    } else null
+    val refreshMyEvents: () -> Unit = { viewModel.myEvents.load(selectedEvents, manual = true) }
     // Map 仅供回顶按钮引用当前页面；实际位置交给各页的 rememberLazyGridState 保存。
     val gridStates = remember { mutableStateMapOf<Int, LazyGridState>() }
     val gridState = if (academicProgress) null else gridStates[pager.currentPage]
@@ -578,6 +599,7 @@ private fun StudyCatalogScreen(
                             visible = showSearch && searchOpen,
                             query = keyword,
                             onQueryChange = ::changeQuery,
+                            hasFilters = isMyEventsPage,
                             hint = when (feature) {
                                 AcademicFeature.Extracurricular -> Res.string.search
                                 AcademicFeature.Teachers -> Res.string.search_instructor_name
@@ -585,16 +607,22 @@ private fun StudyCatalogScreen(
                             },
                         )
                     }
-                    key(account, if (secondClassroom) pager.currentPage else null) {
-                        if (isMyEventsPage) {
-                            val status = myEventsCacheStatus.value
-                            CachedAcademicTimestamp(status.timestamp, status.updating)
+                    key(account) {
+                        if (myEventsPage != null) {
+                            SecondClassroomFilters(
+                                pager.currentPage, tabStates, myEventsFilter, myEventsPage.status,
+                            ) { index ->
+                                gridStates[MY_EVENTS_TAB]?.requestScrollToItem(0)
+                                myEventsFilter = index
+                                if (backStack.lastOrNull().studyDetailRoute()?.eventId != null) {
+                                    backStack.removeLastOrNull()
+                                }
+                            }
                         } else {
-                            val pageState = if (secondClassroom) tabStates[pager.currentPage] else state
                             CachedAcademicTimestamp(
-                                pageState?.cachedAtMillis,
-                                updating = pageState?.updating == true,
-                                manualRefresh = pageState?.refreshing == true,
+                                state.cachedAtMillis,
+                                updating = state.updating,
+                                manualRefresh = state.refreshing,
                                 consumeTimestamp = { !academicProgress || viewModel.consumeProgressTimestamp(it) },
                             )
                         }
@@ -627,14 +655,14 @@ private fun StudyCatalogScreen(
                         gridStates[page] = pageGridState
                         onDispose { if (gridStates[page] === pageGridState) gridStates.remove(page) }
                     }
-                    if (feature == AcademicFeature.Extracurricular && page == MY_EVENTS_TAB) {
+                    if (myEventsPage != null && page == MY_EVENTS_TAB) {
                         MyEventsContent(
+                            myEventsFilter,
                             pageGridState,
-                            myEventsRefresh,
+                            myEventsPage,
                             personalQuery,
                             refreshMyEvents,
                             padding.calculateBottomPadding(),
-                            myEventsCacheStatus,
                         )
                         return@StudyCatalogPager
                     }
@@ -788,6 +816,36 @@ private fun StudyCatalogScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun SecondClassroomFilters(
+    page: Int,
+    tabStates: Map<Int, StudyCatalogState>,
+    selected: Int,
+    status: QueryCacheStatus,
+    onSelect: (Int) -> Unit,
+) {
+    val timestamps = remember { AcademicTimestampHistory() }
+    AnimatedToolbarContent(page) { tab ->
+        if (tab == MY_EVENTS_TAB) {
+            MyEventsFilters(selected) { if (page == tab) onSelect(it) }
+            key(selected) {
+                CachedAcademicTimestamp(
+                    status.timestamp, status.updating,
+                    consumeTimestamp = { timestamps.consume(tab, it) },
+                )
+            }
+        } else {
+            val state = tabStates[tab]
+            CachedAcademicTimestamp(
+                state?.cachedAtMillis,
+                updating = state?.updating == true,
+                manualRefresh = state?.refreshing == true,
+                consumeTimestamp = { timestamps.consume(tab, it) },
+            )
         }
     }
 }

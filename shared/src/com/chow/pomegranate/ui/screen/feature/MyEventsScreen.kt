@@ -2,7 +2,6 @@ package com.chow.pomegranate.ui.screen.feature
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Groups
@@ -22,11 +20,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -50,9 +43,8 @@ import com.chow.pomegranate.ui.component.EmptyContent
 import com.chow.pomegranate.ui.component.StudyRecord
 import com.chow.pomegranate.ui.component.StudyRecordCard
 import com.chow.pomegranate.ui.component.openAdaptiveStudyDetail
-import com.chow.pomegranate.ui.component.studyDetailRoute
 import com.chow.pomegranate.ui.component.ToolbarContentSpacing
-import com.chow.pomegranate.ui.component.ToolbarFilterRow
+import com.chow.pomegranate.ui.component.ScrollableChipRow
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import kotlinx.coroutines.CancellationException
 import androidx.paging.LoadState
@@ -67,7 +59,6 @@ import com.chow.pomegranate.ui.component.LocalClassroomReplacements
 import com.chow.pomegranate.ui.component.LoadingContent
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.builtins.ListSerializer
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 
@@ -82,56 +73,39 @@ private val eventFilters = listOf(
     EventState.Finished to Res.string.ended,
 )
 
+internal fun myEventsState(selected: Int) = eventFilters[selected].first
+
+@Composable
+internal fun MyEventsFilters(selected: Int, onSelect: (Int) -> Unit) {
+    ScrollableChipRow(eventFilters.size, selected) { index, modifier ->
+        FilterChip(
+            selected = selected == index,
+            onClick = { if (selected != index) onSelect(index) },
+            modifier = modifier,
+            label = { Text(stringResource(eventFilters[index].second)) },
+            leadingIcon = if (selected == index) ({
+                Icon(Icons.Rounded.Check, null, Modifier.size(18.dp))
+            }) else null,
+        )
+    }
+}
+
 @Composable
 internal fun MyEventsContent(
+    selected: Int,
     gridState: LazyGridState,
-    refreshToken: Int,
+    page: MyEventsPage,
     query: String,
     onRefresh: () -> Unit,
     bottomPadding: Dp,
-    cacheStatus: MutableState<QueryCacheStatus>,
 ) {
     val repository = koinInject<StudyCatalogRepository>()
-    val backStack = LocalBackStack.current
-    var selected by rememberSaveable { mutableIntStateOf(0) }
     val (state, label) = eventFilters[selected]
-    Column(Modifier.fillMaxSize()) {
-        ToolbarFilterRow(Modifier.fillMaxWidth()) {
-            itemsIndexed(eventFilters) { index, (_, text) ->
-                FilterChip(
-                    selected = selected == index,
-                    onClick = {
-                        if (selected != index) {
-                            gridState.requestScrollToItem(0)
-                            selected = index
-                            if (backStack.lastOrNull()
-                                    .studyDetailRoute()?.eventId != null
-                            ) backStack.removeLastOrNull()
-                        }
-                    },
-                    label = { Text(stringResource(text)) },
-                    leadingIcon = if (selected == index) ({
-                        Icon(
-                            Icons.Rounded.Check,
-                            null,
-                            Modifier.size(18.dp)
-                        )
-                    }) else null,
-                )
-            }
-        }
-        Box(Modifier.fillMaxSize()) {
-            AcademicQueryContent(
-                state, secondClassroom = true, refreshToken = refreshToken, onRefresh = onRefresh,
-                snapshot = AcademicQuerySnapshot("my_events:${state.name}", ListSerializer(StudyRecord.serializer())),
-                cacheStatus = cacheStatus,
-                load = { repository.myEvents(state) },
-            ) { firstPage ->
-                // AcademicQueryContent 按账号和筛选条件隔离，刷新后不再展示上次翻页的结果。
-                key(firstPage, refreshToken, query) {
-                    MyEventsList(firstPage, state, label, gridState, bottomPadding, repository, query)
-                }
-            }
+    AcademicQueryResult(
+        page.result, page.refreshing, onRefresh, onRetry = onRefresh, secondClassroom = true,
+    ) { firstPage ->
+        key(state, firstPage, page.revision, query) {
+            MyEventsList(firstPage, state, label, gridState, bottomPadding, repository, query)
         }
     }
 }

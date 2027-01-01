@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.ui.component.AnimatedStaggeredCardGrid
+import com.chow.pomegranate.ui.component.AcademicTimestampHistory
 import com.chow.pomegranate.ui.component.CachedAcademicTimestamp
 import com.chow.pomegranate.completion_credit_ratio
 import com.chow.pomegranate.degree_gpa
@@ -59,6 +60,7 @@ internal fun GraduationAuditScreen() {
     val pager = rememberPagerState { labels.size }
     val scope = rememberCoroutineScope()
     val refresh = remember(owner) { mutableStateListOf(0, 0) }
+    val timestamps = remember(owner) { AcademicTimestampHistory() }
     val cacheStatuses = remember(owner) { List(labels.size) { mutableStateOf(QueryCacheStatus()) } }
     AcademicQueryScaffold(
         title = stringResource(Res.string.graduation_audit),
@@ -67,9 +69,13 @@ internal fun GraduationAuditScreen() {
             StudyTabs(labels, pager.currentPage) { index ->
                 scope.launch { pager.animateScrollToPage(index) }
             }
-            key(owner, pager.currentPage) {
-                val status = cacheStatuses[pager.currentPage].value
-                CachedAcademicTimestamp(status.timestamp, status.updating)
+            val page = pager.currentPage
+            key(owner, page) {
+                val status = cacheStatuses[page].value
+                CachedAcademicTimestamp(
+                    status.timestamp, status.updating,
+                    consumeTimestamp = { timestamps.consume(page, it) },
+                )
             }
         },
     ) {

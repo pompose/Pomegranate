@@ -70,6 +70,7 @@ private fun CetScreen(viewModel: CetViewModel = koinViewModel()) {
     AcademicRefreshFeedback(viewModel.refreshFailures)
     val refreshing by viewModel.isRefreshing.collectAsState()
     val backStack = LocalBackStack.current
+    val timestamps = remember(viewModel) { AcademicTimestampHistory() }
     val pager = rememberPagerState { 2 }
     val scope = rememberCoroutineScope()
     val gridState = rememberLazyGridState()
@@ -109,7 +110,10 @@ private fun CetScreen(viewModel: CetViewModel = koinViewModel()) {
                 ) { index -> scope.launch { pager.animateScrollToPage(index) } }
                 if (pager.currentPage == 0) {
                     val current = state as? CetUiState.Success
-                    CachedAcademicTimestamp(current?.cachedAtMillis, updating = current?.updating == true, manualRefresh = refreshing)
+                    CachedAcademicTimestamp(
+                        current?.cachedAtMillis, updating = current?.updating == true, manualRefresh = refreshing,
+                        consumeTimestamp = { timestamps.consume(Unit, it) },
+                    )
                 }
             },
         )

@@ -81,6 +81,7 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.ui.component.AnimatedLazyColumn
+import com.chow.pomegranate.ui.component.AcademicTimestampHistory
 import com.chow.pomegranate.ui.component.CachedAcademicTimestamp
 import com.chow.pomegranate.campus_card
 import com.chow.pomegranate.campus_card_balance_electricity
@@ -160,6 +161,7 @@ private fun CampusCardScreen(viewModel: CampusCardViewModel = koinViewModel()) {
     val backStack = LocalBackStack.current
     val uriHandler = LocalUriHandler.current
     val ready = state.login == CampusCardLogin.Ready
+    val timestamps = remember(currentAccount, state.demo) { AcademicTimestampHistory() }
     val fees = CampusFee.entries
     val pager = rememberPagerState(initialPage = state.fee.ordinal) { fees.size }
     val scope = rememberCoroutineScope()
@@ -225,6 +227,7 @@ private fun CampusCardScreen(viewModel: CampusCardViewModel = koinViewModel()) {
                             state.feeResults[fee]?.cachedAtMillis,
                             updating = fee == state.fee && state.busy,
                             manualRefresh = state.refreshing,
+                            consumeTimestamp = { timestamps.consume(fee, it) },
                         )
                     }
                 }

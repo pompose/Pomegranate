@@ -89,6 +89,7 @@ private fun TranscriptScreen(viewModel: TranscriptViewModel = koinViewModel()) {
     val selectedDetailId = if (isStudyTwoPane()) {
         (backStack.lastOrNull() as? TranscriptDetailRoute)?.detail?.id
     } else null
+    val timestamps = remember(viewModel) { AcademicTimestampHistory() }
     val pager = rememberPagerState { 2 }
     val scope = rememberCoroutineScope()
     var termMenu by remember { mutableStateOf(false) }
@@ -241,6 +242,7 @@ private fun TranscriptScreen(viewModel: TranscriptViewModel = koinViewModel()) {
                             if (coursePage) content?.courseCachedAt else content?.levelCachedAt,
                             updating = (if (coursePage) content?.courseUpdating else content?.levelUpdating) == true,
                             manualRefresh = refreshing,
+                            consumeTimestamp = { timestamps.consume(coursePage, it) },
                         )
                     }
                 },

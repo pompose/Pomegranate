@@ -35,6 +35,13 @@ import kotlin.time.TimeSource
 
 private const val MinimumTimestampVisibilityMillis = 2_000L
 
+/** 放在会被切换销毁的页签外。不同数据源即使同步时间相同，也各自提示一次。 */
+internal class AcademicTimestampHistory {
+    private val shown = mutableMapOf<Any, Long>()
+
+    fun consume(source: Any, timestamp: Long): Boolean = shown.put(source, timestamp) != timestamp
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CachedAcademicTimestamp(
@@ -54,7 +61,7 @@ internal fun CachedAcademicTimestamp(
 
     LaunchedEffect(syncedAtMillis, showUpdating, accessibilityManager) {
         if (syncedAtMillis != null && (displayedTimestamp != syncedAtMillis || !visible)) {
-            if (!consumeTimestamp(syncedAtMillis) && !showUpdating) return@LaunchedEffect
+            if (!consumeTimestamp(syncedAtMillis)) return@LaunchedEffect
             displayedTimestamp = syncedAtMillis
             shownAt = TimeSource.Monotonic.markNow()
             visible = true

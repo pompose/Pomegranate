@@ -65,6 +65,8 @@ class StudyCatalogViewModel(
         publish(state.value.copy(query = query))
     }
 
+    internal val myEvents by lazy { MyEventsPages(viewModelScope, session, snapshots, repository) }
+
     private val pages = NumberedPager<StudyCatalog>(viewModelScope)
     private var request: Job? = null
     private var feature: AcademicFeature? = null
@@ -82,7 +84,7 @@ class StudyCatalogViewModel(
         return true
     }
 
-    private fun sessionAccount() = session.userId.value?.let { id ->
+    internal fun sessionAccount() = session.userId.value?.let { id ->
         LocalAccount(id, session.accounts.value.any { it.isActive && it.isDemo })
     }
 
@@ -143,6 +145,9 @@ class StudyCatalogViewModel(
         val sameOwner = this.feature == feature && loadedForAccount == account
         if (imported || !sameOwner || state.value.semester != semester) auditSelection = null
         if (!sameOwner) {
+            if (feature == AcademicFeature.Extracurricular || this.feature == AcademicFeature.Extracurricular) {
+                myEvents.reset(account)
+            }
             lastProgressTimestamp = null
             pages.reset()
             tabStates.value = emptyMap()

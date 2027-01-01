@@ -57,6 +57,7 @@ import com.chow.pomegranate.service.academic.affairs.model.ExemptionItem
 import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.ui.component.AcademicRefreshFeedback
 import com.chow.pomegranate.ui.component.AnimatedLazyRow
+import com.chow.pomegranate.ui.component.AcademicTimestampHistory
 import com.chow.pomegranate.ui.component.CachedAcademicTimestamp
 import com.chow.pomegranate.ui.component.EmptyContent
 import com.chow.pomegranate.ui.component.ExpansionArrow
@@ -81,6 +82,7 @@ internal fun ExemptionScreen(viewModel: ExemptionViewModel = koinViewModel()) {
     val data = state.result as? LocalAcademicLoad.Data
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable(semester) { mutableStateOf("") }
+    val timestamps = remember(viewModel) { AcademicTimestampHistory() }
     val listState = key(semester) { rememberLazyListState() }
     var selectedStatus by rememberSaveable(semester) { mutableStateOf<String?>(null) }
     val options = remember(data?.value) { data?.value?.items.orEmpty().map { it.statusKey() }.distinct() }
@@ -121,7 +123,10 @@ internal fun ExemptionScreen(viewModel: ExemptionViewModel = koinViewModel()) {
                     }
                 }
                 key(semester) {
-                    CachedAcademicTimestamp(data?.cachedAtMillis, state.updating, state.refreshing)
+                    CachedAcademicTimestamp(
+                        data?.cachedAtMillis, state.updating, state.refreshing,
+                        consumeTimestamp = { timestamps.consume(semester, it) },
+                    )
                 }
             }
         },

@@ -48,6 +48,7 @@ import com.chow.pomegranate.my_academic_program
 import com.chow.pomegranate.no_degree_plan
 import com.chow.pomegranate.other_academic_programs
 import com.chow.pomegranate.refresh
+import com.chow.pomegranate.ui.component.AcademicTimestampHistory
 import com.chow.pomegranate.ui.component.CachedAcademicTimestamp
 import com.chow.pomegranate.ui.component.AcademicRefreshFeedback
 import com.chow.pomegranate.ui.component.BackIconButton
@@ -95,6 +96,7 @@ private fun AcademicProgramScreen(
     AcademicRefreshFeedback(viewModel.refreshFailures)
     AcademicRefreshFeedback(searchViewModel.refreshFailures)
 
+    val timestamps = remember(viewModel) { AcademicTimestampHistory() }
     val pager = rememberPagerState(initialPage = initialPage) { 2 }
     val scope = rememberCoroutineScope()
     val myLabel = stringResource(Res.string.my_academic_program)
@@ -191,7 +193,10 @@ private fun AcademicProgramScreen(
                         )
                     }
                     if (comparing || pager.currentPage == 0) {
-                        CachedAcademicTimestamp(saved?.cachedAtMillis, updating = saved?.updating == true, manualRefresh = refreshing)
+                        CachedAcademicTimestamp(
+                            saved?.cachedAtMillis, updating = saved?.updating == true, manualRefresh = refreshing,
+                            consumeTimestamp = { timestamps.consume(Unit, it) },
+                        )
                     }
                 },
             )

@@ -161,6 +161,7 @@ private fun ExamScreen(viewModel: ExamViewModel = koinViewModel()) {
     val state by viewModel.uiState.collectAsState()
     AcademicRefreshFeedback(viewModel.refreshFailures)
     val refreshing by viewModel.isRefreshing.collectAsState()
+    val timestamps = remember(viewModel) { AcademicTimestampHistory() }
     val semester by viewModel.semester.collectAsState()
     val language = LocalAppLanguage.current
     val backStack = LocalBackStack.current
@@ -302,7 +303,10 @@ private fun ExamScreen(viewModel: ExamViewModel = koinViewModel()) {
                         }
                     }
                     key(semester) {
-                        CachedAcademicTimestamp(current?.cachedAtMillis, updating = current?.syncing == true, manualRefresh = refreshing)
+                        CachedAcademicTimestamp(
+                            current?.cachedAtMillis, updating = current?.syncing == true, manualRefresh = refreshing,
+                            consumeTimestamp = { timestamps.consume(semester, it) },
+                        )
                     }
                 },
             )
