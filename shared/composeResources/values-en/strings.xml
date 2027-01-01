@@ -1059,6 +1059,7 @@
     <string name="point_limit">Point limit</string>
     <string name="point_score">Points</string>
     <string name="points">points</string>
+    <string name="points_short">pts</string>
     <string name="points_average">Average points</string>
     <string name="points_awarded_at">Awarded on</string>
     <string name="points_earned">Points earned</string>
@@ -1133,8 +1134,8 @@
     <string name="replacement_course_example">For example, Adv. Math</string>
     <string name="replacement_value">Replace with %1$s</string>
     <string name="required_credits">Credits required</string>
-    <string name="requirement_met">Requirement met</string>
-    <string name="requirement_not_met">Requirement not met</string>
+    <string name="requirement_met">Met</string>
+    <string name="requirement_not_met">Not met</string>
     <string name="research_interests">Research interests</string>
     <string name="restore_academic_data">Restore university information</string>
     <string name="restore_default">Restore default</string>

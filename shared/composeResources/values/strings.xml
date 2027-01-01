@@ -1097,6 +1097,7 @@
     <string name="point_limit">分数上限</string>
     <string name="point_score">分数</string>
     <string name="points">分</string>
+    <string name="points_short">分</string>
     <string name="points_average">平均分</string>
     <string name="points_awarded_at">获得时间</string>
     <string name="points_earned">已获分数</string>

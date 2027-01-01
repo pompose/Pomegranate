@@ -234,7 +234,7 @@ fun StudyRecordCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                } else Icon(
+                } else if (!record.id.startsWith("extracurricular:")) Icon(
                     Icons.AutoMirrored.Rounded.ArrowForward,
                     null,
                     Modifier.size(18.dp),

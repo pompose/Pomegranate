@@ -24,7 +24,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.credits
-import com.chow.pomegranate.points
+import com.chow.pomegranate.points_short
 import com.chow.pomegranate.progress_course_count
 import com.chow.pomegranate.progress_credit_fraction
 import com.chow.pomegranate.progress_credit_gap
@@ -54,38 +54,37 @@ internal fun StudyAchievementCard(
     val content: @Composable (Boolean) -> Unit = { pressed ->
         val unit = when (result.unit) {
             "学分" -> stringResource(Res.string.credits)
-            "分" -> stringResource(Res.string.points)
+            "分" -> stringResource(Res.string.points_short)
             else -> result.unit
         }
-        Column(
-            Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ExpressiveIconBadge(icon, index, pressed, Modifier.size(32.dp), iconSize = 18.dp)
-                Text(record.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                if (onClick != null) Icon(
-                    Icons.AutoMirrored.Rounded.ArrowForward,
-                    null,
-                    Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            ExpressiveIconBadge(icon, index, pressed, Modifier.size(32.dp), iconSize = 18.dp)
             FlowRow(
-                Modifier.fillMaxWidth(),
+                Modifier.weight(1f),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                itemVerticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    "${credit(result.earned)} / ${credit(result.required)} $unit",
-                    style = MaterialTheme.typography.titleMedium
-                )
+                Column(Modifier.padding(end = 8.dp)) {
+                    Text(record.title, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "${credit(result.earned)} / ${credit(result.required)} $unit",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 AchievementStatus(result)
             }
+            if (onClick != null) Icon(
+                Icons.AutoMirrored.Rounded.ArrowForward,
+                null,
+                Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
     if (onClick != null) ExpressiveActionCard(onClick, selected = selected) { content(it) }
