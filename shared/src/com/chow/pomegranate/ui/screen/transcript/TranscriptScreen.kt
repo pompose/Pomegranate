@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.twotone.School
 import androidx.compose.material.icons.twotone.SearchOff
@@ -319,9 +318,12 @@ private fun TranscriptScreen(viewModel: TranscriptViewModel = koinViewModel()) {
                             return@HorizontalPager
                         }
                         Column(Modifier.fillMaxSize()) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                                 val courses = tab == TranscriptTab.Course
                                 val empty = if (courses) courseItems.isEmpty() else levelGrades.isEmpty()
+                                val minCardWidth = 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                                val sidePadding = 16.dp
+                                val showLevelBadge = maxWidth - sidePadding * 2 >= minCardWidth
                                 if (empty) {
                                     val filtered = !courses && levelItems.isNotEmpty()
                                     EmptyContent(
@@ -334,12 +336,12 @@ private fun TranscriptScreen(viewModel: TranscriptViewModel = koinViewModel()) {
                                         contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
                                     )
                                 } else AnimatedCardGrid(
-                                    minWidth = 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f),
+                                    minWidth = minCardWidth,
                                     modifier = Modifier.widthIn(max = 1100.dp).fillMaxSize(),
                                     state = if (page == 0) courseGrid else levelGrid,
                                     contentPadding = PaddingValues(
-                                        start = 16.dp,
-                                        end = 16.dp,
+                                        start = sidePadding,
+                                        end = sidePadding,
                                         top = if (courses) 0.dp else ToolbarContentSpacing,
                                         bottom = padding.calculateBottomPadding() + if (courses) 4.dp else 16.dp,
                                     ),
@@ -390,7 +392,7 @@ private fun TranscriptScreen(viewModel: TranscriptViewModel = koinViewModel()) {
                                         val detailRoute = grade.detailRoute(index)
                                         LevelGradeCard(
                                             grade,
-                                            index,
+                                            badgeIndex = index.takeIf { showLevelBadge },
                                             isSelected = detailRoute.detail.id == selectedDetailId,
                                         ) { backStack.openTranscriptDetail(detailRoute) }
                                     }
@@ -502,37 +504,29 @@ private fun CourseGradesCard(
 }
 
 @Composable
-private fun LevelGradeCard(grade: LevelGrade, index: Int, isSelected: Boolean, onClick: () -> Unit) {
+private fun LevelGradeCard(grade: LevelGrade, badgeIndex: Int?, isSelected: Boolean, onClick: () -> Unit) {
     ExpressiveActionCard(onClick, selected = isSelected) { pressed ->
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                ExpressiveIconBadge(Icons.Rounded.Verified, index, pressed)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(grade.name, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        grade.date.toString(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (badgeIndex != null) ExpressiveIconBadge(Icons.Rounded.Verified, badgeIndex, pressed)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(grade.name, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    grade.score,
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Icon(
-                    Icons.AutoMirrored.Rounded.ArrowForward,
-                    null,
-                    Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    grade.date.toString(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            Text(
+                grade.score,
+                Modifier.widthIn(max = 100.dp),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.End,
+            )
         }
     }
 }
