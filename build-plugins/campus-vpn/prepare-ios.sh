@@ -14,6 +14,12 @@ case "$PLATFORM_NAME" in
     *) echo "Unsupported platform $PLATFORM_NAME" >&2; exit 1 ;;
 esac
 output="$DERIVED_FILE_DIR/CampusOpenConnect"
+if [[ "$PLATFORM_NAME" == macosx && -n ${POM_PREBUILT_TUNNEL:-} ]]; then
+    mkdir -p "$output/Headers"
+    cp "$POM_PREBUILT_TUNNEL/Headers/openconnect.h" "$output/Headers/"
+    cp "$POM_PREBUILT_TUNNEL/libopenconnect-all.a" "$output/"
+    exit 0
+fi
 sdk=$(xcrun --sdk "$PLATFORM_NAME" --show-sdk-path)
 work="$archives/$target-$(xcrun --sdk "$PLATFORM_NAME" --show-sdk-version)"
 mkdir -p "$work" "$output/Headers"

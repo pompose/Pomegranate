@@ -1,0 +1,57 @@
+name: Prebuild native dependencies
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'build-plugins/ocr/build.py'
+      - 'build-plugins/ocr/*/CMakeLists.txt'
+      - 'build-plugins/ocr/windows/tess4j.def'
+      - 'build-plugins/campus-vpn/*.h'
+      - 'build-plugins/campus-vpn/*.patch'
+      - 'build-plugins/campus-vpn/tunnel.c'
+      - 'build-plugins/campus-vpn/build.sh'
+      - 'build-plugins/campus-vpn/build-desktop.sh'
+      - 'build-plugins/campus-vpn/common.sh'
+      - 'build-plugins/campus-vpn/prepare-ios.sh'
+      - '.github/scripts/native_cache.py'
+      - '.github/actions/native/action.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - id: plan
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 .github/scripts/native_cache.py plan >> "$GITHUB_OUTPUT"
+
+  prebuild:
+    needs: plan
+    if: needs.plan.outputs.jobs != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - if: startsWith(matrix.target, 'windows-')
+        run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64-posix
+      - if: matrix.target == 'linux-vpn'
+        run: sudo apt-get update && sudo apt-get install -y libxml2-dev libssl-dev zlib1g-dev pkg-config
+      - if: startsWith(matrix.target, 'android-')
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358"'
+      - uses: ./.github/actions/native
+        with:
+          target: ${{ matrix.target }}

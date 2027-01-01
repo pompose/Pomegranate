@@ -11,7 +11,8 @@ version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/C
 xcodebuild -project desktopApp/src/macos/CampusVPN.xcodeproj -target DesktopHost \
     -sdk macosx -arch arm64 -configuration Release CODE_SIGNING_ALLOWED=NO \
     SYMROOT="$out/products" OBJROOT="$out/intermediates" TeamIdentifierPrefix="$team." \
-    MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$version" build
+    MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$version" \
+    POM_PREBUILT_TUNNEL="${POM_PREBUILT_TUNNEL:-}" build
 bundle="$out/products/Release/com.chow.pomegranate.app"
 ext="$bundle/Contents/Library/SystemExtensions/com.chow.pomegranate.MacCampusTunnel.systemextension"
 test -x "$ext/Contents/MacOS/com.chow.pomegranate.MacCampusTunnel"

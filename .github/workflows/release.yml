@@ -24,7 +24,7 @@ jobs:
       package-version: ${{ steps.version.outputs.package_version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Validate tag and extract version
         id: version
         run: python3 .github/scripts/release_version.py
@@ -36,7 +36,7 @@ jobs:
     env:
       RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: ./.github/actions/gradle-setup
       - name: Apply release version
         run: python .github/scripts/release_version.py --apply
@@ -45,10 +45,16 @@ jobs:
           SDK_PLATFORM=$(python3 -c 'import tomllib; print(tomllib.load(open("gradle/libs.versions.toml", "rb"))["versions"]["android-compileSdk"])')
           # The Android build uses this NDK to strip native symbols before signing.
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-$SDK_PLATFORM" "build-tools;37.0.0" "ndk;28.2.13676358"
+      - uses: ./.github/actions/native
+        with:
+          target: android-vpn
+      - uses: ./.github/actions/native
+        with:
+          target: android-ocr
       - name: Build arm64 Android APK with LSTM-only OCR
         run: |
-          ./gradlew :androidApp:assembleRelease -Parm64Only=true
-          python build-plugins/ocr/build.py android
+          ./gradlew :androidApp:assembleRelease -Parm64Only=true -x :androidApp:buildCampusVpn
+          python build-plugins/ocr/build.py android --android-libs build/ocr/android-libs
       - name: Sign and verify the optimized APK
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -71,96 +77,110 @@ jobs:
           "$tools/zipalign" -c -P 16 4 build/ocr/release.apk
           python .github/scripts/collect_android_apk.py
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: package-android
           path: artifacts/*.apk
           if-no-files-found: error
 
-  windows-ocr:
+  windows-native:
     needs: prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - name: Cross-compile x64 LSTM engine
+      - uses: actions/checkout@v6
+      - name: Install MinGW
         run: |
           sudo apt-get update
           sudo apt-get install -y g++-mingw-w64-x86-64-posix
-          python3 build-plugins/ocr/build.py windows
-      - name: Cross-compile Windows campus VPN
-        run: bash build-plugins/campus-vpn/build-desktop.sh Windows
-      - uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/native
+        with:
+          target: windows-ocr
+      - uses: ./.github/actions/native
+        with:
+          target: windows-vpn
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-vpn
           path: build/campusvpn/client-Windows/
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-ocr
           path: build/ocr/libtesseract555.dll
           if-no-files-found: error
 
-  desktop:
-    needs: [prepare, windows-ocr]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            platform: linux-x64
-            extension: deb
-          - os: windows-2022
-            platform: windows-x64
-            extension: msi
-    runs-on: ${{ matrix.os }}
+  linux:
+    needs: prepare
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
       PACKAGE_VERSION: ${{ needs.prepare.outputs.package-version }}
-      PACKAGE_EXTENSION: ${{ matrix.extension }}
-      PACKAGE_PLATFORM: ${{ matrix.platform }}
+      PACKAGE_EXTENSION: deb
+      PACKAGE_PLATFORM: linux-x64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: ./.github/actions/gradle-setup
         with:
           java-version: '25'
       - name: Apply release version
         run: python .github/scripts/release_version.py --apply
       - name: Install Linux packaging tools
-        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y fakeroot binutils libtesseract5 libxml2-dev libssl-dev zlib1g-dev pkg-config
-      - uses: actions/download-artifact@v4
-        if: runner.os == 'Windows'
+      - uses: ./.github/actions/native
+        with:
+          target: linux-vpn
+      - name: Build Linux installer
+        run: ./gradlew :desktopApp:packageDesktop -x :desktopApp:buildDesktopVpn
+      - name: Verify Linux installer dependencies
+        run: apt-get --simulate install ./desktopApp/build/compose/binaries/main-release/deb/*.deb
+      - name: Collect installer
+        run: python .github/scripts/collect_installer.py
+      - name: Verify packaged runtime and OCR
+        run: python .github/scripts/verify_desktop_runtime.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-${{ env.PACKAGE_PLATFORM }}
+          path: artifacts/*
+          if-no-files-found: error
+
+  windows:
+    needs: [prepare, windows-native]
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+      PACKAGE_VERSION: ${{ needs.prepare.outputs.package-version }}
+      PACKAGE_EXTENSION: msi
+      PACKAGE_PLATFORM: windows-x64
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/gradle-setup
+        with:
+          java-version: '25'
+      - name: Apply release version
+        run: python .github/scripts/release_version.py --apply
+      - uses: actions/download-artifact@v8
         with:
           name: windows-ocr
           path: build/ocr
-      - uses: actions/download-artifact@v4
-        if: runner.os == 'Windows'
+      - uses: actions/download-artifact@v8
         with:
           name: windows-vpn
           path: build/campusvpn/client-Windows
       - name: Configure WiX
-        if: runner.os == 'Windows'
         run: |
           echo "POMEGRANATE_WINDOWS_OCR_DLL=$(cygpath -w "$PWD/build/ocr/libtesseract555.dll")" >> "$GITHUB_ENV"
           test -n "$WIX"
           echo "WIX_PATH=$(cygpath -w "${WIX}bin")" >> "$GITHUB_ENV"
           printf '%s\n' "${WIX}bin" >> "$GITHUB_PATH"
-      - name: Build Linux installer
-        if: runner.os == 'Linux'
-        run: ./gradlew :desktopApp:packageDesktop
-      - name: Verify Linux installer dependencies
-        if: runner.os == 'Linux'
-        run: apt-get --simulate install ./desktopApp/build/compose/binaries/main-release/deb/*.deb
       - name: Build Windows installer
-        if: runner.os == 'Windows'
         shell: cmd
         run: call .\gradlew.bat :desktopApp:packageDesktop
       - name: Collect installer
         run: python .github/scripts/collect_installer.py
       - name: Build Windows portable application
-        if: runner.os == 'Windows'
         shell: cmd
         env:
           PACKAGE_FORMAT: app-image
@@ -168,11 +188,10 @@ jobs:
       - name: Verify packaged runtime and OCR
         run: python .github/scripts/verify_desktop_runtime.py
       - name: Package Windows portable ZIP
-        if: runner.os == 'Windows'
         run: python .github/scripts/package_windows_portable.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: package-${{ matrix.platform }}
+          name: package-${{ env.PACKAGE_PLATFORM }}
           path: artifacts/*
           if-no-files-found: error
 
@@ -190,16 +209,22 @@ jobs:
       PACKAGE_EXTENSION: dmg
       PACKAGE_PLATFORM: macos-arm64
     steps: &apple_steps
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: ./.github/actions/gradle-setup
         with:
           java-version: '25'
       - name: Apply release version
         run: python .github/scripts/release_version.py --apply
+      - uses: ./.github/actions/native
+        with:
+          target: macos-vpn
+      - uses: ./.github/actions/native
+        with:
+          target: macos-extension
       - name: Build macOS app and embed the VPN system extension
         run: |
-          ./gradlew :desktopApp:createReleaseDistributable
-          bash build-plugins/campus-vpn/build-macos-release.sh
+          ./gradlew :desktopApp:createReleaseDistributable -x :desktopApp:buildDesktopVpn
+          POM_PREBUILT_TUNNEL="$PWD/build/campusvpn/prebuilt/CampusOpenConnect" bash build-plugins/campus-vpn/build-macos-release.sh
       - name: Sign embedded JNI libraries before AOT training
         env:
           MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
@@ -228,7 +253,7 @@ jobs:
         run: python .github/scripts/collect_installer.py
       - name: Upload macOS installer
         id: upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: package-macos-arm64
           path: artifacts/*.dmg
@@ -245,20 +270,20 @@ jobs:
     steps: *apple_steps
 
   publish:
-    needs: [prepare, android, desktop, apple, apple_fallback]
+    needs: [prepare, android, linux, windows, apple, apple_fallback]
     if: >-
       ${{ !cancelled() && needs.prepare.result == 'success' && needs.android.result == 'success' &&
-          needs.desktop.result == 'success' &&
+          needs.linux.result == 'success' && needs.windows.result == 'success' &&
           (needs.apple.outputs.artifact-id != '' || needs.apple_fallback.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: package-*
           merge-multiple: true

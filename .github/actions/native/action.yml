@@ -1,0 +1,63 @@
+name: Native release dependency
+description: Restore an exact native build or compile it from pinned sources
+inputs:
+  target:
+    required: true
+    description: Native component to build
+runs:
+  using: composite
+  steps:
+    - id: fingerprint
+      shell: bash
+      run: python3 .github/scripts/native_cache.py "${{ inputs.target }}" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache/restore@v5
+      id: cache
+      with:
+        key: ${{ steps.fingerprint.outputs.key }}
+        path: ${{ steps.fingerprint.outputs.paths }}
+    - name: Compile native dependency
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        case "${{ inputs.target }}" in
+          windows-ocr) python3 build-plugins/ocr/build.py windows ;;
+          windows-vpn) bash build-plugins/campus-vpn/build-desktop.sh Windows ;;
+          linux-vpn) bash build-plugins/campus-vpn/build-desktop.sh Linux ;;
+          macos-vpn) bash build-plugins/campus-vpn/build-desktop.sh Darwin ;;
+          macos-extension)
+            PLATFORM_NAME=macosx DERIVED_FILE_DIR="$PWD/build/campusvpn/prebuilt" bash build-plugins/campus-vpn/prepare-ios.sh ;;
+          android-vpn) bash build-plugins/campus-vpn/build.sh ;;
+          android-ocr)
+            # A release can build directly from its APK on a miss, without fetching another AAR.
+            if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+              curl -fsSL --retry 3 https://jitpack.io/cz/adaptech/tesseract4android/tesseract4android/4.9.0/tesseract4android-4.9.0.aar -o "$RUNNER_TEMP/ocr.aar"
+              python3 build-plugins/ocr/build.py android --android-aar "$RUNNER_TEMP/ocr.aar" --android-libs build/ocr/android-libs
+            fi ;;
+          *) exit 1 ;;
+        esac
+    # These files normally come from the Gradle tasks that release packaging skips.
+    - name: Check VPN binaries and resources
+      if: endsWith(inputs.target, '-vpn') || inputs.target == 'macos-extension'
+      shell: bash
+      run: |
+        case "${{ inputs.target }}" in
+          android-vpn)
+            test -s androidApp/build/campusvpn/arm64-v8a/libcampusvpn.so
+            test -s androidApp/build/campusvpn-assets/licenses/json-parser.txt ;;
+          macos-extension)
+            test -s build/campusvpn/prebuilt/CampusOpenConnect/libopenconnect-all.a
+            test -s build/campusvpn/prebuilt/CampusOpenConnect/Headers/openconnect.h ;;
+          windows-vpn)
+            test -s build/campusvpn/client-Windows/openconnect.exe
+            test -s build/campusvpn/client-Windows/wintun.dll
+            test -s build/campusvpn/client-Windows/vpnc-script-win.js ;;
+          *)
+            test -x "build/campusvpn/client-$(uname -s)/openconnect"
+            test -s "build/campusvpn/client-$(uname -s)/vpnc-script" ;;
+        esac
+    # Tag caches are isolated from other tags. Only populate the default branch's cache.
+    - uses: actions/cache/save@v5
+      if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+      with:
+        key: ${{ steps.fingerprint.outputs.key }}
+        path: ${{ steps.fingerprint.outputs.paths }}
