@@ -1,14 +1,11 @@
 package com.chow.pomegranate.ui.screen.exam
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -92,7 +89,6 @@ import com.chow.pomegranate.original_classroom
 import com.chow.pomegranate.original_name
 import com.chow.pomegranate.refresh
 import com.chow.pomegranate.retry
-import com.chow.pomegranate.search
 import com.chow.pomegranate.service.academic.affairs.model.CourseExam
 import com.chow.pomegranate.service.foundation.Campus
 import com.chow.pomegranate.ui.component.*
@@ -160,7 +156,6 @@ internal fun examTimeNow(): LocalDateTime {
     }.value
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ExamScreen(viewModel: ExamViewModel = koinViewModel()) {
     val state by viewModel.uiState.collectAsState()
@@ -228,12 +223,9 @@ private fun ExamScreen(viewModel: ExamViewModel = koinViewModel()) {
                     })
                 },
                 actions = {
-                    if (state is ExamUiState.Success) IconButton(onClick = {
+                    if (state is ExamUiState.Success) StudySearchButton(searching, query) {
                         searching = !searching
-                        query = ""
                         dismissDetail()
-                    }) {
-                        Icon(Icons.Rounded.Search, stringResource(Res.string.search))
                     }
                     IconButton(enabled = active != null, onClick = { openImports() }) {
                         Icon(Icons.Rounded.Storage, stringResource(Res.string.exam_data_manage))
@@ -289,20 +281,13 @@ private fun ExamScreen(viewModel: ExamViewModel = koinViewModel()) {
                 },
                 footer = {
                     val current = state as? ExamUiState.Success
-                    val motion = MaterialTheme.motionScheme
-                    AnimatedVisibility(
+                    AnimatedStudySearch(
                         visible = searching && current != null,
-                        enter = expandVertically(motion.fastSpatialSpec(), expandFrom = Alignment.Top) +
-                            fadeIn(motion.fastEffectsSpec()),
-                        exit = shrinkVertically(motion.fastSpatialSpec(), shrinkTowards = Alignment.Top) +
-                            fadeOut(motion.fastEffectsSpec()),
-                    ) {
-                        StudySearch(
-                            query, { query = it; gridState.requestScrollToItem(0) },
-                            stringResource(Res.string.exam_list_search),
-                            Modifier.padding(horizontal = 16.dp).padding(top = 8.dp),
-                        )
-                    }
+                        query = query,
+                        onQueryChange = { query = it; gridState.requestScrollToItem(0) },
+                        hasFilters = true,
+                        hint = Res.string.exam_list_search,
+                    )
                     if (current != null) AnimatedLazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -445,6 +430,7 @@ private fun ExamScreen(viewModel: ExamViewModel = koinViewModel()) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ExamCard(
     exam: CourseExam,
@@ -484,7 +470,8 @@ private fun ExamCard(
                 with(LocalDensity.current) { width.toDp() + 12.dp }
             }
             Column(
-                Modifier.fillMaxWidth().animateContentSize().padding(horizontal = 16.dp, vertical = 14.dp),
+                Modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (featured) {

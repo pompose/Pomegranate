@@ -720,7 +720,6 @@
     <string name="color_value">颜色值</string>
     <string name="completed">已完成</string>
     <string name="completion_credit_ratio">结业学分比率</string>
-    <string name="completion_status">完成情况</string>
     <string name="confirm_drop_multiple_courses">确认退选 %1$s 门课程</string>
     <string name="confirm_system_installation">请在系统安装界面确认更新。</string>
     <string name="connect_webvpn">连接 WebVPN</string>
@@ -798,7 +797,6 @@
     <string name="credit_count">%1$s 学分</string>
     <string name="credit_fraction">%1$s / %2$s 学分</string>
     <string name="credit_hours_summary">%1$s 学分 · %2$s 学时 · %3$s</string>
-    <string name="credits_remaining_summary"> · 还需 %1$s 学分</string>
     <string name="credits_unconfirmed">学分待确认</string>
     <string name="cross_major_courses">跨专业</string>
     <string name="cross_year_courses">跨年级</string>
@@ -1091,6 +1089,27 @@
     <string name="previous_month">上个月</string>
     <string name="previous_week">上一周</string>
     <string name="professional_title">职称</string>
+    <string name="progress_search_hint">搜索名称、课程或编号</string>
+    <string name="progress_suggested_term">建议学期</string>
+    <string name="progress_categories">课程类别</string>
+    <string name="progress_by_semester">按学期</string>
+    <string name="progress_unspecified_short">未明确</string>
+    <string name="progress_unspecified_semester">学期未明确</string>
+    <string name="progress_semester_number">第 %1$s 学期</string>
+    <plurals name="progress_credit_gap">
+        <item quantity="other">还差 %1$s 学分</item>
+    </plurals>
+    <plurals name="progress_credit_fraction">
+        <item quantity="other">%1$s / %2$s 学分</item>
+    </plurals>
+    <plurals name="progress_course_count">
+        <item quantity="other">%1$s 门课程</item>
+    </plurals>
+    <string name="progress_calculation_title">学业进度计算说明</string>
+    <string name="progress_calculation_note">学业进度根据最近同步的教务数据实时计算，可能比毕业审核更早反映成绩变化。</string>
+    <string name="progress_category_met">类别已达标</string>
+    <string name="progress_credits_met">学分已达标</string>
+    <string name="progress_elective_note">请按培养方案核对选课要求，未完成的课程不一定都需修读。</string>
     <string name="progress_unconfirmed">进度待确认</string>
     <string name="project_points">项目分数</string>
     <string name="proxy_suffix"> · 代理</string>
@@ -1104,6 +1123,7 @@
     <string name="ready_to_install">待安装</string>
     <string name="recent_courses">近四学期主讲课程</string>
     <string name="recommended_semester">建议修读学期</string>
+    <string name="recommended_semester_with_source">%1$s（第 %2$s 学期）</string>
     <string name="record_details">记录详情</string>
     <string name="records">记录</string>
     <string name="refresh_failed">刷新失败，请重试。</string>

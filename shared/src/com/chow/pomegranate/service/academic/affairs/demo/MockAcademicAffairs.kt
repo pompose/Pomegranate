@@ -416,32 +416,8 @@ private class InMemoryAcademicAffairs(private val owner: () -> String) : Academi
                 )
             })
 
-        override suspend fun getAcademicProgress(isPrimary: Boolean) = AcademicProgress(
-            owner(), isPrimary,
-            listOf(
-                "通识教育课程",
-                if (isPrimary) "专业基础课程" else "辅修专业课程",
-                "专业核心课程",
-                "专业方向课程",
-                "跨学科课程",
-                "创新创业",
-                "实践教学",
-                "毕业论文与设计"
-            ).mapIndexed { index, name ->
-                AcademicProgressModule(name, 72.0, 18.0 + index * 3, (0 until 24).map { i ->
-                    AcademicProgressCourse(
-                        name,
-                        if (i < 6) "必修" else "选修",
-                        "DEMO-$index-$i",
-                        demoCourseNames[(index * 7 + i) % demoCourseNames.size],
-                        3.0,
-                        "${i / 2 + 1}",
-                        null,
-                        if (i < 6) 18.0 else 54.0,
-                        if (i < 6 + index) 3.0 else 0.0
-                    )
-                })
-            })
+        override suspend fun getAcademicProgress(isPrimary: Boolean) =
+            demoAcademicProgress(owner(), isPrimary)
 
         override suspend fun getAcademicAlert(pageIndex: Int): AcademicAlert {
             require(pageIndex >= 1)

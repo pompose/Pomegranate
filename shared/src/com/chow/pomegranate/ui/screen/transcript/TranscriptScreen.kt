@@ -13,7 +13,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.twotone.School
 import androidx.compose.material.icons.twotone.SearchOff
@@ -59,6 +58,7 @@ import com.chow.pomegranate.transcript_switch_to_compact_layout
 import com.chow.pomegranate.transcript_switch_to_full_layout
 import com.chow.pomegranate.ui.component.*
 import com.chow.pomegranate.ui.navigation.LocalBackStack
+import com.chow.pomegranate.ui.screen.feature.AcademicInfoActions
 import com.chow.pomegranate.ui.screen.login.LoginRoute
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -110,73 +110,75 @@ private fun TranscriptScreen(viewModel: TranscriptViewModel = koinViewModel()) {
         if (settledTab != pager.settledPage) dismissDetail()
         settledTab = pager.settledPage
     }
+    var courseSearching by rememberSaveable { mutableStateOf(filters.courseKeyword.isNotEmpty()) }
+    var levelSearching by rememberSaveable { mutableStateOf(filters.levelKeyword.isNotEmpty()) }
+    val coursePage = pager.currentPage == 0
+    val searching = if (coursePage) courseSearching else levelSearching
+    val keyword = if (coursePage) filters.courseKeyword else filters.levelKeyword
+    fun changeKeyword(value: String) {
+        if (coursePage) viewModel.submitCourseKeyword(value) else viewModel.submitLevelKeyword(value)
+        grid.requestScrollToItem(0)
+        dismissDetail()
+    }
     Scaffold(topBar = {
-        PomTopAppBar(
-            title = { Text(stringResource(Res.string.score)) },
-            navigationIcon = { BackIconButton(onClick = { dismissDetail(); backStack.removeLastOrNull() }) },
-            actions = {
-                if (pager.currentPage == 0 && overview != null) IconButton(
-                    onClick = { backStack.add(TranscriptOverviewRoute(overview)) }
-                ) { Icon(Icons.Outlined.Info, stringResource(Res.string.course_overview)) }
-                if (pager.currentPage == 0 && visibleResult?.isSuccess == true) {
-                    val label = stringResource(
-                        if (compactCourseGrades == true) Res.string.transcript_switch_to_full_layout
-                        else Res.string.transcript_switch_to_compact_layout
-                    )
-                    PomTooltipBox(tooltip = { PlainTooltip { Text(label) } }) {
-                        IconButton(onClick = viewModel::toggleCourseGradeLayout, enabled = compactCourseGrades != null) {
-                            Icon(
-                                if (compactCourseGrades == true) Icons.Rounded.ViewAgenda else Icons.Rounded.DensitySmall,
-                                contentDescription = label,
-                            )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val compact = maxWidth < 272.dp + 112.dp * LocalDensity.current.fontScale
+            PomTopAppBar(
+                title = { Text(stringResource(Res.string.score)) },
+                navigationIcon = { BackIconButton(onClick = { dismissDetail(); backStack.removeLastOrNull() }) },
+                actions = {
+                    if (visibleResult?.isSuccess == true) StudySearchButton(searching, keyword) {
+                        if (coursePage) courseSearching = !searching else levelSearching = !searching
+                    }
+                    if (pager.currentPage == 0 && visibleResult?.isSuccess == true) {
+                        val label = stringResource(
+                            if (compactCourseGrades == true) Res.string.transcript_switch_to_full_layout
+                            else Res.string.transcript_switch_to_compact_layout
+                        )
+                        PomTooltipBox(tooltip = { PlainTooltip { Text(label) } }) {
+                            IconButton(onClick = viewModel::toggleCourseGradeLayout, enabled = compactCourseGrades != null) {
+                                Icon(
+                                    if (compactCourseGrades == true) Icons.Rounded.ViewAgenda else Icons.Rounded.DensitySmall,
+                                    contentDescription = label,
+                                )
+                            }
                         }
                     }
-                }
-                IconButton(onClick = viewModel::refresh) {
-                    Icon(
-                        Icons.Rounded.Refresh,
-                        stringResource(Res.string.refresh)
-                    )
-                }
-            },
-            footer = {
-                StudyTabs(
-                    listOf(
-                        stringResource(Res.string.course_transcript),
-                        stringResource(Res.string.level_transcript)
-                    ),
-                    pager.currentPage,
-                    showDivider = visibleResult?.isSuccess == true,
-                ) { index ->
-                    dismissDetail()
-                    scope.launch { pager.animateScrollToPage(index) }
-                }
-                if (visibleResult?.isSuccess == true) key(pager.currentPage) {
-                    val page = pager.currentPage
-                    Column(
-                        Modifier.padding(
-                            start = 16.dp, end = 16.dp, top = 8.dp,
-                            bottom = if (page == 0) 0.dp else 8.dp,
-                        ),
-                    ) {
-                        StudySearch(
-                            if (page == 0) filters.courseKeyword else filters.levelKeyword,
-                            {
-                                if (page == 0) {
-                                    viewModel.submitCourseKeyword(it); courseGrid.requestScrollToItem(
-                                        0
-                                    ); dismissDetail()
-                                } else {
-                                    viewModel.submitLevelKeyword(it); levelGrid.requestScrollToItem(
-                                        0
-                                    ); dismissDetail()
-                                }
-                            },
-                            if (page == 0) stringResource(Res.string.search_course_or_course_code) else stringResource(
-                                Res.string.search_exam_name
-                            )
+                    if (coursePage && overview != null) AcademicInfoActions(
+                        compact, stringResource(Res.string.course_overview),
+                        onInfo = { backStack.add(TranscriptOverviewRoute(overview)) },
+                        onRefresh = viewModel::refresh,
+                    ) else IconButton(onClick = viewModel::refresh) {
+                        Icon(
+                            Icons.Rounded.Refresh,
+                            stringResource(Res.string.refresh)
                         )
-                        if (page == 0) FlowRow(
+                    }
+                },
+                footer = {
+                    StudyTabs(
+                        listOf(
+                            stringResource(Res.string.course_transcript),
+                            stringResource(Res.string.level_transcript)
+                        ),
+                        pager.currentPage,
+                    ) { index ->
+                        dismissDetail()
+                        scope.launch { pager.animateScrollToPage(index) }
+                    }
+                    AnimatedToolbarContent(pager.currentPage) { page ->
+                        val courses = page == 0
+                        val result = if (courses) content?.course else content?.level
+                        if (result?.isSuccess != true) return@AnimatedToolbarContent
+                        AnimatedStudySearch(
+                            visible = if (courses) courseSearching else levelSearching,
+                            query = if (courses) filters.courseKeyword else filters.levelKeyword,
+                            onQueryChange = { if (page == pager.currentPage) changeKeyword(it) },
+                            hasFilters = courses,
+                            hint = if (courses) Res.string.search_course_or_course_code else Res.string.search_exam_name,
+                        )
+                        if (courses) FlowRow(
+                            modifier = Modifier.padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             itemVerticalAlignment = Alignment.CenterVertically
                         ) {
@@ -235,14 +237,16 @@ private fun TranscriptScreen(viewModel: TranscriptViewModel = koinViewModel()) {
                                 })
                         }
                     }
-                    CachedAcademicTimestamp(
-                        if (page == 0) content?.courseCachedAt else content?.levelCachedAt,
-                        updating = (if (page == 0) content?.courseUpdating else content?.levelUpdating) == true,
-                        manualRefresh = refreshing,
-                    )
-                }
-            },
-        )
+                    if (visibleResult?.isSuccess == true) key(pager.currentPage) {
+                        CachedAcademicTimestamp(
+                            if (coursePage) content?.courseCachedAt else content?.levelCachedAt,
+                            updating = (if (coursePage) content?.courseUpdating else content?.levelUpdating) == true,
+                            manualRefresh = refreshing,
+                        )
+                    }
+                },
+            )
+        }
     }, floatingActionButton = {
         if (visibleResult?.isSuccess == true) BackToTopButton(grid)
     }) { padding ->

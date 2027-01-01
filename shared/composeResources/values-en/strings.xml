@@ -682,7 +682,6 @@
     <string name="color_value">Color value</string>
     <string name="completed">Completed</string>
     <string name="completion_credit_ratio">Completion credit ratio</string>
-    <string name="completion_status">Completion status</string>
     <string name="confirm_drop_multiple_courses">Drop %1$s courses?</string>
     <string name="confirm_system_installation">Confirm the installation in the system prompt.</string>
     <string name="connect_webvpn">Connect to WebVPN</string>
@@ -711,7 +710,7 @@
     <string name="course_edits_local">Changes stay on this device when you refresh the timetable.</string>
     <string name="course_info_saved">Course information saved.</string>
     <string name="course_information">Course information</string>
-    <string name="course_kind">Course group</string>
+    <string name="course_kind">Course category</string>
     <string name="course_name">Course name</string>
     <string name="course_name_hint">Enter the course name or a short name</string>
     <string name="course_name_or_instructor_only">Search by course or instructor name. Other filters are unavailable for this group.</string>
@@ -760,7 +759,6 @@
     <string name="credit_count">%1$s credits</string>
     <string name="credit_fraction">%1$s / %2$s credits</string>
     <string name="credit_hours_summary">%1$s credits · %2$s class hours · %3$s</string>
-    <string name="credits_remaining_summary"> · %1$s credits remaining</string>
     <string name="credits_unconfirmed">Credits unconfirmed</string>
     <string name="cross_major_courses">Other majors</string>
     <string name="cross_year_courses">Other years</string>
@@ -1053,6 +1051,30 @@
     <string name="previous_month">Previous month</string>
     <string name="previous_week">Previous week</string>
     <string name="professional_title">Professional title</string>
+    <string name="progress_search_hint">Name, course or code</string>
+    <string name="progress_suggested_term">Suggested term</string>
+    <string name="progress_categories">Categories</string>
+    <string name="progress_by_semester">Semesters</string>
+    <string name="progress_unspecified_short">Unspecified</string>
+    <string name="progress_unspecified_semester">Unspecified semester</string>
+    <string name="progress_semester_number">Semester %1$s</string>
+    <plurals name="progress_credit_gap">
+        <item quantity="one">%1$s credit short</item>
+        <item quantity="other">%1$s credits short</item>
+    </plurals>
+    <plurals name="progress_credit_fraction">
+        <item quantity="one">%1$s / %2$s credit</item>
+        <item quantity="other">%1$s / %2$s credits</item>
+    </plurals>
+    <plurals name="progress_course_count">
+        <item quantity="one">%1$s course</item>
+        <item quantity="other">%1$s courses</item>
+    </plurals>
+    <string name="progress_calculation_title">How progress is calculated</string>
+    <string name="progress_calculation_note">Progress is calculated in real time from your last sync. Grade changes may appear here before they show up in your graduation audit.</string>
+    <string name="progress_category_met">Category credits met</string>
+    <string name="progress_credits_met">Credits met</string>
+    <string name="progress_elective_note">Check your study plan. You may not need every unfinished course.</string>
     <string name="progress_unconfirmed">Progress unconfirmed</string>
     <string name="project_points">Project points</string>
     <string name="proxy_suffix"> · Proxy</string>
@@ -1066,6 +1088,7 @@
     <string name="ready_to_install">Ready to install</string>
     <string name="recent_courses">Courses taught in the last four semesters</string>
     <string name="recommended_semester">Recommended semester</string>
+    <string name="recommended_semester_with_source">%1$s (semester %2$s)</string>
     <string name="record_details">Record details</string>
     <string name="records">Records</string>
     <string name="refresh_failed">Couldn’t refresh. Try again.</string>
@@ -1157,7 +1180,7 @@
     <string name="staff_category">Staff category</string>
     <string name="staff_id">Staff ID</string>
     <string name="starts_at">Starts at</string>
-    <string name="study_module_overview">Module overview</string>
+    <string name="study_module_overview">Modules</string>
     <string name="study_schedule_label">Schedule</string>
     <string name="submit_preferences">Submit preferences</string>
     <string name="submitting_courses">Submitting %1$s / %2$s</string>

@@ -3,7 +3,6 @@ package com.chow.pomegranate.ui.screen.campusmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -24,6 +23,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
@@ -54,12 +54,15 @@ import com.chow.pomegranate.data.local.PreferenceKeys
 import com.chow.pomegranate.repository.AppPreferenceRepository
 import com.chow.pomegranate.service.foundation.Campus
 import com.chow.pomegranate.ui.component.AnimatedLazyColumn
+import com.chow.pomegranate.ui.component.AnimatedSearchField
+import com.chow.pomegranate.ui.component.StudySearchButton
 import com.chow.pomegranate.ui.component.BackIconButton
 import com.chow.pomegranate.ui.component.ErrorContent
 import com.chow.pomegranate.ui.component.LoadingContent
 import com.chow.pomegranate.ui.component.LocalSnackbarHostState
 import com.chow.pomegranate.ui.component.PomSearchBar
 import com.chow.pomegranate.ui.component.PomTopAppBar
+import com.chow.pomegranate.ui.component.ScrollableChipRow
 import com.chow.pomegranate.ui.component.StudyTabs
 import com.chow.pomegranate.ui.component.StudyTextLink
 import com.chow.pomegranate.ui.component.ToolbarContentSpacing
@@ -150,11 +153,15 @@ private fun CampusMapScreen(route: CampusMapRoute) {
 }
 
 @Composable
-private fun CampusMapTopBar(footer: @Composable ColumnScope.() -> Unit = {}) {
+private fun CampusMapTopBar(
+    actions: @Composable RowScope.() -> Unit = {},
+    footer: @Composable ColumnScope.() -> Unit = {},
+) {
     val backStack = LocalBackStack.current
     PomTopAppBar(
         title = { Text(stringResource(Res.string.campus_map)) },
         navigationIcon = { BackIconButton(onClick = { backStack.removeLastOrNull() }) },
+        actions = actions,
         footer = footer,
     )
 }
@@ -181,6 +188,7 @@ private fun CampusMapContent(
     var room by rememberSaveable { mutableStateOf(linkMatch?.room) }
     var focusRevision by rememberSaveable { mutableIntStateOf(0) }
     var showingMatches by rememberSaveable { mutableStateOf(original.isNotBlank() && linkMatch == null) }
+    var searching by rememberSaveable { mutableStateOf(showingMatches) }
     var searchBothCampuses by rememberSaveable {
         mutableStateOf(original.isNotBlank() && linkedCampus == null && linkMatch == null)
     }
@@ -226,7 +234,9 @@ private fun CampusMapContent(
 
     val campuses = Campus.entries
     Scaffold(topBar = {
-        CampusMapTopBar {
+        CampusMapTopBar(actions = {
+            StudySearchButton(searching, query) { searching = !searching }
+        }) {
             StudyTabs(campuses.map { campusMapCampusText(it) }, campuses.indexOf(campus)) { index ->
                 val option = campuses[index]
                 if (campus != option || searchBothCampuses) {
@@ -252,7 +262,7 @@ private fun CampusMapContent(
         }
         if (stage == CampusMapStage.Header) return@Scaffold
         val searchResults: (@Composable () -> Unit)? =
-            if (showingMatches && query.isNotBlank()) {
+            if (searching && showingMatches && query.isNotBlank()) {
                 {
                     CampusMapResults(matches) { match ->
                         choose(match, recenter = true)
@@ -262,6 +272,7 @@ private fun CampusMapContent(
             } else null
         CampusMapBody(
             modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+            searching = searching,
             search = {
                 PomSearchBar(
                     query = query,
@@ -282,8 +293,8 @@ private fun CampusMapContent(
                     },
                 )
             },
-            filters = { wrap ->
-                if (stage >= CampusMapStage.Base) CampusMapFilters(group, wrap) { option ->
+            filters = { wrap, inset ->
+                if (stage >= CampusMapStage.Base) CampusMapFilters(group, wrap, inset) { option ->
                     group = option
                     if (selected?.isInGroup(option) == false) {
                         selectedId = null
@@ -330,10 +341,11 @@ private fun CampusMapContent(
 }
 
 @Composable
-private fun CampusMapBody(
+internal fun CampusMapBody(
     modifier: Modifier,
+    searching: Boolean,
     search: @Composable () -> Unit,
-    filters: @Composable (wrap: Boolean) -> Unit,
+    filters: @Composable (wrap: Boolean, horizontalPadding: Dp) -> Unit,
     viewport: @Composable (Modifier) -> Unit,
     summary: @Composable (stacked: Boolean) -> Unit,
     searchResults: (@Composable () -> Unit)?,
@@ -353,16 +365,17 @@ private fun CampusMapBody(
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        search()
+                    val inset = Modifier.padding(horizontal = 12.dp)
+                    Column(Modifier.padding(vertical = 12.dp)) {
+                        AnimatedSearchField(searching, inset.padding(bottom = 8.dp), search)
                         if (searchResults == null) {
                             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
-                                filters(wrapFilters)
-                                summary(true)
+                                filters(wrapFilters, 12.dp)
+                                Box(inset) { summary(true) }
                             }
                         } else {
                             Box(
-                                Modifier.fillMaxWidth().weight(1f)
+                                inset.fillMaxWidth().weight(1f)
                                     .windowInsetsPadding(WindowInsets.ime.only(WindowInsetsSides.Bottom)),
                             ) {
                                 searchResults()
@@ -374,18 +387,20 @@ private fun CampusMapBody(
             }
         } else {
             val stackSummary = maxWidth < 380.dp && LocalDensity.current.fontScale > 1.2f
-            Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = ToolbarContentSpacing, bottom = 6.dp)) {
-                search()
+            val inset = Modifier.padding(horizontal = 16.dp)
+            Column(Modifier.fillMaxSize().padding(bottom = 6.dp)) {
+                // 筛选标签自带触控留白，搜索框的上边距随输入框一起收起。
+                AnimatedSearchField(searching, inset.padding(top = 8.dp), search)
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     Column(Modifier.fillMaxSize()) {
-                        filters(false)
+                        filters(false, 16.dp)
                         Spacer(Modifier.height(6.dp))
-                        viewport(Modifier.fillMaxWidth().weight(1f))
-                        summary(stackSummary)
+                        viewport(Modifier.fillMaxWidth().weight(1f).then(inset))
+                        Box(inset) { summary(stackSummary) }
                     }
                     if (searchResults != null) {
                         Box(
-                            Modifier.matchParentSize().padding(top = 4.dp)
+                            Modifier.matchParentSize().then(inset).padding(top = 4.dp)
                                 .windowInsetsPadding(WindowInsets.ime.only(WindowInsetsSides.Bottom)),
                         ) {
                             searchResults()
@@ -398,9 +413,15 @@ private fun CampusMapBody(
 }
 
 @Composable
-private fun CampusMapFilters(group: PlaceGroup, wrap: Boolean, onSelect: (PlaceGroup) -> Unit) {
-    val chip: @Composable (PlaceGroup) -> Unit = { option ->
+internal fun CampusMapFilters(
+    group: PlaceGroup,
+    wrap: Boolean,
+    horizontalPadding: Dp,
+    onSelect: (PlaceGroup) -> Unit,
+) {
+    val chip: @Composable (PlaceGroup, Modifier) -> Unit = { option, modifier ->
         FilterChip(
+            modifier = modifier,
             selected = group == option,
             onClick = { onSelect(option) },
             label = { Text(placeGroupText(option)) },
@@ -408,12 +429,12 @@ private fun CampusMapFilters(group: PlaceGroup, wrap: Boolean, onSelect: (PlaceG
         )
     }
     if (wrap) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PlaceGroup.entries.forEach { chip(it) }
+        FlowRow(Modifier.padding(horizontal = horizontalPadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PlaceGroup.entries.forEach { chip(it, Modifier) }
         }
     } else {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(PlaceGroup.entries, key = PlaceGroup::name) { chip(it) }
+        ScrollableChipRow(PlaceGroup.entries.size, group.ordinal, horizontalPadding) { index, modifier ->
+            chip(PlaceGroup.entries[index], modifier)
         }
     }
 }

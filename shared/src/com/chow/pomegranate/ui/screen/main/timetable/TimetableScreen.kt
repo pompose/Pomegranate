@@ -385,7 +385,7 @@ private fun TimetableContent(
                             dayPager.currentPage,
                             currentWeek,
                             today,
-                            Modifier.padding(horizontal = sidePadding),
+                            sidePadding,
                             onPickDate = if (historical) null else ::pickDate,
                             onSelect = { selectDate(dateAt(it)) })
                         HorizontalPager(
@@ -699,31 +699,38 @@ private fun ViewModeToggle(
 
 @Composable
 private fun TimetableDayDates(
-    selectedIndex: Int, currentWeek: Int, today: LocalDate, modifier: Modifier = Modifier,
+    selectedIndex: Int, currentWeek: Int, today: LocalDate, sidePadding: Dp,
     onPickDate: (() -> Unit)?, onSelect: (Int) -> Unit
 ) {
     val date = timetableDateForDay(selectedIndex, currentWeek, today)
     val density = LocalDensity.current
     val shortWindow =
         with(density) { LocalWindowInfo.current.containerSize.height.toDp() < 480.dp } && density.fontScale <= 1.3f
+    val startPadding = if (onPickDate == null) sidePadding else 0.dp
     Row(
-        modifier.fillMaxWidth().padding(vertical = if (shortWindow) 2.dp else 6.dp),
+        Modifier.fillMaxWidth().padding(start = sidePadding - startPadding)
+            .padding(vertical = if (shortWindow) 2.dp else 6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onPickDate != null) MonthButton(date.month.number, shortWindow, onPickDate)
         BoxWithConstraints(Modifier.weight(1f)) {
+            val available = maxWidth - startPadding - sidePadding
             val cellWidth =
-                ((maxWidth - 24.dp) / 7).coerceAtLeast(40.dp * density.fontScale.coerceAtLeast(1f))
+                ((available - 24.dp) / 7).coerceAtLeast(40.dp * density.fontScale.coerceAtLeast(1f))
             val visibleCount =
-                ((maxWidth.value + 4f) / (cellWidth.value + 4f)).roundToInt().coerceAtLeast(1)
+                ((available.value + 4f) / (cellWidth.value + 4f)).roundToInt().coerceAtLeast(1)
             val firstVisible = (selectedIndex - visibleCount / 2).coerceIn(
                 0,
                 TIMETABLE_MAX_WEEK * 7 - visibleCount
             )
             val list = rememberLazyListState(initialFirstVisibleItemIndex = firstVisible)
             LaunchedEffect(firstVisible) { list.animateScrollToItem(firstVisible) }
-            AnimatedLazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            AnimatedLazyRow(
+                state = list,
+                contentPadding = PaddingValues(start = startPadding, end = sidePadding),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 items(
                     TIMETABLE_MAX_WEEK * 7,
                     key = { timetableDateForDay(it, currentWeek, today).toString() }) { index ->
@@ -886,13 +893,17 @@ internal fun TimetableWeekPage(
         val columnSpacing = maxWidth.timetableSpacing(2.dp, 4.dp)
         // 更新时间只缩小滚动视口，星期栏和课程行仍按提示收起时的高度布局。
         val pageHeight = maxHeight + timestampHeight()
-        Column(Modifier.fillMaxSize().padding(horizontal = maxWidth.timetableSpacing(4.dp, 16.dp))) {
-            WeekdayHeader(
-                week, currentWeek, today, periodGutter, columnSpacing, onPickDate,
-                shortWindow = pageHeight < 480.dp && fontScale <= 1.3f, onSelect = onSelect,
-            )
-            ExamStrip(exams.filter { it.gridSections(campus) == null }, examTime, onExam)
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+        val sidePadding = maxWidth.timetableSpacing(4.dp, 16.dp)
+        val inset = Modifier.padding(horizontal = sidePadding)
+        Column(Modifier.fillMaxSize()) {
+            Box(inset) {
+                WeekdayHeader(
+                    week, currentWeek, today, periodGutter, columnSpacing, onPickDate,
+                    shortWindow = pageHeight < 480.dp && fontScale <= 1.3f, onSelect = onSelect,
+                )
+            }
+            ExamStrip(exams.filter { it.gridSections(campus) == null }, examTime, onExam, sidePadding)
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).then(inset)) {
                 // 导出画布只扣除实际星期栏和行间距，页面还要为底部工具栏留出空间。
                 val rowHeight = if (exporting) {
                     (maxHeight - 12.dp - timetableRowGap * (TIMETABLE_ROW_COUNT - 1)) / TIMETABLE_ROW_COUNT

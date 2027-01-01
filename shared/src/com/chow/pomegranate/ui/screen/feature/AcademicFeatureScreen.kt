@@ -7,12 +7,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.twotone.Inbox
 import androidx.compose.material.icons.twotone.SearchOff
@@ -27,6 +30,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.result.ResultEffect
@@ -53,10 +58,14 @@ import com.chow.pomegranate.no_offline_timetables
 import com.chow.pomegranate.school_import
 import com.chow.pomegranate.school_offline_hint
 import com.chow.pomegranate.login
+import com.chow.pomegranate.module_short_academic_progress
 import com.chow.pomegranate.my_events
 import com.chow.pomegranate.no_matching_records
 import com.chow.pomegranate.no_matching_sessions
 import com.chow.pomegranate.no_records
+import com.chow.pomegranate.progress_calculation_title
+import com.chow.pomegranate.progress_search_hint
+import com.chow.pomegranate.progress_by_semester
 import com.chow.pomegranate.records
 import com.chow.pomegranate.refresh
 import com.chow.pomegranate.timetable_more_actions
@@ -66,6 +75,7 @@ import com.chow.pomegranate.repository.toStudyCatalog
 import com.chow.pomegranate.retry
 import com.chow.pomegranate.score
 import com.chow.pomegranate.search
+import com.chow.pomegranate.search_course_or_code
 import com.chow.pomegranate.search_instructor_name
 import com.chow.pomegranate.search_teaching_plan
 import com.chow.pomegranate.session.SessionManager
@@ -83,6 +93,7 @@ import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.ui.screen.login.LoginRoute
 import com.chow.pomegranate.ui.screen.login.SecondClassLoginRoute
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.stringArrayResource
@@ -110,6 +121,9 @@ data object AcademicPlanRoute : NavKey
 
 @Serializable
 data object AcademicProgressRoute : NavKey
+
+@Serializable
+internal data object ProgressCalculationRoute : NavKey
 
 @Serializable
 data class FeatureDetailRoute(val title: String, val details: Map<String, String>) : NavKey
@@ -214,6 +228,10 @@ fun EntryProviderScope<NavKey>.academicFeatureEntries() {
     entry<ExemptionDeleteRoute>(metadata = AlertDialogSceneStrategy.alertDialog()) {
         ExemptionDeleteDialog(it)
     }
+    entry<ProgressCalculationRoute>(metadata = AlertDialogSceneStrategy.alertDialog()) {
+        val stack = LocalBackStack.current
+        ProgressCalculationDialog { if (stack.lastOrNull() == ProgressCalculationRoute) stack.removeLastOrNull() }
+    }
     entry<AcademicProgressRoute>(metadata = listMetadata) {
         StudyCatalogScreen(
             stringResource(Res.string.academic_progress),
@@ -289,7 +307,7 @@ private fun StudyCatalogScreen(
         separator = if (LocalAppLanguage.current == AppLanguage.English) ", " else "、",
     ) else null
     val session = koinInject<SessionManager>()
-    val account by remember(session) { session.localAccount }.collectAsState(initial = null)
+    val account by remember(session) { session.localAccount }.collectAsState(initial = viewModel.progressOwner)
     val auditSelection = remember(account, state.catalog?.schoolTimetable) {
         val owner = account
         val source = state.catalog?.schoolTimetable
@@ -313,7 +331,12 @@ private fun StudyCatalogScreen(
     }
     val groups = (schoolCatalog ?: state.catalog)?.groups.orEmpty()
     val hasAllPlanSemesters = feature == AcademicFeature.AcademicPlan && groups.size > 1
-    val labels = if (feature == AcademicFeature.Extracurricular) listOf(
+    val academicProgress = feature == AcademicFeature.AcademicProgress
+    val progressYear = if (academicProgress) admissionYear(account?.userId, account?.isDemo == true) else null
+    val progressGroups = state.progressGroups
+    val labels = if (academicProgress && groups.isNotEmpty()) {
+        progressGroups.map { studyLabel(it.title) } + stringResource(Res.string.progress_by_semester)
+    } else if (feature == AcademicFeature.Extracurricular) listOf(
         stringResource(Res.string.score),
         stringResource(Res.string.events),
         stringResource(Res.string.records),
@@ -323,7 +346,7 @@ private fun StudyCatalogScreen(
     val pager = rememberPagerState(initialPage = initialTab) { labels.size.coerceAtLeast(1) }
     val secondClassroom = feature == AcademicFeature.Extracurricular
     val loginState by (if (secondClassroom) session.secondClassroomState else session.state).collectAsState()
-    val settledPage = pager.settledPage.takeIf { secondClassroom } ?: 0
+    val settledPage = if (secondClassroom) pager.settledPage else 0
     LaunchedEffect(feature, account, loginState, settledPage) {
         val tab = if (settledPage == MY_EVENTS_TAB) viewModel.state.value.tab else settledPage
         viewModel.ensureLoaded(feature, initialQuery, tab, account)
@@ -333,10 +356,19 @@ private fun StudyCatalogScreen(
     val myEventsCacheStatus = remember(account) { mutableStateOf(QueryCacheStatus()) }
     var myEventsRefresh by remember { mutableIntStateOf(0) }
     val refreshMyEvents: () -> Unit = { myEventsRefresh++ }
-    val scope = rememberCoroutineScope()
     // Map 仅供回顶按钮引用当前页面；实际位置交给各页的 rememberLazyGridState 保存。
     val gridStates = remember { mutableStateMapOf<Int, LazyGridState>() }
-    val gridState = gridStates[pager.currentPage]
+    val gridState = if (academicProgress) null else gridStates[pager.currentPage]
+    val semesterList = if (academicProgress) rememberLazyStaggeredGridState() else null
+    val semesterPage = progressGroups.size
+    var semesterFiltersPinned by remember { mutableStateOf(true) }
+    var searching by rememberSaveable { mutableStateOf(query.isNotEmpty()) }
+    fun updateProgressQuery(value: String) {
+        if (query == value) return
+        query = value
+        gridStates.values.forEach { it.requestScrollToItem(0) }
+        semesterList?.requestScrollToItem(0)
+    }
     fun finishAuditSelection() {
         auditSelection?.finish(gridState?.courseAnchor())
     }
@@ -375,16 +407,16 @@ private fun StudyCatalogScreen(
     if (feature == AcademicFeature.CourseTimetable) {
         ResultEffect<SchoolSemesterSelection> { selectSchoolSemester(it) }
     }
-    var previousExtracurricularPage by rememberSaveable { mutableIntStateOf(pager.settledPage) }
-    LaunchedEffect(pager.settledPage) {
-        if (feature == AcademicFeature.Extracurricular) {
-            if (previousExtracurricularPage != pager.settledPage &&
+    if (secondClassroom) {
+        var previousExtracurricularPage by rememberSaveable { mutableIntStateOf(settledPage) }
+        LaunchedEffect(settledPage) {
+            if (previousExtracurricularPage != settledPage &&
                 backStack.lastOrNull()
                     .studyDetailRoute()?.id?.startsWith("extracurricular:") == true
             ) {
                 backStack.removeLastOrNull()
             }
-            previousExtracurricularPage = pager.settledPage
+            previousExtracurricularPage = settledPage
         }
     }
     LaunchedEffect(
@@ -418,23 +450,39 @@ private fun StudyCatalogScreen(
         AcademicFeature.AcademicProgress -> Icons.AutoMirrored.Rounded.TrendingUp
         else -> Icons.Rounded.Groups
     }
-    val showSearch = feature != AcademicFeature.AcademicProgress && (!secondClassroom || pager.currentPage == 1 || isMyEventsPage)
+    val showSearch = !academicProgress && (!secondClassroom || pager.currentPage == 1 || isMyEventsPage)
     var personalQuery by rememberSaveable { mutableStateOf("") }
+    var personalSearching by rememberSaveable { mutableStateOf(false) }
+    val searchOpen = if (isMyEventsPage) personalSearching else searching
+    val keyword = if (isMyEventsPage) personalQuery else query
+    fun changeQuery(value: String) {
+        if (isMyEventsPage) personalQuery = value else query = value
+        if (feature == AcademicFeature.CourseTimetable) {
+            viewModel.setLocalQuery(value)
+            if (backStack.lastOrNull().studyDetailRoute()?.schoolTimetable != null) backStack.removeLastOrNull()
+        }
+        gridState?.requestScrollToItem(0)
+    }
     Scaffold(topBar = {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val compact = if (feature == AcademicFeature.CourseTimetable) {
+            val compact = if (academicProgress || feature == AcademicFeature.CourseTimetable) {
                 val measurer = rememberTextMeasurer()
                 val style = MaterialTheme.typography.titleLarge
                 val size = remember(title, style, measurer) {
                     measurer.measure(title, style, maxLines = 1).size
                 }
-                // 返回键、四个操作按钮及标题边距，按当前语言和字号预留空间。
-                maxWidth < 272.dp + with(LocalDensity.current) { size.width.toDp() }
+                // 学业进度有三个操作按钮，全校课表最多有五个。
+                val controls = if (academicProgress) 224.dp else 320.dp
+                maxWidth < controls + with(LocalDensity.current) { size.width.toDp() }
             } else false
-            val inlineAuditFilter = maxWidth >= 260.dp + 160.dp * LocalDensity.current.fontScale
+            val pinnedSemester = academicProgress && pager.currentPage == semesterPage &&
+                labels.isNotEmpty() && semesterFiltersPinned
             PomTopAppBar(
+                shadowElevation = if (pinnedSemester) 0.dp else ToolbarShadowElevation,
                 title = {
-                    if (feature == AcademicFeature.CourseTimetable) Text(
+                    if (academicProgress) {
+                        ProgressToolbarTitle(title)
+                    } else if (feature == AcademicFeature.CourseTimetable) Text(
                         if (auditSelection?.active == true) stringResource(Res.string.audit_batch_operations) else title,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
@@ -442,10 +490,27 @@ private fun StudyCatalogScreen(
                 },
                 navigationIcon = {
                     BackIconButton(onClick = {
-                        if (auditSelection?.active == true) finishAuditSelection() else backStack.removeLastOrNull()
+                        if (auditSelection?.active == true) finishAuditSelection()
+                        else backStack.removeLastOrNull()
                     })
                 },
-                actions = {
+                actions = actions@{
+                    if (academicProgress) {
+                        ProgressActions(
+                            compact = compact,
+                            searching = searching,
+                            query = query,
+                            onSearch = { searching = !searching },
+                            onInfo = {
+                                if (backStack.lastOrNull() != ProgressCalculationRoute) backStack.add(ProgressCalculationRoute)
+                            },
+                            onRefresh = viewModel::refresh,
+                        )
+                        return@actions
+                    }
+                    if (showSearch && auditSelection?.active != true) StudySearchButton(searchOpen, keyword) {
+                        if (isMyEventsPage) personalSearching = !searchOpen else searching = !searchOpen
+                    }
                     if (auditSelection != null) SchoolAuditToolbar(auditSelection, auditedOnly, ::finishAuditSelection)
                     if (feature == AcademicFeature.CourseTimetable) {
                         if (auditSelection?.active != true) {
@@ -462,20 +527,16 @@ private fun StudyCatalogScreen(
                 },
                 footer = {
                     if (labels.size > 1) {
-                        StudyTabs(
-                            labels,
-                            pager.currentPage,
-                            scrollable = feature == AcademicFeature.AcademicPlan || feature == AcademicFeature.Extracurricular,
-                            showDivider = showSearch,
-                        ) { i ->
-                            scope.launch { pager.animateScrollToPage(i) }
-                        }
+                        StudyCatalogTabs(
+                            labels, pager,
+                            scrollable = feature == AcademicFeature.AcademicPlan || secondClassroom,
+                        )
                     }
                     if (feature == AcademicFeature.CourseTimetable) {
                         SchoolTimetableSearch(
                             query = query,
                             filters = schoolFilters,
-                            inlineAuditFilter = inlineAuditFilter,
+                            searching = searchOpen,
                             canAudit = account != null,
                             auditedOnly = auditedOnly,
                             onToggleAudited = {
@@ -484,12 +545,7 @@ private fun StudyCatalogScreen(
                                 if (backStack.lastOrNull().studyDetailRoute()?.schoolTimetable != null) backStack.removeLastOrNull()
                             },
                             source = state.catalog?.schoolTimetable,
-                            onQuery = {
-                                query = it
-                                viewModel.setLocalQuery(it)
-                                gridStates[0]?.requestScrollToItem(0)
-                                if (backStack.lastOrNull().studyDetailRoute()?.schoolTimetable != null) backStack.removeLastOrNull()
-                            },
+                            onQuery = ::changeQuery,
                             onClearFilters = {
                                 viewModel.setSchoolTimetableFilters(SchoolTimetableFilters())
                                 gridStates[0]?.requestScrollToItem(0)
@@ -508,20 +564,25 @@ private fun StudyCatalogScreen(
                                 SchoolAuditSummary(auditSelection, groups.firstOrNull()?.records.orEmpty())
                             }
                         }
-                    } else if (showSearch) {
-                        StudySearch(
-                            if (isMyEventsPage) personalQuery else query, { newQuery ->
-                                if (isMyEventsPage) personalQuery = newQuery else query = newQuery
-                                if (secondClassroom) gridState?.requestScrollToItem(0)
-                                if (feature == AcademicFeature.AcademicPlan) {
-                                    gridState?.requestScrollToItem(0)
-                                }
-                            }, when (feature) {
-                                AcademicFeature.Extracurricular -> stringResource(Res.string.search)
-                                AcademicFeature.Teachers -> stringResource(Res.string.search_instructor_name)
-                                else -> stringResource(Res.string.search_teaching_plan)
+                    } else if (academicProgress) {
+                        val bySemester = pager.currentPage == semesterPage
+                        AnimatedStudySearch(
+                            visible = searching,
+                            query = query,
+                            onQueryChange = ::updateProgressQuery,
+                            hasFilters = bySemester,
+                            hint = if (bySemester) Res.string.search_course_or_code else Res.string.progress_search_hint,
+                        )
+                    } else {
+                        AnimatedStudySearch(
+                            visible = showSearch && searchOpen,
+                            query = keyword,
+                            onQueryChange = ::changeQuery,
+                            hint = when (feature) {
+                                AcademicFeature.Extracurricular -> Res.string.search
+                                AcademicFeature.Teachers -> Res.string.search_instructor_name
+                                else -> Res.string.search_teaching_plan
                             },
-                            Modifier.padding(toolbarSearchPadding(hasFilters = false))
                         )
                     }
                     key(account, if (secondClassroom) pager.currentPage else null) {
@@ -534,13 +595,18 @@ private fun StudyCatalogScreen(
                                 pageState?.cachedAtMillis,
                                 updating = pageState?.updating == true,
                                 manualRefresh = pageState?.refreshing == true,
+                                consumeTimestamp = { !academicProgress || viewModel.consumeProgressTimestamp(it) },
                             )
                         }
                     }
                 },
             )
         }
-    }, floatingActionButton = { gridState?.let { BackToTopButton(it) } }) { padding ->
+    }, floatingActionButton = {
+        if (semesterList != null && pager.currentPage == semesterPage) {
+            BackToTopButton(semesterList)
+        } else gridStates[pager.currentPage]?.let { BackToTopButton(it) }
+    }) { padding ->
         PomPullToRefreshBox(
             state.refreshing && !isMyEventsPage,
             viewModel::refresh,
@@ -548,15 +614,14 @@ private fun StudyCatalogScreen(
             enabled = state.catalog != null && !isMyEventsPage
         ) {
             Column(Modifier.fillMaxSize().padding(padding.withoutBottom())) {
-                HorizontalPager(
-                    pager,
-                    Modifier.weight(1f).fillMaxWidth(),
-                    verticalAlignment = Alignment.Top
-                ) { page ->
+                StudyCatalogPager(pager, academicProgress, Modifier.weight(1f).fillMaxWidth()) { page ->
                     val pageState = if (feature == AcademicFeature.Extracurricular) tabStates[page]
                         ?: StudyCatalogState(tab = page) else state
-                    val pageGroups =
-                        (if (feature == AcademicFeature.CourseTimetable) schoolCatalog else pageState.catalog)?.groups.orEmpty()
+                    val pageGroups = when (feature) {
+                        AcademicFeature.AcademicProgress -> progressGroups
+                        AcademicFeature.CourseTimetable -> schoolCatalog?.groups.orEmpty()
+                        else -> pageState.catalog?.groups.orEmpty()
+                    }
                     val pageGridState = rememberLazyGridState()
                     DisposableEffect(page, pageGridState) {
                         gridStates[page] = pageGridState
@@ -571,7 +636,7 @@ private fun StudyCatalogScreen(
                             padding.calculateBottomPadding(),
                             myEventsCacheStatus,
                         )
-                        return@HorizontalPager
+                        return@StudyCatalogPager
                     }
                     when {
                         pageState.notLoggedIn && feature == AcademicFeature.CourseTimetable -> EmptyContent(
@@ -594,6 +659,12 @@ private fun StudyCatalogScreen(
                             ) { Text(stringResource(Res.string.retry)) }
                         }
 
+                        semesterList != null && page == semesterPage && groups.isNotEmpty() -> {
+                            AcademicProgressSemesterPage(
+                                groups, progressYear, semesterList, padding.calculateBottomPadding(), state.semester, query,
+                                onFiltersPinned = { semesterFiltersPinned = it },
+                            )
+                        }
                         else -> {
                             val records = remember(pageGroups, page, feature, query, classroomRules, courseNames) {
                                 val pageRecords = when (feature) {
@@ -603,6 +674,7 @@ private fun StudyCatalogScreen(
                                 }
                                 val keyword = if (secondClassroom && page != 1) "" else query.trim()
                                 if (remoteSearch || feature == AcademicFeature.CourseTimetable || keyword.isEmpty()) pageRecords
+                                else if (academicProgress) pageRecords.filter { it.matchesProgressKeyword(keyword) }
                                 else pageRecords.filter { record ->
                                     record.matchesStudyKeyword(keyword, classroomRules) ||
                                         feature == AcademicFeature.AcademicPlan && courseNames.matches(record.title, keyword)
@@ -669,6 +741,7 @@ private fun StudyCatalogScreen(
                                             if (feature == AcademicFeature.AcademicPlan || feature == AcademicFeature.Extracurricular) backStack.openAdaptiveStudyDetail(
                                                 record.detail
                                             )
+                                            else if (academicProgress) backStack.openStudyDetail(record.detail.withSuggestedSemesters(progressYear))
                                             else backStack.openStudyDetail(record.detail)
                                         }
                                     }
@@ -715,6 +788,120 @@ private fun StudyCatalogScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun StudyCatalogTabs(labels: List<String>, pager: PagerState, scrollable: Boolean = false) {
+    val scope = rememberCoroutineScope()
+    StudyTabs(labels, pager.currentPage, scrollable = scrollable) { index ->
+        scope.launch { pager.animateScrollToPage(index) }
+    }
+}
+
+@Composable
+internal fun StudyCatalogPager(
+    pager: PagerState,
+    academicProgress: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable (Int) -> Unit,
+) {
+    // NavDisplay 进场结束后再保留相邻的模块和类别，避免在转场中排版第二页。
+    val preload = academicProgress && pager.pageCount > 1
+    var prepared by remember(pager, preload) { mutableStateOf(false) }
+    if (preload && !prepared) {
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(pager, lifecycle) {
+            val _ = lifecycle.currentStateFlow.first { it == Lifecycle.State.RESUMED }
+            prepared = snapshotFlow { !pager.isScrollInProgress }.first { it }
+        }
+    }
+    HorizontalPager(
+        state = pager, modifier = modifier,
+        beyondViewportPageCount = if (prepared) 1 else 0,
+        verticalAlignment = Alignment.Top,
+    ) { page ->
+        if (academicProgress) {
+            // 类别的另一侧是按学期。只在用户点选或开始滑向它时才建立课程列表。
+            if (page == pager.pageCount - 1 && page > 0) {
+                val requested by produceState(pager.currentPage == page, pager, page) {
+                    if (!value) {
+                        value = snapshotFlow {
+                            pager.targetPage == page || pager.getOffsetDistanceInPages(page) < 1f
+                        }.first { it }
+                    }
+                }
+                if (!requested) return@HorizontalPager
+            }
+            CompositionLocalProvider(LocalProgressWavesEnabled provides (page == pager.settledPage)) { content(page) }
+        } else content(page)
+    }
+}
+
+@Composable
+internal fun ProgressToolbarTitle(title: String) {
+    BoxWithConstraints {
+        val measurer = rememberTextMeasurer()
+        val type = MaterialTheme.typography
+        val style = if (measurer.measure(title, type.titleLarge, maxLines = 1).size.width <= constraints.maxWidth) {
+            type.titleLarge
+        } else type.titleMedium
+        val fits = measurer.measure(title, style, maxLines = 1).size.width <= constraints.maxWidth
+        Text(
+            if (fits) title else stringResource(Res.string.module_short_academic_progress),
+            style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+internal fun ProgressActions(
+    compact: Boolean,
+    searching: Boolean,
+    query: String,
+    onSearch: () -> Unit,
+    onInfo: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    StudySearchButton(searching, query, onSearch)
+    AcademicInfoActions(compact, stringResource(Res.string.progress_calculation_title), onInfo, onRefresh)
+}
+
+@Composable
+internal fun AcademicInfoActions(
+    compact: Boolean,
+    info: String,
+    onInfo: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    if (!compact) {
+        IconButton(onClick = onInfo) { Icon(Icons.Outlined.Info, info) }
+        AcademicRefreshAction(onRefresh)
+        return
+    }
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(Icons.Rounded.MoreVert, stringResource(Res.string.timetable_more_actions))
+        }
+        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(info) },
+                leadingIcon = { Icon(Icons.Outlined.Info, null) },
+                onClick = {
+                    expanded = false
+                    onInfo()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(Res.string.refresh)) },
+                leadingIcon = { Icon(Icons.Rounded.Refresh, null) },
+                onClick = {
+                    expanded = false
+                    onRefresh()
+                },
+            )
         }
     }
 }

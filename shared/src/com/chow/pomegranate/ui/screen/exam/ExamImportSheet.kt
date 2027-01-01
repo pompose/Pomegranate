@@ -34,6 +34,8 @@ import com.chow.pomegranate.ui.component.ExpandableContent
 import com.chow.pomegranate.ui.component.ExpansionArrow
 import com.chow.pomegranate.ui.component.FileImportButton
 import com.chow.pomegranate.ui.component.PomLoadingIndicator
+import com.chow.pomegranate.ui.component.AnimatedSearchField
+import com.chow.pomegranate.ui.component.StudySearchButton
 import com.chow.pomegranate.ui.component.StudySearch
 import com.chow.pomegranate.ui.component.courseNameText
 import com.chow.pomegranate.ui.component.rememberSchoolFilePicker
@@ -362,6 +364,7 @@ internal fun ExamChoiceSheet(
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(false) }
     var timetableOnly by rememberSaveable(local.term.toString()) { mutableStateOf(true) }
     val options = remember(draft, local, timetableOnly) { local.visibleOptions(draft, timetableOnly) }
     val groups = remember(options, query) {
@@ -371,8 +374,9 @@ internal fun ExamChoiceSheet(
     val type = MaterialTheme.typography
     val list = rememberLazyListState()
     ExamSheet(spacing = 0.dp) {
-        Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(local.term.toString(), Modifier.weight(1f), style = type.titleLarge)
+            StudySearchButton(searching, query) { searching = !searching }
             if (draft != table) TextButton(enabled = !busy, onClick = {
                 busy = true
                 scope.launch {
@@ -386,7 +390,9 @@ internal fun ExamChoiceSheet(
                 else Text(stringResource(Res.string.save))
             }
         }
-        StudySearch(query, { query = it; list.requestScrollToItem(0) }, stringResource(Res.string.exam_option_search))
+        AnimatedSearchField(searching, Modifier.padding(top = 12.dp)) {
+            StudySearch(query, { query = it; list.requestScrollToItem(0) }, stringResource(Res.string.exam_option_search))
+        }
         if (local.hasTimetable) ExamFilterCheckbox(
             label = stringResource(Res.string.exam_timetable_only),
             checked = timetableOnly,

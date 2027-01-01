@@ -11,13 +11,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -36,6 +38,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.result.ResultEffect
@@ -58,7 +62,9 @@ import com.chow.pomegranate.session.SessionManager
 import com.chow.pomegranate.session.academicAction
 import com.chow.pomegranate.session.isLoggedInWithWait
 import com.chow.pomegranate.switch_semester
+import com.chow.pomegranate.this_semester
 import com.chow.pomegranate.ui.component.BackIconButton
+import com.chow.pomegranate.ui.component.DropdownArrow
 import com.chow.pomegranate.ui.component.ErrorContent
 import com.chow.pomegranate.ui.component.LoadingContent
 import com.chow.pomegranate.ui.component.LocalSnackbarHostState
@@ -258,22 +264,51 @@ internal fun AcademicSemesterChip(
 ) {
     val backStack = LocalBackStack.current
     ResultEffect<SchoolSemesterSelection> { result -> onSelect(Semester.parse(result.semester)) }
+    AcademicSemesterChip(label = { Text(semester.toString()) }) {
+        backStack.add(
+            SchoolSemesterRoute(
+                semester.toString(), offline.map(Semester::toString),
+                manageExemptions = manageExemptions, manageCalendars = manageCalendars,
+            )
+        )
+    }
+}
+
+@Composable
+internal fun AcademicSemesterChip(
+    label: @Composable () -> Unit,
+    expanded: Boolean = false,
+    onClick: () -> Unit,
+) {
     AssistChip(
-        onClick = {
-            backStack.add(
-                SchoolSemesterRoute(
-                    semester.toString(), offline.map(Semester::toString),
-                    manageExemptions = manageExemptions, manageCalendars = manageCalendars,
+        onClick = onClick,
+        label = label,
+        trailingIcon = { DropdownArrow(expanded, stringResource(Res.string.switch_semester)) },
+    )
+}
+
+@Composable
+internal fun AcademicSemesterMenuItem(
+    label: String,
+    isSelected: Boolean,
+    isCurrent: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    DropdownMenuItem(
+        modifier = Modifier.semantics { selected = isSelected },
+        text = {
+            Column {
+                Text(label, color = if (isSelected) colors.primary else LocalContentColor.current)
+                if (isCurrent) Text(
+                    stringResource(Res.string.this_semester),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
                 )
-            )
+            }
         },
-        label = { Text(semester.toString()) },
-        trailingIcon = {
-            Icon(
-                Icons.Rounded.ExpandMore,
-                stringResource(Res.string.switch_semester)
-            )
-        },
+        onClick = onClick,
+        trailingIcon = if (isSelected) ({ Icon(Icons.Rounded.Check, null, tint = colors.primary) }) else null,
     )
 }
 

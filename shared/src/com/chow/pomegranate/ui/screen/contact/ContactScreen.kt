@@ -1,32 +1,19 @@
 package com.chow.pomegranate.ui.screen.contact
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -37,9 +24,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
 import com.chow.pomegranate.*
 import com.chow.pomegranate.data.local.PreferenceKeys
 import com.chow.pomegranate.repository.AppPreferenceRepository
@@ -102,30 +86,18 @@ internal fun ContactContent(initialCampus: Campus, modifier: Modifier = Modifier
     val actions = contactActions()
     val focusManager = LocalFocusManager.current
     var searching by rememberSaveable { mutableStateOf(false) }
-    var searchText by rememberSaveable { mutableStateOf("") }
-    // 收起动画期间保留输入框文字，列表立即恢复到浏览位置。
-    val query = if (searching) searchText else ""
-    fun closeSearch() {
-        focusManager.clearFocus()
-        searching = false
-    }
-
-    // 进入搜索默认查全部，退出时回到原来的分类和位置。
-    val pager = if (!searching) browsingPager else rememberPagerState { labels.size }
+    var query by rememberSaveable { mutableStateOf("") }
+    // 有关键词时收起输入框仍保留搜索页，清空并收起后恢复浏览位置。
+    val showResults = searching || query.isNotBlank()
+    val pager = if (showResults) rememberPagerState { labels.size } else browsingPager
     val browsingGrids = key(campusIndex) { labels.map { rememberLazyGridState() } }
-    val grids = if (!searching) browsingGrids else key(campusIndex, query) {
+    val grids = if (!showResults) browsingGrids else key(campusIndex, query) {
         labels.map { rememberLazyGridState() }
     }
     var selectedId by rememberSaveable(campusIndex) { mutableStateOf<String?>(null) }
     selectedId?.let { id ->
         val selected = directory.firstNotNullOfOrNull { group -> group.contacts.find { it.id == id } }
         if (selected != null) ContactDetailsSheet(selected, query) { selectedId = null }
-    }
-    if (searching && backStack.lastOrNull() == ContactRoute) {
-        NavigationBackHandler(
-            state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
-            onBackCompleted = ::closeSearch,
-        )
     }
 
     Scaffold(
@@ -140,20 +112,10 @@ internal fun ContactContent(initialCampus: Campus, modifier: Modifier = Modifier
                     )
                 },
                 navigationIcon = {
-                    BackIconButton(onClick = {
-                        if (searching) closeSearch() else backStack.removeLastOrNull()
-                    })
+                    BackIconButton(onClick = { backStack.removeLastOrNull() })
                 },
                 actions = {
-                    IconButton(onClick = {
-                        if (searching) closeSearch() else {
-                            searchText = ""
-                            searching = true
-                        }
-                    }) {
-                        if (searching) Icon(Icons.Rounded.Close, stringResource(Res.string.close))
-                        else Icon(Icons.Rounded.Search, stringResource(Res.string.search))
-                    }
+                    StudySearchButton(searching, query) { searching = !searching }
                 },
                 footer = {
                     StudyTabs(
@@ -168,7 +130,14 @@ internal fun ContactContent(initialCampus: Campus, modifier: Modifier = Modifier
                             campusIndex = index
                         }
                     }
-                    DirectorySearch(searching, searchText) { searchText = it }
+                    AnimatedSearchField(searching, Modifier.padding(toolbarSearchPadding(hasFilters = true))) {
+                        PomSearchBar(
+                            query = query,
+                            onQueryChange = { query = it },
+                            placeholder = stringResource(Res.string.contact_search),
+                            onSearch = { focusManager.clearFocus() },
+                        )
+                    }
                     CategoryChips(labels, pager.currentPage) { index ->
                         scope.launch { pager.scrollToPage(index) }
                     }
@@ -235,47 +204,15 @@ internal fun ContactGrid(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun DirectorySearch(visible: Boolean, query: String, onQueryChange: (String) -> Unit) {
-    val motion = MaterialTheme.motionScheme
-    AnimatedVisibility(
-        visible = visible,
-        enter = expandVertically(motion.fastSpatialSpec(), expandFrom = Alignment.Top) +
-            fadeIn(motion.fastEffectsSpec()),
-        exit = shrinkVertically(motion.fastSpatialSpec(), shrinkTowards = Alignment.Top) +
-            fadeOut(motion.fastEffectsSpec()),
-    ) {
-        val focus = remember { FocusRequester() }
-        val manager = LocalFocusManager.current
-        PomSearchBar(
-            query = query,
-            onQueryChange = onQueryChange,
-            modifier = Modifier.padding(toolbarSearchPadding(hasFilters = true)).focusRequester(focus),
-            placeholder = stringResource(Res.string.contact_search),
-            onSearch = { manager.clearFocus() },
-        )
-        LaunchedEffect(visible) { if (visible) focus.requestFocus() }
-    }
-}
-
 @Composable
 private fun CategoryChips(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        labels.forEachIndexed { index, label ->
-            val requester = remember { BringIntoViewRequester() }
-            val active = selected == index
-            LaunchedEffect(active) { if (active) requester.bringIntoView() }
-            FilterChip(
-                selected = active,
-                onClick = { onSelect(index) },
-                label = { Text(label, maxLines = 1) },
-                modifier = Modifier.bringIntoViewRequester(requester),
-            )
-        }
+    ScrollableChipRow(labels.size, selected) { index, modifier ->
+        FilterChip(
+            selected = selected == index,
+            onClick = { onSelect(index) },
+            label = { Text(labels[index], maxLines = 1) },
+            modifier = modifier,
+        )
     }
 }
 

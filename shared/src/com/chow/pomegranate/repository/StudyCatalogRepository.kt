@@ -9,6 +9,8 @@ import com.chow.pomegranate.service.extracurricular.model.IBasicEvent
 import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.ui.component.*
 import com.chow.pomegranate.utils.campusZone
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 import org.koin.core.annotation.Single
@@ -97,26 +99,15 @@ class StudyCatalogRepository(
 
         AcademicFeature.AcademicProgress -> {
             val modules = academic.academic.getAcademicProgress().modules
-            val categories =
-                modules.flatMap { it.courses }.groupBy { "${it.moduleName} · ${it.attribute}" }
-                    .map { (name, courses) ->
-                        AcademicProgressModule(
-                            name,
-                            courses.firstNotNullOfOrNull { it.requiredCredits },
-                            courses.sumOf { it.earnedCredits ?: 0.0 },
-                            courses
-                        )
-                    }
-            StudyCatalog(
-                listOf(
-                    StudyGroup(
-                        "模块总览",
-                        modules.mapIndexed { index, module -> module.record("module:$index") }),
-                    StudyGroup(
-                        "课程类别",
-                        categories.mapIndexed { index, module -> module.record("category:$index") })
+            withContext(Dispatchers.Default) {
+                val categories = modules.progressCategories()
+                StudyCatalog(
+                    listOf(
+                        StudyGroup("模块总览", modules.mapIndexed { index, module -> module.record("module:$index") }),
+                        StudyGroup("课程类别", categories.mapIndexed { index, module -> module.record("category:$index") }),
+                    )
                 )
-            )
+            }
         }
 
         AcademicFeature.Extracurricular -> if (tab == 1) {
@@ -311,6 +302,19 @@ class StudyCatalogRepository(
             )
         }
 }
+
+/** 沿用 Punica 发行版的组合口径。表头模块的合计独立保留，不与课程类别相加。 */
+internal fun List<AcademicProgressModule>.progressCategories(): List<AcademicProgressModule> =
+    flatMap { it.courses }
+        .groupBy { it.moduleName to it.attribute }
+        .map { (key, courses) ->
+            AcademicProgressModule(
+                "${key.first} · ${key.second}",
+                courses.firstNotNullOfOrNull { it.requiredCredits },
+                courses.sumOf { it.earnedCredits ?: 0.0 },
+                courses,
+            )
+        }
 
 internal fun AcademicProgressModule.record(key: String): StudyRecord {
     val id = "progress:$key:$name"

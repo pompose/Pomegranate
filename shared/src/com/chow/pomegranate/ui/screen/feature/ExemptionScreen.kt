@@ -1,6 +1,7 @@
 package com.chow.pomegranate.ui.screen.feature
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -35,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.chow.pomegranate.Res
@@ -53,13 +56,12 @@ import com.chow.pomegranate.repository.LocalAcademicLoad
 import com.chow.pomegranate.service.academic.affairs.model.ExemptionItem
 import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.ui.component.AcademicRefreshFeedback
-import com.chow.pomegranate.ui.component.AnimatedLazyColumn
 import com.chow.pomegranate.ui.component.AnimatedLazyRow
 import com.chow.pomegranate.ui.component.CachedAcademicTimestamp
 import com.chow.pomegranate.ui.component.EmptyContent
-import com.chow.pomegranate.ui.component.ExpandableContent
 import com.chow.pomegranate.ui.component.ExpansionArrow
-import com.chow.pomegranate.ui.component.StudySearch
+import com.chow.pomegranate.ui.component.AnimatedStudySearch
+import com.chow.pomegranate.ui.component.StudySearchButton
 import com.chow.pomegranate.ui.component.ToolbarContentSpacing
 import com.chow.pomegranate.ui.component.occurrenceKeys
 import kotlinx.serialization.Serializable
@@ -77,6 +79,7 @@ internal fun ExemptionScreen(viewModel: ExemptionViewModel = koinViewModel()) {
     val semester = Semester.parse(selectedSemester)
     LaunchedEffect(viewModel, semester) { viewModel.selectSemester(semester) }
     val data = state.result as? LocalAcademicLoad.Data
+    var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable(semester) { mutableStateOf("") }
     val listState = key(semester) { rememberLazyListState() }
     var selectedStatus by rememberSaveable(semester) { mutableStateOf<String?>(null) }
@@ -88,14 +91,13 @@ internal fun ExemptionScreen(viewModel: ExemptionViewModel = koinViewModel()) {
         title = stringResource(Res.string.exemption),
         filters = {
             Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 760.dp).fillMaxWidth()) {
-                StudySearch(
-                    query,
+                AnimatedStudySearch(
+                    searching, query,
                     {
                         query = it
                         listState.requestScrollToItem(0)
                     },
-                    stringResource(Res.string.exemption_search),
-                    Modifier.padding(horizontal = 16.dp).padding(top = 8.dp),
+                    hasFilters = true, hint = Res.string.exemption_search,
                 )
                 AnimatedLazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
@@ -123,7 +125,12 @@ internal fun ExemptionScreen(viewModel: ExemptionViewModel = koinViewModel()) {
                 }
             }
         },
-        actions = { AcademicRefreshAction(viewModel::refresh) },
+        actions = {
+            StudySearchButton(searching, query) {
+                searching = !searching
+            }
+            AcademicRefreshAction(viewModel::refresh)
+        },
         scrollBehindNavigationBar = true,
     ) { bottomInset ->
         Box(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
@@ -154,7 +161,7 @@ internal fun ExemptionScreen(viewModel: ExemptionViewModel = koinViewModel()) {
                     val keys = remember(results) {
                         results.occurrenceKeys { "${it.courseId}:${it.teacher}:${it.appliedDate}" }
                     }
-                    AnimatedLazyColumn(
+                    LazyColumn(
                         Modifier.widthIn(max = 760.dp).fillMaxSize(),
                         state = listState,
                         contentPadding = PaddingValues(
@@ -164,7 +171,7 @@ internal fun ExemptionScreen(viewModel: ExemptionViewModel = koinViewModel()) {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(results.size, key = keys::get) { index ->
-                            ExemptionCard(results[index])
+                            ExemptionCard(results[index], courseCardAnimation())
                         }
                     }
                 }
@@ -174,13 +181,14 @@ internal fun ExemptionScreen(viewModel: ExemptionViewModel = koinViewModel()) {
 }
 
 @Composable
-internal fun ExemptionCard(item: ExemptionItem) {
+internal fun ExemptionCard(item: ExemptionItem, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val resize = tween<IntSize>(if (expanded) 180 else 150)
     Surface(
         onClick = { expanded = !expanded },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = colors.surfaceContainerLow,
         border = BorderStroke(0.5.dp, colors.outlineVariant),
@@ -213,14 +221,13 @@ internal fun ExemptionCard(item: ExemptionItem) {
             if (!item.reason.isNullOrBlank()) {
                 Text(
                     stringResource(Res.string.application_reason_value, item.reason),
-                    modifier = Modifier.padding(top = 4.dp)
-                        .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
+                    modifier = Modifier.padding(top = 4.dp).animateContentSize(resize),
                     style = type.bodyMedium,
                     maxLines = if (expanded) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            ExpandableContent(expanded) {
+            ExpandableCourseDetails(expanded, resize) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     shape = MaterialTheme.shapes.small,

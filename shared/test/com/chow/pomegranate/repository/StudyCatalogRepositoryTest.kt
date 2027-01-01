@@ -9,7 +9,10 @@ import com.chow.pomegranate.ui.component.StudyDetailRoute
 import com.chow.pomegranate.ui.component.openStudyDetail
 import com.chow.pomegranate.ui.screen.feature.academicPlanRecords
 import com.chow.pomegranate.ui.screen.feature.matchesStudyKeyword
+import com.chow.pomegranate.ui.screen.feature.progressForDisplay
 import com.chow.pomegranate.ui.screen.feature.secondClassroomCategoryIcon
+import com.chow.pomegranate.ui.screen.feature.matchesProgressKeyword
+import com.chow.pomegranate.ui.screen.feature.SemesterCourses
 import androidx.navigation3.runtime.NavKey
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -64,8 +67,66 @@ class StudyCatalogRepositoryTest {
         assertNull(unknown.achievement!!.completed)
         assertEquals("学分", unknown.achievement.unit)
         val detail = progress.groups.first().records.first().detail
-        assertEquals(24, detail.academicProgress!!.courses.size)
+        assertEquals(39, detail.academicProgress!!.courses.size)
+        assertEquals(61.0, detail.academicProgress.required)
+        assertEquals(59.0, detail.academicProgress.earned)
+        assertTrue(progress.groups.last().records.any { it.title == "数学课 · 必修" })
         assertEquals(detail, Json.decodeFromString<StudyDetailRoute>(Json.encodeToString(detail)))
+    }
+
+    @Test
+    fun progressSearchMatchesGroupsAndTheirCoursesWithoutChangingCreditTotals() = runTest {
+        val groups = repository.load(AcademicFeature.AcademicProgress, Semester.now()).groups.progressForDisplay()
+        val modules = groups.first().records
+        assertEquals(listOf("专业课", "通识课", "学科基础课"), modules.map { it.title })
+        assertEquals(listOf(13.0, 2.0, 0.0), modules.map { it.achievement?.remaining })
+        val categories = groups.last().records
+        assertEquals(listOf("专业课"), modules.filter { it.matchesProgressKeyword("专业") }.map { it.title })
+        assertTrue(categories.any { it.matchesProgressKeyword("数学课") })
+        val module = modules.single { it.matchesProgressKeyword("编译原理") }
+        val category = categories.single { it.matchesProgressKeyword("编译原理") }
+        val code = category.detail.academicProgress!!.courses.single { it.name == "编译原理" }.id
+        assertTrue(module.matchesProgressKeyword(code.lowercase()))
+        assertTrue(category.matchesProgressKeyword(code.lowercase()))
+        assertFalse(modules.any { it.matchesProgressKeyword("不存在的课") })
+        assertEquals(13.0, module.achievement?.remaining)
+        val courses = SemesterCourses(groups, 2021)
+        assertEquals((1..8).toList(), courses.semesters)
+        assertEquals(75, courses.rows(null, "").size)
+        val second = courses.rows(2, "")
+        assertEquals(15, second.size)
+        assertEquals(3, second.count { it.metCategory == "思政二类 · 必修" })
+        assertEquals("思政二类 · 必修", courses.rows(2, "改革开放史").single().metCategory)
+        assertNull(courses.rows(4, "编译原理").single().metCategory)
+        assertEquals("毕业实习", courses.rows(7, "毕业").single().course.name)
+        assertEquals("毕业设计", courses.rows(8, "").single().course.name)
+        assertEquals(courses.rows(3, "体质").single().key, courses.rows(4, "体质").single().key)
+        assertTrue(courses.rows(1, "体质").isEmpty())
+    }
+
+    @Test
+    fun progressCategoriesCombineOnlyMatchingNamesAndAttributesAndPreserveUnknownResults() = runTest {
+        val modules = MockAcademicAffairs(0, 0).academic.getAcademicProgress().modules
+        val course = modules.first().courses.first().copy(requiredCredits = null, earnedCredits = 1.0)
+        val pending = course.copy(courseId = "unknown", requiredCredits = 5.0, earnedCredits = null)
+        val categories = listOf(
+            modules[0].copy(courses = listOf(course)),
+            modules[1].copy(courses = listOf(pending, course.copy(attribute = "选修"))),
+        ).progressCategories()
+        assertEquals(2, categories.size)
+        val combined = categories.first()
+        assertEquals(5.0, combined.requiredCredits)
+        assertEquals(1.0, combined.earnedCredits)
+        val record = combined.record("category:0")
+        val groups = listOf(StudyGroup("模块总览", emptyList()), StudyGroup("课程类别", listOf(record)))
+        val shown = groups.progressForDisplay().last().records.single()
+        assertNull(shown.achievement!!.completed)
+        assertNull(shown.detail.academicProgress!!.earned)
+        val module = combined.copy(courses = listOf(course, pending.copy(suggestedSemesterString = "待定")))
+        val semesters = SemesterCourses(listOf(StudyGroup("模块", listOf(module.record("module:0")))), null)
+        assertTrue(semesters.hasUnspecified)
+        assertEquals("unknown", semesters.rows(0, "").single().course.id)
+        assertEquals(course.courseId, semesters.rows(1, "").single().course.id)
     }
 
     @Test

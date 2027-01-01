@@ -7,6 +7,7 @@ import com.chow.pomegranate.session.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.*
 import kotlin.test.*
 
@@ -83,6 +84,63 @@ class StudyCatalogViewModelTest {
             StudyCatalogRepository(MockAcademicAffairs(0, 0), MockExtracurricularActivity(100)),
             session, testSchoolTimetables(session), memoryAcademicSnapshots()
         )
+    }
+
+    @Test
+    fun progressPagesAreReadyWithFreshAndCachedDataAndReusedWhenReturning() = runTest {
+        val session = LoggedInCatalogSession()
+        val snapshots = memoryAcademicSnapshots()
+        val owner = LocalAccount("demo")
+        fun model() = StudyCatalogViewModel(
+            StudyCatalogRepository(MockAcademicAffairs(0, 0), MockExtracurricularActivity(0)),
+            session, testSchoolTimetables(session), snapshots,
+        )
+        val online = model()
+        online.ensureLoaded(AcademicFeature.AcademicProgress, account = owner)
+        val loaded = online.state.first { !it.loading }
+        val raw = assertNotNull(loaded.catalog).groups
+        assertEquals(2, loaded.progressGroups.size)
+        assertEquals(raw.progressForDisplay(), loaded.progressGroups)
+        online.ensureLoaded(AcademicFeature.AcademicProgress, account = owner)
+        assertSame(loaded.progressGroups, online.state.value.progressGroups)
+
+        session.state.value = SessionState.Inactive
+        val offline = model()
+        offline.ensureLoaded(AcademicFeature.AcademicProgress, account = owner)
+        val cached = offline.state.first { !it.loading }
+        assertNotNull(cached.cachedAtMillis)
+        assertEquals(raw, cached.catalog?.groups)
+        assertEquals(loaded.progressGroups, cached.progressGroups)
+        offline.ensureLoaded(AcademicFeature.AcademicProgress, account = null)
+        assertTrue(offline.state.value.progressGroups.isEmpty())
+    }
+
+    @Test
+    fun returningToProgressKeepsTheOwnerAndDoesNotRepeatTheCacheNotice() = runTest {
+        val session = LoggedInCatalogSession().apply { state.value = SessionState.Inactive }
+        val snapshots = memoryAcademicSnapshots()
+        val owner = LocalAccount("demo")
+        snapshots.save(owner, "academic_progress", StudyCatalog.serializer(), StudyCatalog(emptyList()))
+        val model = StudyCatalogViewModel(
+            StudyCatalogRepository(MockAcademicAffairs(0, 0), MockExtracurricularActivity(0)),
+            session, testSchoolTimetables(session), snapshots,
+        )
+        model.ensureLoaded(AcademicFeature.AcademicProgress, account = owner)
+        dispatcher.scheduler.advanceUntilIdle()
+        val loaded = model.state.value
+        val timestamp = assertNotNull(loaded.cachedAtMillis)
+        assertFalse(model.consumeProgressTimestamp(timestamp - 1))
+        assertTrue(model.consumeProgressTimestamp(timestamp))
+        assertEquals(owner, model.progressOwner)
+        model.ensureLoaded(AcademicFeature.AcademicProgress, account = model.progressOwner)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertSame(loaded, model.state.value)
+        assertFalse(model.consumeProgressTimestamp(timestamp))
+        model.ensureLoaded(AcademicFeature.AcademicProgress, account = null)
+        assertNull(model.progressOwner)
+        model.ensureLoaded(AcademicFeature.AcademicProgress, account = owner)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(model.consumeProgressTimestamp(timestamp))
     }
 
     @Test

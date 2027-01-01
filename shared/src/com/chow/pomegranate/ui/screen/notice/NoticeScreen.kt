@@ -249,6 +249,7 @@ private fun NoticeTopBar(
                 )
             }
         },
+        query = query,
         searchBar = {
             PomSearchBar(
                 query = query,

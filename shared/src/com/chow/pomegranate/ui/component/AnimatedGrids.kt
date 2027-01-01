@@ -84,10 +84,11 @@ internal fun AnimatedStaggeredCardGrid(
     gap: Dp = 12.dp,
     maxColumns: Int = Int.MAX_VALUE,
     expansions: Collection<Transition<Boolean>> = emptyList(),
+    animatePlacement: Boolean = true,
     content: AnimatedStaggeredScope.() -> Unit,
 ) {
     // 展开时让后面的卡片直接跟随高度变化，避免位移动画追赶布局、遮住相邻卡片。
-    val animateItems = expansions.none { it.currentState != it.targetState || it.isRunning }
+    val animateItems = animatePlacement && expansions.none { it.currentState != it.targetState || it.isRunning }
     val itemPadding = if (expansions.isEmpty()) 0.dp else verticalItemSpacing
     LazyVerticalStaggeredGrid(
         columns = StaggeredCardColumns(minWidth, maxColumns),

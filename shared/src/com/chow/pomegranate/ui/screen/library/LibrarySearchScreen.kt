@@ -1,6 +1,7 @@
 package com.chow.pomegranate.ui.screen.library
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -118,7 +119,7 @@ private fun LibrarySearchScreen(viewModel: LibrarySearchViewModel = koinViewMode
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val shortWindow = maxHeight < 400.dp
         val filters: @Composable () -> Unit = {
-            LibrarySearchFilters(state.field, inList = shortWindow && !noResults) { field ->
+            LibrarySearchFilters(state.field) { field ->
                 if (state.field != field && state.query != null) listState.requestScrollToItem(0)
                 viewModel.selectField(field)
             }
@@ -128,6 +129,7 @@ private fun LibrarySearchScreen(viewModel: LibrarySearchViewModel = koinViewMode
                 PomSearchTopBar(
                     title = { Text(stringResource(Res.string.library)) },
                     navigationIcon = { BackIconButton(onClick = { backStack.popDestination() }) },
+                    query = state.draft,
                     searchBar = {
                         PomSearchBar(
                             query = state.draft,
@@ -164,7 +166,7 @@ private fun LibrarySearchScreen(viewModel: LibrarySearchViewModel = koinViewMode
                 modifier = Modifier.fillMaxSize().consumeWindowInsets(padding),
                 state = listState,
                 contentPadding = padding + PaddingValues(
-                    start = 16.dp, end = 16.dp, top = if (shortWindow) 0.dp else ToolbarContentSpacing, bottom = 24.dp,
+                    top = if (shortWindow) 0.dp else ToolbarContentSpacing, bottom = 24.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -179,17 +181,19 @@ private fun LibrarySearchScreen(viewModel: LibrarySearchViewModel = koinViewMode
                 val error = state.error
                 when {
                     error != null -> item("error") {
-                        LibraryLoadError(
-                            error = error,
-                            onRetry = viewModel::retry,
-                            onOpenWebsite = state.query?.let { query ->
-                                { openLink(LibraryCatalog.searchPageUrl(query.text, query.field)) }
-                            },
-                        )
+                        Box(Modifier.padding(horizontal = 16.dp)) {
+                            LibraryLoadError(
+                                error = error,
+                                onRetry = viewModel::retry,
+                                onOpenWebsite = state.query?.let { query ->
+                                    { openLink(LibraryCatalog.searchPageUrl(query.text, query.field)) }
+                                },
+                            )
+                        }
                     }
                     state.loading -> item("loading") { LibraryLoading() }
                     state.books.isNotEmpty() && state.hasMore -> item("more") {
-                        TextButton(onClick = viewModel::loadMore) {
+                        TextButton(onClick = viewModel::loadMore, modifier = Modifier.padding(horizontal = 16.dp)) {
                             Text(stringResource(Res.string.library_load_more))
                         }
                     }
@@ -202,10 +206,9 @@ private fun LibrarySearchScreen(viewModel: LibrarySearchViewModel = koinViewMode
 @Composable
 private fun LibrarySearchFilters(
     selected: LibrarySearchField,
-    inList: Boolean,
     onSelect: (LibrarySearchField) -> Unit,
 ) {
-    ToolbarFilterRow(horizontalPadding = if (inList) 0.dp else 16.dp) {
+    ToolbarFilterRow {
         items(LibrarySearchField.entries, key = { it.name }) { field ->
             val label = when (field) {
                 LibrarySearchField.Keyword -> Res.string.library_keyword
@@ -224,7 +227,7 @@ private fun LibrarySearchFilters(
 
 @Composable
 private fun LibraryBookCard(book: LibraryBook, selected: Boolean, onClick: () -> Unit) {
-    ExpressiveActionCard(onClick = onClick, selected = selected) { pressed ->
+    ExpressiveActionCard(onClick = onClick, modifier = Modifier.padding(horizontal = 16.dp), selected = selected) { pressed ->
         Row(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),

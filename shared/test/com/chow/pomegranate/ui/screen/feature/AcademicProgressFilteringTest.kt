@@ -1,6 +1,10 @@
 package com.chow.pomegranate.ui.screen.feature
 
+import com.chow.pomegranate.repository.DEFAULT_DEMO_ID
+import com.chow.pomegranate.repository.StudyGroup
+import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.ui.component.*
+import kotlinx.serialization.json.Json
 import kotlin.test.*
 
 class AcademicProgressFilteringTest {
@@ -10,6 +14,53 @@ class AcademicProgressFilteringTest {
         StudyProgressCourse("CS103", "音乐鉴赏", "选修", 2.0, null, "4", null),
     )
     private val detail = StudyAcademicProgress(5.0, 9.0, courses)
+
+    @Test
+    fun semesterNumbersCountFromAdmissionAndKeepTheOriginalText() {
+        val raw = listOf("1", "2", "3", "1, 2，3、4", "0", "1,未知", "", "2024-2025-1")
+        val route = StudyDetailRoute("progress", "专业课", academicProgress = detail.copy(
+            courses = raw.map { courses.first().copy(suggestedSemester = it) }
+        ))
+        val converted = route.withSuggestedSemesters(admissionYear("21000001"))
+        val result = assertNotNull(converted.academicProgress).courses
+        val semesters = listOf(
+            Semester(2021, Semester.Term.First), Semester(2021, Semester.Term.Second),
+            Semester(2022, Semester.Term.First), Semester(2022, Semester.Term.Second),
+        )
+        assertEquals(raw, result.map { it.suggestedSemester })
+        assertEquals(semesters.take(3), result.take(3).map { it.suggestedSemesters.single() })
+        assertEquals(semesters, result[3].suggestedSemesters)
+        assertTrue(result.drop(4).all { it.suggestedSemesters.isEmpty() })
+        for (id in listOf(null, "", "2", "2x100")) assertEquals(route, route.withSuggestedSemesters(admissionYear(id)))
+        val saved = Json.encodeToString(converted)
+        assertFalse(saved.contains("21000001"))
+        assertEquals(converted, Json.decodeFromString<StudyDetailRoute>(saved))
+    }
+
+    @Test
+    fun currentSemesterMatchesOnlyOfferedTermsFromAdmission() {
+        val route = StudyDetailRoute("module", "专业课", academicProgress = detail)
+        val groups = listOf(StudyGroup("模块总览", listOf(StudyRecord("module", "专业课", detail = route))))
+        val catalog = SemesterCourses(groups, admissionYear("21000001"))
+        val first = Semester(2021, Semester.Term.First)
+        assertEquals(1, catalog.numberFor(first))
+        assertEquals(2, catalog.numberFor(first.next()))
+        assertEquals(3, catalog.numberFor(Semester(2022, Semester.Term.First)))
+        assertNull(catalog.numberFor(first.previous()))
+        assertNull(catalog.numberFor(Semester(2023, Semester.Term.First)))
+        assertNull(SemesterCourses(groups, null).numberFor(first))
+        assertEquals(2020, admissionYear(DEFAULT_DEMO_ID))
+        assertEquals(2025, admissionYear(DEFAULT_DEMO_ID, isDemo = true))
+        assertEquals(2021, admissionYear("21000001", isDemo = true))
+    }
+
+    @Test
+    fun exemptionWithNoAwardedCreditsNeedsConfirmation() {
+        val pending = courses[1].copy(earnedCredits = 0.0, exemption = "免修审核中")
+        val progress = detail.copy(courses = listOf(pending))
+        assertTrue(progress.filteredCourses("", ProgressCourseFilter.Incomplete).isEmpty())
+        assertEquals(pending, progress.filteredCourses("", ProgressCourseFilter.Unknown).single().course)
+    }
 
     @Test
     fun completionDistinguishesPartialAndUnknownCredits() {

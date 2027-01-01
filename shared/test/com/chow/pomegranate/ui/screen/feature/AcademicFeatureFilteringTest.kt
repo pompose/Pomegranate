@@ -27,7 +27,7 @@ class AcademicFeatureFilteringTest {
         assertTrue(AcademicFeature.AcademicPlan.supportsLocalSearch)
         assertTrue(AcademicFeature.CourseTimetable.supportsLocalSearch)
         assertFalse(AcademicFeature.Extracurricular.supportsLocalSearch)
-        assertFalse(AcademicFeature.AcademicProgress.supportsLocalSearch)
+        assertTrue(AcademicFeature.AcademicProgress.supportsLocalSearch)
     }
 
     /**

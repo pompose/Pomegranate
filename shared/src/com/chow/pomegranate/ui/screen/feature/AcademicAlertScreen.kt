@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.twotone.Inbox
@@ -281,23 +280,13 @@ private fun AcademicAlertFilters(
                     semesterMenuExpanded,
                     onDismissRequest = { onSemesterMenuExpandedChange(false) }) {
                     for (semester in listOf(null) + semesters) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    semester?.toString() ?: stringResource(Res.string.all_semesters)
-                                )
-                            },
-                            onClick = {
-                                onSemesterMenuExpandedChange(false)
-                                onFilterChange(state.filter.copy(semester = semester))
-                            },
-                            trailingIcon = if (state.filter.semester == semester) ({
-                                Icon(
-                                    Icons.Rounded.Check,
-                                    null
-                                )
-                            }) else null,
-                        )
+                        AcademicSemesterMenuItem(
+                            label = semester?.toString() ?: stringResource(Res.string.all_semesters),
+                            isSelected = state.filter.semester == semester,
+                        ) {
+                            onSemesterMenuExpandedChange(false)
+                            onFilterChange(state.filter.copy(semester = semester))
+                        }
                     }
                     if (state.hasMorePages) {
                         if (state.error?.load == AcademicAlertLoad.NextPage) {

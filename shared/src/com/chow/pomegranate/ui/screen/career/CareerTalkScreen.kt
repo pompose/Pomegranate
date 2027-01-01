@@ -121,13 +121,8 @@ private fun CareerTalkList(viewModel: CareerTalkViewModel, compactHeight: Boolea
     val focusManager = LocalFocusManager.current
 
     val filters: @Composable () -> Unit = {
-        CareerTalkFilters(
+        CareerTalkStatusFilters(
             state = state,
-            inToolbar = !compactHeight,
-            onCampusSelected = { campus ->
-                if (campus != state.campus) listState.requestScrollToItem(0)
-                viewModel.selectCampus(campus)
-            },
             onStatusSelected = { status ->
                 if (status != state.status) listState.requestScrollToItem(0)
                 viewModel.selectStatus(status)
@@ -155,6 +150,20 @@ private fun CareerTalkList(viewModel: CareerTalkViewModel, compactHeight: Boolea
                         Icon(Icons.Rounded.Refresh, stringResource(Res.string.refresh))
                     }
                 },
+                tabs = {
+                    StudyTabs(
+                        labels = listOf(
+                            stringResource(Res.string.career_talks_on_campus),
+                            stringResource(Res.string.career_talks_off_campus),
+                        ),
+                        selected = state.campus.ordinal,
+                    ) { index ->
+                        val campus = CareerTalkCampus.entries[index]
+                        if (campus != state.campus) listState.requestScrollToItem(0)
+                        viewModel.selectCampus(campus)
+                    }
+                },
+                query = state.query,
                 searchBar = {
                     PomSearchBar(
                         query = state.query,
@@ -184,7 +193,7 @@ private fun CareerTalkList(viewModel: CareerTalkViewModel, compactHeight: Boolea
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = innerPadding + PaddingValues(
-                    start = 16.dp, end = 16.dp, top = if (compactHeight) 0.dp else ToolbarContentSpacing, bottom = 16.dp,
+                    top = if (compactHeight) 0.dp else ToolbarContentSpacing, bottom = 16.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -201,7 +210,7 @@ private fun CareerTalkList(viewModel: CareerTalkViewModel, compactHeight: Boolea
                 if (state.talks.isEmpty()) item(key = "empty") {
                     val messageModifier = if (compactHeight) Modifier.fillMaxWidth().heightIn(min = 120.dp)
                     else Modifier.fillParentMaxSize()
-                    Box(messageModifier, contentAlignment = Alignment.Center) {
+                    Box(messageModifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                         when {
                             state.isLoading -> LoadingContent()
                             state.failedPage != null -> CareerTalkLoadError(viewModel::retry)
@@ -213,7 +222,7 @@ private fun CareerTalkList(viewModel: CareerTalkViewModel, compactHeight: Boolea
                     }
                 } else {
                     if (state.failedPage != null) item(key = "error") {
-                        CareerTalkLoadError(viewModel::retry, Modifier.fillMaxWidth().padding(12.dp))
+                        CareerTalkLoadError(viewModel::retry, Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 12.dp))
                     }
                     if (state.isLoading && state.loadingPage != 1) item(key = "loading") {
                         Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
@@ -227,22 +236,11 @@ private fun CareerTalkList(viewModel: CareerTalkViewModel, compactHeight: Boolea
 }
 
 @Composable
-private fun CareerTalkFilters(
+private fun CareerTalkStatusFilters(
     state: CareerTalkUiState,
-    inToolbar: Boolean,
-    onCampusSelected: (CareerTalkCampus) -> Unit,
     onStatusSelected: (CareerTalkStatus) -> Unit,
 ) {
-    StudyTabs(
-        labels = listOf(
-            stringResource(Res.string.career_talks_on_campus),
-            stringResource(Res.string.career_talks_off_campus),
-        ),
-        selected = state.campus.ordinal,
-        showDivider = inToolbar,
-        onSelect = { onCampusSelected(CareerTalkCampus.entries[it]) },
-    )
-    ToolbarFilterRow(horizontalPadding = if (inToolbar) 16.dp else 0.dp) {
+    ToolbarFilterRow {
         items(CareerTalkStatus.entries, key = { it.name }) { status ->
             val label = when (status) {
                 CareerTalkStatus.All -> Res.string.notice_filter_all
@@ -261,7 +259,7 @@ private fun CareerTalkFilters(
 
 @Composable
 private fun CareerTalkCard(talk: CareerTalk, selected: Boolean, onClick: () -> Unit) {
-    ExpressiveActionCard(onClick = onClick, selected = selected) { pressed ->
+    ExpressiveActionCard(onClick = onClick, modifier = Modifier.padding(horizontal = 16.dp), selected = selected) { pressed ->
         Row(
             modifier = Modifier.padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),

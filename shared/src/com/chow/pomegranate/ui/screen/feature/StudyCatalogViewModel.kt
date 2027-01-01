@@ -11,11 +11,13 @@ import com.chow.pomegranate.session.SessionManager
 import com.chow.pomegranate.session.SessionState
 import com.chow.pomegranate.session.academicAction
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.core.annotation.KoinViewModel
 
 data class StudyCatalogState(
@@ -31,6 +33,7 @@ data class StudyCatalogState(
     val query: String = "",
     val tab: Int = 0,
     val page: Int = 1,
+    val progressGroups: List<StudyGroup> = emptyList(),
 )
 
 @KoinViewModel
@@ -67,6 +70,17 @@ class StudyCatalogViewModel(
     private var feature: AcademicFeature? = null
     private var loadedForAccount: LocalAccount? = null
     private var waitingForLogin = false
+    private var lastProgressTimestamp: Long? = null
+
+    // 详情返回时，账号流首次发射前继续使用列表的所有者，避免误判为退出登录而重新加载。
+    internal val progressOwner: LocalAccount?
+        get() = loadedForAccount.takeIf { feature == AcademicFeature.AcademicProgress }
+
+    internal fun consumeProgressTimestamp(timestamp: Long): Boolean {
+        if (timestamp != state.value.cachedAtMillis || timestamp == lastProgressTimestamp) return false
+        lastProgressTimestamp = timestamp
+        return true
+    }
 
     private fun sessionAccount() = session.userId.value?.let { id ->
         LocalAccount(id, session.accounts.value.any { it.isActive && it.isDemo })
@@ -129,6 +143,7 @@ class StudyCatalogViewModel(
         val sameOwner = this.feature == feature && loadedForAccount == account
         if (imported || !sameOwner || state.value.semester != semester) auditSelection = null
         if (!sameOwner) {
+            lastProgressTimestamp = null
             pages.reset()
             tabStates.value = emptyMap()
             schoolTimetableFilters.value = SchoolTimetableFilters()
@@ -171,7 +186,11 @@ class StudyCatalogViewModel(
                     else -> null
                 }
                 if (saved != null && state.value.catalog == null) {
-                    publish(state.value.copy(catalog = saved, cachedAtMillis = snapshot?.syncedAtMillis ?: schoolSnapshot?.savedAt, loading = false))
+                    val groups = saved.progressGroupsFor(feature)
+                    publish(state.value.copy(
+                        catalog = saved, progressGroups = groups,
+                        cachedAtMillis = snapshot?.syncedAtMillis ?: schoolSnapshot?.savedAt, loading = false,
+                    ))
                 }
                 val reuse = when {
                     feature == AcademicFeature.AcademicPlan && snapshot != null ->
@@ -204,7 +223,11 @@ class StudyCatalogViewModel(
                         }
                     else -> repository.load(feature, semester, query, tab = tab)
                 }
-                publish(state.value.copy(catalog = catalog, cachedAtMillis = null, page = 1, loading = false, refreshing = false, updating = false, notLoggedIn = false))
+                val groups = catalog.progressGroupsFor(feature)
+                publish(state.value.copy(
+                    catalog = catalog, progressGroups = groups, cachedAtMillis = null, page = 1,
+                    loading = false, refreshing = false, updating = false, notLoggedIn = false,
+                ))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -215,6 +238,12 @@ class StudyCatalogViewModel(
             }
         }
     }
+
+    // 原始快照保留教务顺序，模块和类别只在载入数据时核对、排序一次。
+    private suspend fun StudyCatalog.progressGroupsFor(feature: AcademicFeature): List<StudyGroup> =
+        if (feature == AcademicFeature.AcademicProgress && groups.isNotEmpty()) {
+            withContext(Dispatchers.Default) { groups.progressForDisplay() }
+        } else emptyList()
 
     private fun snapshotKey(feature: AcademicFeature, tab: Int): String? = when (feature) {
         AcademicFeature.AcademicPlan -> "academic_plan"

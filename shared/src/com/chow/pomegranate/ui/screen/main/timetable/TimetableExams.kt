@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.chow.pomegranate.Res
 import com.chow.pomegranate.exam_import_badge
@@ -69,9 +70,14 @@ internal fun CourseExam.conflictsWith(
 }
 
 @Composable
-internal fun ExamStrip(exams: List<CourseExam>, now: LocalDateTime?, onExam: (CourseExam) -> Unit) {
+internal fun ExamStrip(
+    exams: List<CourseExam>,
+    now: LocalDateTime?,
+    onExam: (CourseExam) -> Unit,
+    horizontalPadding: Dp = 0.dp,
+) {
     if (exams.isEmpty() || now == null) return
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(contentPadding = PaddingValues(horizontal = horizontalPadding), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(exams) { exam ->
             val colors = MaterialTheme.colorScheme.examColors(exam.endTime <= now)
             FilledTonalButton(

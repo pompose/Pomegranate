@@ -13,6 +13,7 @@ internal val AcademicFeature.supportsLocalSearch: Boolean
     get() = this in setOf(
         AcademicFeature.CourseTimetable,
         AcademicFeature.AcademicPlan,
+        AcademicFeature.AcademicProgress,
     )
 
 /**

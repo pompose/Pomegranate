@@ -48,15 +48,17 @@ class ExemptionCardTest {
                 val collapsed = advance(2)
                 tap()
                 val opening = advance(5)
-                val expanded = advance(60)
+                val expanded = advance(10)
                 assertTrue(collapsed < opening && opening < expanded)
+                assertEquals(expanded, advance(30))
                 tap()
                 val closing = advance(5)
                 assertTrue(collapsed < closing && closing < expanded)
                 tap()
                 assertEquals(expanded, advance(60))
                 tap()
-                assertEquals(collapsed, advance(60))
+                assertEquals(collapsed, advance(13))
+                assertEquals(collapsed, advance(30))
             }
         }
     }

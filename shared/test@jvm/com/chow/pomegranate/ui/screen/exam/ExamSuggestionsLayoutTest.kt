@@ -6,21 +6,65 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.use
+import com.chow.pomegranate.Res
+import com.chow.pomegranate.exam_list_search
 import com.chow.pomegranate.service.foundation.Campus
+import com.chow.pomegranate.ui.component.AnimatedStudySearch
 import com.chow.pomegranate.ui.screen.campusmap.loadCampusMaps
 import kotlinx.coroutines.runBlocking
+import java.awt.event.KeyEvent as AwtKeyEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class ExamSuggestionsLayoutTest {
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    @Test
+    fun examSearchAcceptsTypingAfterOpeningAndReversingTheExit() {
+        val visible = mutableStateOf(false)
+        val query = mutableStateOf("")
+        ImageComposeScene(390, 240) {
+            MaterialTheme {
+                Column {
+                    AnimatedStudySearch(visible.value, query.value, { query.value = it }, true, Res.string.exam_list_search)
+                }
+            }
+        }.use { scene ->
+            var time = 0L
+            fun frames(count: Int) = repeat(count) {
+                time += 16_000_000L
+                scene.render(time).close()
+            }
+            fun type(c: Char) {
+                val event = AwtKeyEvent(java.awt.Canvas(), AwtKeyEvent.KEY_TYPED, 0, 0, AwtKeyEvent.VK_UNDEFINED, c)
+                scene.sendKeyEvent(KeyEvent(Key.Unknown, KeyEventType.Unknown, c.code, nativeEvent = event))
+                frames(3)
+            }
+            frames(2)
+            visible.value = true
+            frames(30)
+            type('7')
+            assertEquals("7", query.value)
+            visible.value = false
+            frames(4)
+            visible.value = true
+            frames(30)
+            type('8')
+            assertEquals("78", query.value)
+        }
+    }
+
     @Test
     fun coursePickerOpensBelowTheFieldWithoutInterceptingCursorTaps() {
         val choices = (1..9).map { ExamCourseChoice("Course $it", "Course $it", null) }

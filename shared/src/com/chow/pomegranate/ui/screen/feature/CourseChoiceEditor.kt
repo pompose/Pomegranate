@@ -39,6 +39,8 @@ import com.chow.pomegranate.repository.CourseWorkspaceState
 import com.chow.pomegranate.repository.FavoriteCourse
 import com.chow.pomegranate.request_down
 import com.chow.pomegranate.request_up
+import com.chow.pomegranate.ui.component.AnimatedSearchField
+import com.chow.pomegranate.ui.component.StudySearchButton
 import com.chow.pomegranate.ui.component.StudySearch
 import com.chow.pomegranate.ui.navigation.keepSheetStill
 import org.jetbrains.compose.resources.stringResource
@@ -184,6 +186,7 @@ internal fun ColumnScope.CourseChoicePicker(
         work.availableChoices(group.id, group.members)
     }
     var query by rememberSaveable { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(false) }
     var selection by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val eligibleIds = remember(available) { available.flatten().mapTo(hashSetOf()) { it.course.id } }
     val chosen = selection.filter { it in eligibleIds }
@@ -191,8 +194,13 @@ internal fun ColumnScope.CourseChoicePicker(
         val keyword = CourseKeyword(query)
         available.filter { rows -> rows.any { keyword.matches(it.course) } }
     }
-    Text(stringResource(Res.string.choice_add), style = MaterialTheme.typography.titleLarge)
-    StudySearch(query, { query = it }, stringResource(Res.string.search_course_or_instructor), Modifier.padding(vertical = 12.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(Res.string.choice_add), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        StudySearchButton(searching, query) { searching = !searching }
+    }
+    AnimatedSearchField(searching, Modifier.padding(vertical = 12.dp)) {
+        StudySearch(query, { query = it; list.requestScrollToItem(0) }, stringResource(Res.string.search_course_or_instructor))
+    }
     LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = list) {
         if (matches.isEmpty()) item {
             Text(stringResource(Res.string.no_matching_favorite_courses), Modifier.padding(vertical = 16.dp))

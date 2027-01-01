@@ -35,6 +35,7 @@ import com.chow.pomegranate.Res
 import com.chow.pomegranate.clear_search
 import com.chow.pomegranate.select_item_for_details
 import com.chow.pomegranate.service.academic.affairs.model.CourseTimetable
+import com.chow.pomegranate.service.foundation.Semester
 import com.chow.pomegranate.study_schedule_label
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.ui.screen.feature.CourseFavoriteTarget
@@ -136,6 +137,7 @@ data class StudyAchievement(val earned: Double?, val required: Double?, val unit
 data class StudyProgressCourse(
     val id: String, val name: String, val attribute: String, val credits: Double,
     val earnedCredits: Double?, val suggestedSemester: String, val exemption: String?,
+    val suggestedSemesters: List<Semester> = emptyList(),
 ) {
     val completed: Boolean? get() = earnedCredits?.let { it >= credits }
 }
@@ -273,15 +275,22 @@ fun StudyRecordCard(
     }
 }
 
+// Material 3 默认在进度 ≤10% 和 ≥95% 时关闭波纹。学分进度只要有已修部分就保留波纹。
+internal val studyWaveAmplitude: (Float) -> Float = { if (it > 0f) 1f else 0f }
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun StudyProgress(value: Float) {
+fun StudyProgress(value: Float, modifier: Modifier = Modifier) {
     val progress by animateFloatAsState(
         value.coerceIn(0f, 1f),
         MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "Study progress"
     )
-    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+    LinearWavyProgressIndicator(
+        progress = { progress },
+        modifier = modifier.fillMaxWidth(),
+        amplitude = studyWaveAmplitude,
+    )
 }
 
 @Composable

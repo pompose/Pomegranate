@@ -26,7 +26,7 @@ import com.chow.pomegranate.course_classification
 import com.chow.pomegranate.course_drop_details
 import com.chow.pomegranate.course_id
 import com.chow.pomegranate.course_information
-import com.chow.pomegranate.course_kind
+import com.chow.pomegranate.progress_categories
 import com.chow.pomegranate.course_name
 import com.chow.pomegranate.course_quantity
 import com.chow.pomegranate.course_selected
@@ -131,7 +131,7 @@ private val studyLabels = mapOf(
     "考核方式" to Res.string.assessment,
     "开课单位" to Res.string.offering_department,
     "模块总览" to Res.string.study_module_overview,
-    "课程类别" to Res.string.course_kind,
+    "课程类别" to Res.string.progress_categories,
     "成绩" to Res.string.transcript,
     "第二课堂成绩" to Res.string.second_classroom_grades,
     "成绩构成" to Res.string.grade_breakdown,
