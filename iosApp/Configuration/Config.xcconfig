@@ -3,8 +3,8 @@ TEAM_ID=L43KZ23H8Y
 PRODUCT_NAME=Pomegranate
 PRODUCT_BUNDLE_IDENTIFIER=com.chow.pomegranate
 
-CURRENT_PROJECT_VERSION=23
-MARKETING_VERSION=1.4.0
+CURRENT_PROJECT_VERSION=24
+MARKETING_VERSION=1.5.0
 
 // Resolve Kotlin/Native entry points and Room schema paths from the shared module.
 JAVA_TOOL_OPTIONS = $(inherited) -Duser.dir="$(SRCROOT:dir)shared"
