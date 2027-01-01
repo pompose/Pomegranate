@@ -138,19 +138,27 @@ class ModulesLayoutTest {
                 }
                 if (width == 380) {
                     tap(55, 80)
-                    tap(55, 235) // Campus VPN starts a third row on compact screens.
+                    tap(55, 235)
+                    tap(145, 235)
                     tap(55, 356)
                     tap(55, 556)
                     tap(145, 626)
                     assertEquals(
-                        listOf(Module.CareerTalks, Module.CampusVpn, Module.AcademicProgram, Module.CampusCalendar, Module.Transcript),
+                        listOf(
+                            Module.CareerTalks, Module.CampusNetwork, Module.CampusVpn, Module.AcademicProgram,
+                            Module.CampusCalendar, Module.Transcript,
+                        ),
                         opened,
                     )
                 } else {
                     tap(95, 80)
-                    tap(95, 204)
-                    tap(95, 330)
-                    assertEquals(listOf(Module.CareerTalks, Module.AcademicProgram, Module.CampusCalendar), opened)
+                    tap(905, 80)
+                    tap(95, 281)
+                    tap(95, 407)
+                    assertEquals(
+                        listOf(Module.CareerTalks, Module.CampusNetwork, Module.AcademicProgram, Module.CampusCalendar),
+                        opened,
+                    )
                 }
             }
         }

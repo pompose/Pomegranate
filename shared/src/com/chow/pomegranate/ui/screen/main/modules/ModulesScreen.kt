@@ -73,6 +73,7 @@ import com.chow.pomegranate.ui.component.scaleBetween
 import com.chow.pomegranate.ui.navigation.LocalBackStack
 import com.chow.pomegranate.ui.screen.campusmap.CampusMapRoute
 import com.chow.pomegranate.ui.screen.campusmap.prepareCampusMaps
+import com.chow.pomegranate.ui.screen.campusnetwork.CampusNetworkRoute
 import com.chow.pomegranate.ui.screen.career.CareerTalkRoute
 import com.chow.pomegranate.ui.screen.cet.CetRoute
 import com.chow.pomegranate.ui.screen.contact.ContactRoute
@@ -141,7 +142,7 @@ internal val moduleSections = moduleSectionsFor(campusVpnAvailable)
 internal fun moduleSectionsFor(withVpn: Boolean) = listOf(
     listOf(
         Module.CareerTalks, Module.Teachers, Module.CampusMap, Module.EmergencyContact,
-        Module.UsefulWebsites, Module.OTP, Module.Library, Module.CampusCard,
+        Module.UsefulWebsites, Module.OTP, Module.Library, Module.CampusCard, Module.CampusNetwork,
     ) + if (withVpn) listOf(Module.CampusVpn) else emptyList(),
     listOf(
         Module.AcademicProgram, Module.AcademicPlan, Module.Exemption, Module.GraduationAudit,
@@ -389,6 +390,7 @@ internal fun BoxScope.ExperimentalModuleBadge() {
  * 返回模块对应的路由。
  */
 private fun Module.route(): NavKey = when (this) {
+    Module.CampusNetwork -> CampusNetworkRoute
     Module.CampusVpn -> CampusVpnRoute
     Module.OTP -> OtpRoute
     Module.EmergencyContact -> ContactRoute

@@ -94,6 +94,11 @@ import com.chow.pomegranate.ui.screen.account.accountEntry
 import com.chow.pomegranate.ui.screen.campusmap.CampusMapPanelRoute
 import com.chow.pomegranate.ui.screen.campuscard.CampusCardRoute
 import com.chow.pomegranate.ui.screen.campuscard.campusCardEntry
+import com.chow.pomegranate.ui.screen.campusnetwork.CampusAccountRoute
+import com.chow.pomegranate.ui.screen.campusnetwork.CampusNetworkInfoRoute
+import com.chow.pomegranate.ui.screen.campusnetwork.CampusNetworkRoute
+import com.chow.pomegranate.ui.screen.campusnetwork.ForgetCampusAccountRoute
+import com.chow.pomegranate.ui.screen.campusnetwork.campusNetworkEntry
 import com.chow.pomegranate.ui.screen.electricity.ElectricityInfoRoute
 import com.chow.pomegranate.ui.screen.electricity.ElectricityOverlay
 import com.chow.pomegranate.ui.screen.electricity.ElectricityRangeRoute
@@ -228,6 +233,7 @@ import com.chow.pomegranate.vpn.VpnState
 import com.chow.pomegranate.vpn.VpnConnectionState
 import com.chow.pomegranate.ui.screen.main.modules.CampusVpnAccountRoute
 import com.chow.pomegranate.ui.screen.main.modules.campusVpnEntry
+import com.chow.pomegranate.service.campusnetwork.DemoCampusNetworkSession
 import com.chow.pomegranate.vpn.DemoVpnSession
 import com.chow.pomegranate.ui.screen.otp.OtpRoute
 import com.chow.pomegranate.ui.screen.otp.OtpScanRoute
@@ -352,6 +358,10 @@ private fun createSavedStateConfiguration() = SavedStateConfiguration {
             subclass(CareerTalkDetailRoute::class)
             subclass(CareerTalkImageRoute::class)
             subclass(WebsitesRoute::class)
+            subclass(CampusNetworkRoute::class)
+            subclass(CampusNetworkInfoRoute::class)
+            subclass(CampusAccountRoute::class)
+            subclass(ForgetCampusAccountRoute::class)
             subclass(CampusMapRoute::class)
             subclass(CampusMapPanelRoute::class)
             subclass(ExamRoute::class)
@@ -492,6 +502,10 @@ fun App(
                 val owner = rememberViewModelStoreOwner("demo-vpn", modeViewModels, savedStateRegistryOwner = null)
                 viewModel(viewModelStoreOwner = owner) { DemoVpnSession() }
             } else null
+            val demoCampusNetwork = if (demoEnabled == true) {
+                val owner = rememberViewModelStoreOwner("demo-campus-network", modeViewModels, savedStateRegistryOwner = null)
+                viewModel(viewModelStoreOwner = owner) { DemoCampusNetworkSession(demoModeRepository.demoDataOwner) }
+            } else null
             LocalVpnTray.current(demoVpn?.connection ?: VpnState)
             val viewModelEntryDecorator =
                 rememberViewModelStoreNavEntryDecorator<NavKey>(modeViewModels)
@@ -541,6 +555,7 @@ fun App(
                 if (demoEnabled != true && sessionState is SessionState.Expired && !handlesLoginLocally &&
                     SettingsRoute !in backStack && backStack.none {
                         it is McpVerificationRoute || it is LoginRoute || it is ProfileLoginRoute ||
+                            it is CampusNetworkRoute || it is CampusAccountRoute ||
                             it is PasswordUpdateRoute || it is SecondClassLoginRoute || it is WebVpnLoginRoute
                     }
                 ) {
@@ -646,6 +661,7 @@ fun App(
                             careerTalkEntries()
                             // 常用网站页
                             websitesEntry()
+                            campusNetworkEntry(demoCampusNetwork)
                             // 校园地图页
                             campusMapEntry()
                             // 考试安排页
@@ -731,9 +747,10 @@ fun App(
                             CampusRecoveryHost(sessionManager, snackbarHostState)
                         }
                         if (!isPreview) VpnFeedbackEffect(demoVpn?.connection ?: VpnState, snackbarHostState)
-                        if (backStack.lastOrNull() !is CampusVpnAccountRoute) AppSnackbarHost(
+                        val top = backStack.lastOrNull()
+                        if (top !is CampusVpnAccountRoute && top !is CampusAccountRoute) AppSnackbarHost(
                             hostState = snackbarHostState,
-                            modifier = if (backStack.lastOrNull() == MainRoute) {
+                            modifier = if (top == MainRoute) {
                                 snackbarAlignment.windowInsetsPadding(mainNavigationInsets)
                             } else snackbarAlignment,
                         )

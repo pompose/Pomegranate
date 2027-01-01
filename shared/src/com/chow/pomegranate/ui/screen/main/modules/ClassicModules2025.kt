@@ -47,8 +47,9 @@ private val punicaModules = listOf(
     Module.OTP,
 )
 
-internal val classicModules2025 = punicaModules + (moduleSectionsFor(false).flatten() - punicaModules.toSet()) +
-    if (campusVpnAvailable) listOf(Module.CampusVpn) else emptyList()
+internal val classicModules2025 = punicaModules +
+    (moduleSectionsFor(false).flatten() - punicaModules.toSet() - Module.CampusNetwork) +
+    (if (campusVpnAvailable) listOf(Module.CampusVpn) else emptyList()) + Module.CampusNetwork
 
 @Composable
 internal fun ClassicModules2025(onOpen: (Module) -> Unit) {

@@ -13,11 +13,16 @@
 	<key>NSAlarmKitUsageDescription</key>
 	<string>按你设定的时间，在上课或考试前响铃。</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>通过校园网查询宿舍用电记录</string>
+	<string>用于登录校园网和查询宿舍用电记录</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSExceptionDomains</key>
 		<dict>
+			<key>100.64.13.17</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
 			<key>172.31.140.90</key>
 			<dict>
 				<key>NSExceptionAllowsInsecureHTTPLoads</key>

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.twotone.Verified
 import androidx.compose.material.icons.twotone.VpnLock
 import androidx.compose.material.icons.twotone.Warning
 import androidx.compose.material.icons.twotone.Web
+import androidx.compose.material.icons.twotone.Wifi
 import androidx.compose.material.icons.twotone.WorkspacePremium
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.chow.pomegranate.Res
@@ -34,6 +35,7 @@ import com.chow.pomegranate.academic_program
 import com.chow.pomegranate.academic_progress
 import com.chow.pomegranate.campus_calendar
 import com.chow.pomegranate.campus_map
+import com.chow.pomegranate.campus_network
 import com.chow.pomegranate.campus_vpn
 import com.chow.pomegranate.career_talks
 import com.chow.pomegranate.cet
@@ -54,6 +56,7 @@ import com.chow.pomegranate.module_short_academic_program
 import com.chow.pomegranate.module_short_academic_progress
 import com.chow.pomegranate.module_short_campus_calendar
 import com.chow.pomegranate.module_short_campus_map
+import com.chow.pomegranate.module_short_campus_network
 import com.chow.pomegranate.module_short_career_talks
 import com.chow.pomegranate.module_short_course_selection
 import com.chow.pomegranate.module_short_course_timetable
@@ -244,5 +247,11 @@ enum class Module(
         label = Res.string.campus_vpn,
         icon = Icons.TwoTone.VpnLock,
         experimental = true,
+    ),
+
+    CampusNetwork(
+        label = Res.string.campus_network,
+        compactLabel = Res.string.module_short_campus_network,
+        icon = Icons.TwoTone.Wifi,
     ),
 }
